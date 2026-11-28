@@ -77,16 +77,28 @@ sealed class BallOfFireBait(ModuleBase module) : Components.GenericBaitAway(modu
 [SkipLocalsInit]
 sealed class SearingChain(ModuleBase module) : Components.Chains(module, (uint)TetherID.SearingChains, chainLength: 20f)
 {
-    // Not BMR's timing. A chain still whole 3.7s after the tether burns both ends for 212k (Burning Chains, 44145: Xia
-    // and Rosa, 2026-11-28 14:17, tethered 0.8y apart with one of them sent on a long walk and the other left standing,
-    // 20.4y apart a tenth of a second late). So both ends run from each other at once, as BMR has it, but with a time
-    // the dodge counts: the base stamps its zone ten seconds ahead every frame, which is never due.
-    private const double BreakSeconds = 3d, CrossSeconds = 5.6d;
+    // The community way (Fae Fiyaa's "uptime" markers, HANDOFF 2026-11-28 14:40), not BMR's "run from your partner":
+    // from the mark the party stacks in the middle, and at the tether each toon runs to a marker of its own by role.
+    // The four ways out diverge, so a chain between any support and any damage dealer is over twenty yalms long within
+    // about two seconds (a chain still whole at 3.7s burns both ends for 212k, 2026-11-28 14:17), and no two markers
+    // share a row or column of a cross. The toon is bound 4.6s after the tether and its own cross lands at 5.7s, so it
+    // stands on its marker for the last seconds and can cast. Roles, then ids, decide; every client agrees.
+    private static readonly WDir TankSpot = new(-10f, -13.5f), HealerSpot = new(-17f, 6.75f), MeleeSpot = new(16f, -6.25f), RangedSpot = new(10f, 13.5f);
+    private const double MarkToTether = 4d, BreakSeconds = 3d, CrossSeconds = 5.7d;
     private readonly Actor?[] _partner = new Actor?[PartyState.MaxSlots];
-    private DateTime _tethered;
+    private DateTime _marked, _tethered;
 
-    /// <summary>From the tether until the crosses have landed.</summary>
-    public bool Active => _tethered != default && World.CurrentTime <= _tethered.AddSeconds(CrossSeconds + 1.5d);
+    private bool Stacking => _marked != default && _tethered < _marked && World.CurrentTime <= _marked.AddSeconds(MarkToTether + 1.5d);
+    private bool Running => _tethered != default && World.CurrentTime <= _tethered.AddSeconds(CrossSeconds + 1.5d);
+
+    /// <summary>From the mark until the crosses have landed.</summary>
+    public bool Active => Stacking || Running;
+
+    public override void OnEventIcon(Actor actor, uint iconID, ulong targetID)
+    {
+        if (iconID == (uint)IconID.SearingChains && !Active)
+            _marked = World.CurrentTime;
+    }
 
     public override void OnTethered(Actor source, in ActorTetherInfo tether)
     {
@@ -114,12 +126,48 @@ sealed class SearingChain(ModuleBase module) : Components.Chains(module, (uint)T
             _partner[slot] = partner;
     }
 
-    /// <summary>The toon's chain is still whole: breaking it comes before everything else.</summary>
+    private static bool Support(Actor a) => a.Role is Role.Tank or Role.Healer;
+
+    // tanks before healers, melee before ranged, then by id
+    private static int Order(Actor a) => a.Role switch { Role.Tank or Role.Melee => 0, _ => 1 };
+
+    /// <summary>The toon's marker once the chains are on: two supports and two damage dealers, or four by id.</summary>
+    public WPos? Marker(Actor actor)
+    {
+        if (!Running)
+            return null;
+        var party = Raid.WithoutSlot(true, true, true);
+        var supports = 0;
+        for (var i = 0; i < party.Length; ++i)
+            if (Support(party[i]))
+                ++supports;
+        var byRole = party.Length == 4 && supports == 2;
+        var before = 0;
+        for (var i = 0; i < party.Length; ++i)
+        {
+            var p = party[i];
+            if (p == actor || byRole && Support(p) != Support(actor))
+                continue;
+            var first = byRole && Order(p) != Order(actor) ? Order(p) < Order(actor) : p.InstanceID < actor.InstanceID;
+            if (first)
+                ++before;
+        }
+        if (byRole)
+            return Module.Center + (Support(actor) ? (before == 0 ? TankSpot : HealerSpot) : (before == 0 ? MeleeSpot : RangedSpot));
+        return before switch { 0 => Module.Center + TankSpot, 1 => Module.Center + MeleeSpot, 2 => Module.Center + HealerSpot, 3 => Module.Center + RangedSpot, _ => null };
+    }
+
     public bool Chained(int slot) => slot >= 0 && slot < _partner.Length && _partner[slot] != null;
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        if (Chained(slot) && _partner[slot] is Actor p)
+        if (Module.FindComponent<LightAndDark>() is { } pools && pools.MustRefresh(slot))
+            return;
+        if (Marker(actor) is { } marker)
+            hints.AddForbiddenZone(new SDInvertedCircle(marker, 1f), _tethered.AddSeconds(BreakSeconds));
+        else if (Stacking)
+            hints.AddForbiddenZone(new SDInvertedCircle(Module.Center, 1.5f), _marked.AddSeconds(MarkToTether));
+        else if (Chained(slot) && _partner[slot] is Actor p)
             hints.AddForbiddenZone(new SDCircle(p.Position, (p.Position - actor.Position).Length() + 1f), _tethered.AddSeconds(BreakSeconds));
     }
 }
@@ -138,11 +186,9 @@ sealed class SearingChainCross(ModuleBase module) : Components.GenericBaitAway(m
             _warned = World.FutureTime(9.7d);
     }
 
-    // Not BMR, which keeps every toon out of every other toon's cross. The crosses move with the toons, so the four
-    // of them kept shuffling until the crosses landed, and a healer that is moving does not shield: Xia cast nothing
-    // from the chains to the crosses and she and Rosa died to the burn (2026-11-28 13:55); in the pull where she stood
-    // and shielded all four lived. Here a toon only gives way to toons with a LOWER id, and only once its own chain
-    // is broken: the lowest never moves for a cross, the next moves at most once, and so on. Every client agrees.
+    // A toon with a marker is clear of the other three by where the markers lie. Without one (an odd party), BMR's
+    // "keep out of every other cross" made four toons shuffle until the crosses landed, so a toon gives way only to
+    // toons with a lower id, and only once its own chain is broken.
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         if (CurrentBaits.Count == 0)
@@ -152,7 +198,8 @@ sealed class SearingChainCross(ModuleBase module) : Components.GenericBaitAway(m
             return;
         }
         var activation = CurrentBaits[0].Activation;
-        if (Module.FindComponent<SearingChain>() is not { } chain || !chain.Chained(slot))
+        var chain = Module.FindComponent<SearingChain>();
+        if (chain == null || chain.Marker(actor) == null && !chain.Chained(slot))
         {
             var party = Raid.WithoutSlot();
             for (var i = 0; i < party.Length; ++i)
@@ -224,18 +271,62 @@ sealed class Spinelash(ModuleBase module) : Components.GenericAOEs(module)
         }
     }
 
-    // Not BMR, which only says "Aim for a window!": the marked toon is kept out of the strips in front of windows
-    // already broken, as long as one still stands.
+    // Not BMR, which brings the others into the line in no order and tells the marked toon to "aim for a window".
+    // Spinelash is a wild charge from Grief's edge: whoever stands nearest the boss takes over two million before
+    // mitigation (Saar 2.41M in front of Korha, 2026-11-28 13:55; Korha 3.2M-3.4M alone), the rest 165k-340k each. The
+    // community way (HANDOFF 2026-11-28 14:40): the whole party on one window's line, the tank in front under an
+    // invulnerability, and the window breaking is the plan. So: the left window first, then the right, then the
+    // middle; the tank nearest the boss, everyone else four and a half yalms behind it; and the hit announced from
+    // the mark, ten seconds ahead, as a tankbuster on the tank and a raidwide on all. The invulnerability is the
+    // rotation's to press.
+    private const float FrontZ = -311f, BehindZ = -306.5f;
+
+    /// <summary>From the mark until the charge has landed.</summary>
+    public bool Active => _target != null;
+
+    private int Window()
+    {
+        ReadOnlySpan<int> order = [0, 2, 1];
+        foreach (var w in order)
+            if ((_intactWindows & (1 << w)) != 0)
+                return w;
+        return -1;
+    }
+
+    private Actor? Tank()
+    {
+        Actor? tank = null;
+        var party = Raid.WithoutSlot();
+        for (var i = 0; i < party.Length; ++i)
+            if (party[i].Role == Role.Tank && (tank == null || party[i].InstanceID < tank.InstanceID))
+                tank = party[i];
+        return tank;
+    }
+
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        base.AddAIHints(slot, actor, assignment, hints);
-        if (_target != actor || _intactWindows == 0)
+        if (_target == null)
             return;
-        for (var w = 0; w < 3; ++w)
+        var tank = Tank();
+        if (tank != null && Raid.FindSlot(tank.InstanceID) is var tankSlot and >= 0)
         {
-            if ((_intactWindows & (1 << w)) == 0)
-                hints.AddForbiddenZone(new SDRect(new WPos(WindowCenterX(w), WindowZ), new WDir(default, 1f), 40f, default, 7f), _activation);
+            BitMask front = default;
+            front.Set(tankSlot);
+            hints.AddPredictedDamage(front, _activation, AIHints.PredictedDamageType.Tankbuster, (uint)AID.Spinelash);
         }
+        hints.AddPredictedDamage(Raid.WithSlot().Mask(), _activation, AIHints.PredictedDamageType.Raidwide, (uint)AID.Spinelash);
+        if (Module.FindComponent<LightAndDark>() is { } pools && pools.MustRefresh(slot))
+            return;
+        var window = Window();
+        if (window >= 0)
+        {
+            // due four seconds early: the dodge only walks for a zone within its six seconds, and a toon coming from
+            // the far side (27y in the replay) would otherwise arrive half a second before the charge
+            hints.AddForbiddenZone(new SDInvertedCircle(new WPos(WindowCenterX(window), actor == tank ? FrontZ : BehindZ), 1f), _activation.AddSeconds(-4d));
+            return;
+        }
+        // no window left: BMR's line through the marked toon
+        base.AddAIHints(slot, actor, assignment, hints);
     }
 
     public override void DrawArenaForeground(int pcSlot, Actor pc)
