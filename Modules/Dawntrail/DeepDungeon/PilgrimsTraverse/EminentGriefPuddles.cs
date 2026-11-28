@@ -281,6 +281,8 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
     // stretch where the colour order was standing down. So the colour held is taken again from a pool when little time
     // is left, and at the last moment even through a hold: the components that place toons ask MustRefresh and yield.
     private const double RefreshSeconds = 20d, LastMomentSeconds = 8d;
+    private const float StepOutYalms = 4.5f; // from a pool's middle; the widest pool reaches 2.9y
+    private readonly bool[] steppingOut = new bool[4];
 
     /// <summary>Seconds left on the buff under which it is taken again.</summary>
     protected virtual double RefreshBelow => ColourOnHold ? LastMomentSeconds : RefreshSeconds;
@@ -350,9 +352,46 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
             }
             if (MustRefresh(slot))
             {
-                // the colour held, again: any pool of it
-                aoeLight.Risky = lightBuff[slot];
-                aoeDark.Risky = !lightBuff[slot];
+                // Taken again: the colour a mechanic wants of everyone, else the colour held. (Without the first half,
+                // at the Bounds of Sin cast a dark toon was told to take dark again, not light: Xia and Rosa soaked
+                // their towers dark and the party took two stacks of Damage Down, 2026-11-28 14:53 and 14:58.)
+                var light = ForcedLight ?? lightBuff[slot];
+                // The buff is given on WALKING INTO a pool and never while standing in one: toons parked in a pool
+                // for 26-35s got no refresh at all (three pulls, 2026-11-28). So a toon standing in a pool of the
+                // colour it already holds is first sent well clear of it (not a step: at the edge it only dithers);
+                // once clear, the pool is wanted and it walks back in.
+                var pool = _sdfs.Count > 1 ? _sdfs[light ? 0 : 1] : null;
+                if (pool != null && lightBuff[slot] == light && pool.Distance(actor.Position) < 0f)
+                    steppingOut[slot] = true;
+                var leaving = false;
+                if (steppingOut[slot])
+                {
+                    var pools = light ? lightPools : darkPools;
+                    var nearest = actor.Position;
+                    var best = float.MaxValue;
+                    for (var i = 0; i < pools.Count; ++i)
+                    {
+                        var d = (pools[i].Middle - actor.Position).LengthSq();
+                        if (d < best)
+                        {
+                            best = d;
+                            nearest = pools[i].Middle;
+                        }
+                    }
+                    if (pools.Count == 0 || best > StepOutYalms * StepOutYalms)
+                        steppingOut[slot] = false;
+                    else
+                    {
+                        leaving = true;
+                        hints.AddForbiddenZone(new SDCircle(nearest, StepOutYalms), World.CurrentTime);
+                    }
+                }
+                aoeLight.Risky = !leaving && light;
+                aoeDark.Risky = !leaving && !light;
+            }
+            else if (slot >= 0 && slot < steppingOut.Length)
+            {
+                steppingOut[slot] = false;
             }
         }
         else

@@ -252,8 +252,8 @@ sealed class LightDarkNeutralize(ModuleBase module) : Components.GenericStackSpr
     {
         if (Module.FindComponent<LightAndDark>() is { } pools && pools.MustRefresh(slot))
             return;
-        if (Module.FindComponent<BoundsOfSinTowers>() is { Pairing: true } marks && marks.PairSpot(actor) is { } spot)
-            hints.AddForbiddenZone(new SDInvertedCircle(spot, 1f), marks.PairsResolve);
+        if (Module.FindComponent<BoundsOfSinTowers>() is { Pairing: true } marks && marks.PairZone(actor) is { } zone)
+            hints.AddForbiddenZone(new SDInvertedCircle(zone.Centre, zone.Radius), marks.PairsResolve);
     }
 
     public override void OnEventVFX(Actor actor, uint vfxID, ulong targetID)
@@ -278,7 +278,7 @@ sealed class BoundsOfSinTowers(ModuleBase module) : Components.GenericTowers(mod
     // side, dark north and light south. The base only keeps soakers out and sends nobody in: all four towers went
     // unsoaked and Abyssal Sun killed everyone left (2026-11-26 22:16). Which colour may soak is not known; with four
     // toons and four towers everyone has to, so the mask above is not applied.
-    private const float InsideYalms = 2.5f, OutsideYalms = 11.5f, TowerOffset = 7.778f, WalkSpeed = 6f;
+    private const float InsideYalms = 2.5f, OutsideYalms = 11.5f, TowerOffset = 7.778f, WalkSpeed = 6f, PairYalms = 0.75f;
     private readonly List<Actor> lights = [], darks = [];
     private bool outside; // kept here: the in-or-out component is taken down right after its blast
     public DateTime PairsResolve;
@@ -329,6 +329,22 @@ sealed class BoundsOfSinTowers(ModuleBase module) : Components.GenericTowers(mod
             return (i, true);
         i = lights.IndexOf(actor);
         return i >= 0 ? (i, false) : null;
+    }
+
+    /// <summary>
+    /// Where a marked toon stands for its pair: the dark one on the pair's spot, the light one ON the dark one.
+    /// <para>Both used to get a one-yalm circle on the spot, and a toon stops where it enters a circle, so two toons
+    /// coming from different sides could end up two yalms apart and both "in place". Xia and Rosa stood 1.35y apart
+    /// and their marks exploded (131k and 152k, 2026-11-28 15:01); every pair that resolved had stood within 0.2y.
+    /// The radius the game wants is somewhere between; 0.75y is the smallest circle the solve can hit.</para>
+    /// </summary>
+    public (WPos Centre, float Radius)? PairZone(Actor actor)
+    {
+        if (PairSpot(actor) is not { } spot || MarkOf(actor) is not { } mark)
+            return null;
+        if (!mark.Dark && mark.Pair < darks.Count && darks[mark.Pair] is { IsDead: false } partner && (partner.Position - spot).Length() < 3f)
+            return (partner.Position, PairYalms);
+        return (spot, PairYalms);
     }
 
     public WPos? PairSpot(Actor actor)
