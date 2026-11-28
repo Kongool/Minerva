@@ -918,6 +918,9 @@ public sealed class AIManager
     /// </summary>
     public float SecondsUntilInvulnerability => this.SecondsUntilDamageOnMe(AIHints.PredictedDamageType.Invulnerability);
 
+    /// <summary>The fight in progress calls the tank's long cooldowns itself (<see cref="AIHints.TankCooldownsOnCall"/>).</summary>
+    public bool TankCooldownsOnCall => this.HasSolution && this.hints.TankCooldownsOnCall;
+
     /// <summary>
     /// Seconds until a tankbuster aimed at the LOCAL player, or NaN when none is coming or it is aimed at someone
     /// else. Published as Minerva.Hints.SecondsUntilTankbusterOnMe.

@@ -14,6 +14,12 @@ sealed class Quantumlevel(ModuleBase module) : ModuleComponent(module)
     public uint QuantumLevel;
     private readonly Q1FinalVerse bossmod = (Q1FinalVerse)module;
 
+    // Spinelash, then two sets of lashes 36s and 61s after it, each need one of the tank's long cooldowns and each
+    // is announced: the rotation is told to keep them for the calls (2026-11-28 17:15, the tank dead to the second
+    // set with only Rampart left).
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+        => hints.TankCooldownsOnCall = true;
+
     public override void Update()
     {
         if (bossmod.BossEater == null || QuantumLevel == 40u)

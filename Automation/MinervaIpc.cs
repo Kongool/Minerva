@@ -58,6 +58,7 @@ internal sealed class MinervaIpc : IDisposable
     private readonly ICallGateProvider<float> secondsUntilTankbuster;
     private readonly ICallGateProvider<float> secondsUntilInvulnerability;
     private readonly ICallGateProvider<float> secondsUntilTankbusterOnMe;
+    private readonly ICallGateProvider<bool> tankCooldownsOnCall;
     private readonly ICallGateProvider<float> secondsUntilSharedDamage;
     private readonly ICallGateProvider<uint> nextTankbusterTargets;
     private readonly ICallGateProvider<ulong> tankSwapCurrentTank;
@@ -184,6 +185,8 @@ internal sealed class MinervaIpc : IDisposable
         this.secondsUntilInvulnerability.RegisterFunc(() => this.ai.SecondsUntilInvulnerability);
         this.secondsUntilTankbusterOnMe = pi.GetIpcProvider<float>("Minerva.Hints.SecondsUntilTankbusterOnMe");
         this.secondsUntilTankbusterOnMe.RegisterFunc(() => this.ai.SecondsUntilTankbusterOnMe);
+        this.tankCooldownsOnCall = pi.GetIpcProvider<bool>("Minerva.Hints.TankCooldownsOnCall");
+        this.tankCooldownsOnCall.RegisterFunc(() => this.ai.TankCooldownsOnCall);
 
         this.secondsUntilSharedDamage = pi.GetIpcProvider<float>("Minerva.Hints.SecondsUntilSharedDamage");
         this.secondsUntilSharedDamage.RegisterFunc(() => this.ai.SecondsUntilSharedDamage);
@@ -364,6 +367,7 @@ internal sealed class MinervaIpc : IDisposable
         this.secondsUntilTankbuster.UnregisterFunc();
         this.secondsUntilInvulnerability.UnregisterFunc();
         this.secondsUntilTankbusterOnMe.UnregisterFunc();
+        this.tankCooldownsOnCall.UnregisterFunc();
         this.secondsUntilSharedDamage.UnregisterFunc();
         this.nextTankbusterTargets.UnregisterFunc();
         this.tankSwapCurrentTank.UnregisterFunc();

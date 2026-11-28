@@ -238,6 +238,7 @@ public sealed class AIHints
         this.HoldPositioningLate = false;
         this.WalkBackAroundLiveGround = false;
         this.UptimeHeld = false;
+        this.TankCooldownsOnCall = false;
         this.GoalZones.Clear();
         this.ForbiddenDirections.Clear();
         this.PredictedDamage.Clear();
@@ -338,6 +339,15 @@ public sealed class AIHints
     /// the boss came back to the middle anyway. Per frame, like every other hint; <see cref="Clear"/> resets it.
     /// </summary>
     public bool UptimeHeld;
+
+    /// <summary>
+    /// The fight calls the tank's long cooldowns itself (its tankbusters are announced as predicted damage), so a
+    /// rotation should not spend them unasked. Published as Minerva.Hints.TankCooldownsOnCall.
+    /// <para>The Final Verse (Quantum) has three hits in 62s that each need one: Spinelash (the invulnerability), then
+    /// two sets of lashes 36s and 61s later. A rotation that spends its 120s and 90s cooldowns on damage taken
+    /// early in the pull meets the second set with neither (the tank dead to it, 2026-11-28 17:15).</para>
+    /// </summary>
+    public bool TankCooldownsOnCall;
 
     /// <summary>
     /// Is this point outside ground a positioning instruction assigns?
