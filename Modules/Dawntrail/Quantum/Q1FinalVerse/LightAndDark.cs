@@ -27,6 +27,13 @@ sealed class LightAndDark(ModuleBase module) : Endwalker.DeepDungeon.PilgrimsTra
 
     protected override bool? ForcedLight => boundsWindow ? true : null;
 
+    protected override bool? ForcedLightFor(int slot, Actor actor) => ForcedLight ?? Module.FindComponent<SinBearer>()?.Colour(slot, actor);
+
+    protected override bool StaysDarkThroughDrain(Actor actor) => Module.FindComponent<SinBearer>() is { } sin && sin.Bearer == actor;
+
+    /// <summary>A mechanic with its own places to stand is running.</summary>
+    public bool PlacesTaken => ColourOnHold;
+
     // Between the Bounds of Sin cast and the pull every buff is taken again, light or not: a toon that had held light
     // since the pull began was not sent to a pool, its timer ran down during the exaflares, and the last-moment walk
     // to a pool took Saar through a blast (220k, dead, 2026-11-28 14:17).

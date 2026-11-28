@@ -793,12 +793,88 @@ sealed class FlamebornAura(ModuleBase module) : Components.GenericAOEs(module)
 [SkipLocalsInit]
 sealed class CrimeAndPunishmentHint(ModuleBase module) : Components.CastHint(module, (uint)AID.CrimeAndPunishmentVisual, "Get the dark debuff before the rot lands!");
 
+// BMR has the text hint, the circle and who is immune. The rest is NOT BMR and has NO recording behind it (no pull had
+// reached Crime and Punishment by 2026-11-28): it is built from Fae Fiyaa's Crime and Punishment deck and the two
+// Hibiya615 presets, and every number in it is theirs or a guess.
+// What they say: one random toon gets Sin Bearer (4567), which gains stacks, faster under Light Vengeance; at 16 it
+// bursts in 4y round the holder as a two-toon stack and passes to who it hits, who also gets a 3s Doom to Esuna;
+// a toon that has held it cannot hold it again (Without Sin, 4569). Everyone takes dark when the cast begins. The
+// first pass is forced early, the holder stepping into a light pool at 8-10 stacks; the later ones "resolve
+// naturally": first to the melee or ranged partner, then to the role partner, then to the partner again, which
+// walks it through all four. The last holder keeps dark through both Drain Aethers and loses it there.
+// So: the holder is dark and so is everyone who has not held it; who has held it is light. From 8 stacks the one it
+// goes to next stands with the holder and the others keep away, unless another mechanic has its own places. For the
+// first pass the holder takes light once its partner is beside it, and the partner keeps out of the light pools.
 [SkipLocalsInit]
 sealed class SinBearer(ModuleBase module) : ModuleComponent(module)
 {
+    private const int ComeStacks = 8;
+    private const float PartnerYalms = 2.5f;  // the burst is 4
+    private const float BesideYalms = 3.5f;   // near enough for the holder to go for its light pool
+    private const float ClearYalms = 6f;
+    private const double CastSeconds = 10d;   // the cast is 6.7s; after this the "everyone dark" stands down by itself
+
     private Actor? _bearer;
     private int _stacks;
     private BitMask _immune;
+    private DateTime _castUntil;
+
+    /// <summary>Who holds it now.</summary>
+    public Actor? Bearer => _bearer;
+
+    private int Stacks => _bearer?.FindStatus((uint)SID.SinBearer) is ActorStatus s ? s.Extra : 0;
+
+    // tank and the first damage dealer are one pair, healer and the second the other (the fonts' sides)
+    private int Pair(Actor a) => a.Role == Role.Tank ? 0 : a.Role == Role.Healer ? 1 : HellishEarthJail.Side(Raid, a);
+
+    private static bool Support(Actor a) => a.Role is Role.Tank or Role.Healer;
+
+    /// <summary>Who it goes to next: the holder's partner, then its role partner, then anyone who has not held it.</summary>
+    private Actor? Receiver()
+    {
+        if (_bearer == null)
+            return null;
+        Actor? partner = null, role = null, any = null;
+        var party = Raid.WithSlot();
+        for (var i = 0; i < party.Length; ++i)
+        {
+            var (slot, p) = party[i];
+            if (p == _bearer || p.IsDead || _immune[slot])
+                continue;
+            if (Pair(p) == Pair(_bearer))
+                partner ??= p;
+            else if (Support(p) == Support(_bearer))
+                role ??= p;
+            else
+                any ??= p;
+        }
+        return partner ?? role ?? any;
+    }
+
+    // the first pass, brought forward: nobody has held it yet, the stacks are up and the partner is beside the holder
+    private bool Forcing(Actor? receiver)
+        => _bearer != null && receiver != null && _immune.None() && Stacks >= ComeStacks
+            && (receiver.Position - _bearer.Position).LengthSq() < BesideYalms * BesideYalms;
+
+    /// <summary>The Vengeance a toon should hold while this runs: true light, false dark, null no say.</summary>
+    public bool? Colour(int slot, Actor actor)
+    {
+        if (World.CurrentTime < _castUntil)
+            return false;
+        if (_bearer == null)
+            return null;
+        // once it has taken light for the first pass it keeps it: sent back to dark when the partner fell a step
+        // behind, it would walk between the pools
+        if (actor == _bearer)
+            return Forcing(Receiver()) || _immune.None() && Stacks >= ComeStacks && Module.FindComponent<LightAndDark>() is { } pools && pools.HoldsLight(slot);
+        return _immune[slot];
+    }
+
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID == (uint)AID.CrimeAndPunishmentVisual)
+            _castUntil = World.FutureTime(CastSeconds);
+    }
 
     public override void OnStatusGain(Actor actor, ref ActorStatus status)
     {
@@ -807,6 +883,7 @@ sealed class SinBearer(ModuleBase module) : ModuleComponent(module)
             case (uint)SID.SinBearer:
                 _bearer = actor;
                 _stacks = status.Extra;
+                _castUntil = default;
                 break;
             case (uint)SID.WithoutSin:
                 _immune.Set(Raid.FindSlot(actor.InstanceID));
@@ -818,6 +895,35 @@ sealed class SinBearer(ModuleBase module) : ModuleComponent(module)
     {
         if (status.ID == (uint)SID.SinBearer && actor == _bearer)
             _bearer = null;
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (_bearer == null || Stacks < ComeStacks || Module.FindComponent<LightAndDark>() is not { } pools || pools.PlacesTaken || pools.MustRefresh(slot))
+            return;
+        // a toon still on its way to the colour it should hold goes there first: the pool and the partner are two
+        // places, and asked for both it stands still (the holder's own change to light is the pass itself)
+        if (actor != _bearer && Colour(slot, actor) is { } wanted && wanted != pools.HoldsLight(slot))
+            return;
+        var receiver = Receiver();
+        var forcing = Forcing(receiver);
+        // the two come together where the holder is, but a tank is not walked off the boss: then the holder goes to it
+        // (not for the first pass, where the holder has a pool to reach and the partner follows)
+        var holderWalks = receiver is { Role: Role.Tank } && _immune.Any();
+        if (actor == _bearer)
+        {
+            if (holderWalks)
+                hints.AddForbiddenZone(new SDInvertedCircle(receiver!.Position, PartnerYalms), default);
+        }
+        else if (actor == receiver)
+        {
+            if (!holderWalks)
+                hints.AddForbiddenZone(new SDInvertedCircle(_bearer.Position, PartnerYalms), default);
+            if (forcing || _immune.None())
+                pools.KeepOffLight(actor, hints);
+        }
+        else
+            hints.AddForbiddenZone(new SDCircle(_bearer.Position, ClearYalms), default);
     }
 
     public override void AddHints(int slot, Actor actor, TextHints hints)

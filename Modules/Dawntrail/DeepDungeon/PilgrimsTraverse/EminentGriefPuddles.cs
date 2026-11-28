@@ -276,6 +276,12 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
     /// <summary>A mechanic that wants one colour on everyone: true light, false dark, null the split.</summary>
     protected virtual bool? ForcedLight => null;
 
+    /// <summary>The same for one toon; by default what is wanted of everyone.</summary>
+    protected virtual bool? ForcedLightFor(int slot, Actor actor) => ForcedLight;
+
+    /// <summary>A toon that keeps dark through both halves of Drain Aether.</summary>
+    protected virtual bool StaysDarkThroughDrain(Actor actor) => false;
+
     // The buff's own timer. At Quantum 40 it lasts 60s, and a toon whose buff runs out gains Hysteria (296) and runs
     // off the floor: Xia 2026-11-26 22:37 and 22:55, Rosa 22:54, each dead 2.6-4s after the buff ended, each during a
     // stretch where the colour order was standing down. So the colour held is taken again from a pool when little time
@@ -297,6 +303,13 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
     {
         if (_sdfs.Count > 1 && ((Pools)_sdfs[1]).Clearance(actor.Position) > ObstacleClearYalms)
             hints.TemporaryObstacles.Add(_sdfs[1]);
+    }
+
+    /// <summary>Light pools as solid ground, for a toon that must stay dark and is not standing in one.</summary>
+    public void KeepOffLight(Actor actor, AIHints hints)
+    {
+        if (_sdfs.Count > 1 && ((Pools)_sdfs[0]).Clearance(actor.Position) > ObstacleClearYalms)
+            hints.TemporaryObstacles.Add(_sdfs[0]);
     }
 
     public bool HoldsLight(int slot) => lightBuff[slot];
@@ -340,7 +353,7 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
             else if (eaterHP > 1u && griefHP > 1u && !ColourOnHold)
             {
                 UpdateSkew();
-                if (ForcedLight ?? WantsLight(actor))
+                if (ForcedLightFor(slot, actor) ?? WantsLight(actor))
                 {
                     if (!lightBuff[slot])
                     {
@@ -357,7 +370,7 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
                 // Taken again: the colour a mechanic wants of everyone, else the colour held. (Without the first half,
                 // at the Bounds of Sin cast a dark toon was told to take dark again, not light: Xia and Rosa soaked
                 // their towers dark and the party took two stacks of Damage Down, 2026-11-28 14:53 and 14:58.)
-                var light = ForcedLight ?? lightBuff[slot];
+                var light = ForcedLightFor(slot, actor) ?? lightBuff[slot];
                 // The buff is given on WALKING INTO a pool and never while standing in one: toons parked in a pool
                 // for 26-35s got no refresh at all (three pulls, 2026-11-28). So a toon standing in a pool of the
                 // colour it already holds is first sent well clear of it (not a step: at the edge it only dithers);
@@ -405,7 +418,7 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
         }
         else
         {
-            if (wantLight[0])
+            if (wantLight[0] && !StaysDarkThroughDrain(actor))
             {
                 UpdateAOE(ref aoeLight, _sdfs[1], lightBuff, lightPools);
             }
