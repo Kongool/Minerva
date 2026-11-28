@@ -443,17 +443,31 @@ sealed class ShackleHint(ModuleBase module) : ModuleComponent(module)
 [SkipLocalsInit]
 sealed class ArcaneFont(ModuleBase module) : Components.Adds(module, (uint)OID.ArcaneFont, forbidDots: true)
 {
+    // Not BMR, which leaves every font at 0 for whoever is outside the jail. At 0 the fonts stood level with the bosses
+    // and were never named to the rotation (one toon of three looked at a font in 10s, 2026-11-28 15:47); at 1 for
+    // all, each toon took a different font of its own choosing and five fonts of 427k lost 300k between them in the
+    // 12s before the tank died (16:17). The jail opens when all five are dead, and the community way splits them:
+    // the damage dealers take the east pair and the west pair, the healer the south one. So a toon's own font is 1,
+    // the nearer of its pair to Grief first, and the rest stay at 0 until its own are dead.
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         var jailed = actor.FindStatus((uint)SID.HellishEarth) != null;
         var fonts = Module.Enemies((uint)OID.ArcaneFont);
+        var side = HellishEarthJail.Side(Raid, actor);
+        Actor? own = null;
+        for (var i = 0; i < fonts.Count; ++i)
+        {
+            var f = fonts[i];
+            if (f.IsDead || !f.IsTargetable || HellishEarthJail.SideOf(Module.Center, f.Position) != side)
+                continue;
+            if (own == null || f.Position.Z < own.Position.Z)
+                own = f;
+        }
         for (var i = 0; i < fonts.Count; ++i)
         {
             if (hints.FindEnemy(fonts[i]) is AIHints.Enemy e)
             {
-                // 1, not BMR's 0: at 0 the fonts stood level with the bosses and were never named to the rotation.
-                // In the one pull that reached them (2026-11-28 15:47) one toon of three looked at a font in 10s.
-                e.Priority = jailed ? AIHints.Enemy.PriorityInvincible : 1;
+                e.Priority = jailed ? AIHints.Enemy.PriorityInvincible : own == null || fonts[i] == own ? 1 : 0;
                 e.ForbidDOTs = true;
             }
         }
@@ -520,9 +534,9 @@ sealed class HellishEarthPull(ModuleBase module) : Components.GenericKnockback(m
 // a toon that leaves again is hit by Hellish Torment for 9,999,999. Xia fled an Eruption into it and out (1.7s
 // inside, dead), Saar grazed it (1.35s, dead); in the other pull the tether ended on the healer, who walked out
 // after 2.9s, and Hellish Torment's second half then killed all four. With the jailed toon dead the same raidwide
-// follows. So: the tank takes the tether from the floor's far side, everyone else stands nearer Grief and far
-// enough from the middle that the pull leaves them outside; once it has formed, whoever is inside stays inside and
-// everyone else keeps out.
+// follows. So: the tank takes the tether from a back corner, everyone else stands nearer Grief and far enough from
+// the middle that the pull leaves them outside; once it has formed, whoever is inside stays inside and everyone else
+// keeps out.
 [SkipLocalsInit]
 sealed class HellishEarthJail(ModuleBase module) : ModuleComponent(module)
 {
@@ -531,14 +545,41 @@ sealed class HellishEarthJail(ModuleBase module) : ModuleComponent(module)
     private const float StayInYalms = 5.2f;    // the status was still held at 5.7
     private const float TailStayInYalms = 5.8f; // for the two seconds of the tail, which leaves 4.5 to the edge free
     private const float TailWideYalms = 5f;    // the tail's line is 4.5 either side; the jailed toon keeps 0.5 more
-    private const float KeepBackYalms = 16f;   // before the pull: 7.5 of pull, then the keep-out
-    private const float BaitSouthYalms = 12.5f; // the tank, from the floor's middle: 42.5y from Grief, 2.5 off the edge
-    private const float NearerThanYalms = 38f; // everyone else, from Grief
+
+    // Where each stands while the tether is decided, from the floor's middle: the community way (tank a back corner,
+    // melee front right, ranged front left, healer straight south). The tank is 44.5y from Grief and the healer, next
+    // farthest, 39; every other spot is 16.5y or more from the jail's middle, so a pull of 7.5 leaves them 9 outside
+    // it, each beside its own fonts and apart from the others (their Shackles burst on whoever stands near).
+    private static readonly WDir BaitSpot = new(-16f, 11.5f), SouthSpot = new(0f, 9f), EastSpot = new(16f, -12f), WestSpot = new(-16f, -12f);
 
     private WPos _middle;
     private DateTime _pull, _formedAt;
     private bool _casting, _formed;
     private (WPos Origin, Angle Rotation, DateTime At)? _tail;
+
+    /// <summary>Which fonts are a toon's: 0 the east pair, 1 the west pair, 2 the south one, -1 none (a tank). Damage
+    /// dealers alternate east and west, melee first, then by id.</summary>
+    public static int Side(PartyState raid, Actor actor)
+    {
+        if (actor.Role == Role.Tank)
+            return -1;
+        if (actor.Role == Role.Healer)
+            return 2;
+        var before = 0;
+        var party = raid.WithoutSlot(true, true, true);
+        for (var i = 0; i < party.Length; ++i)
+        {
+            var p = party[i];
+            if (p == actor || p.Role is Role.Tank or Role.Healer)
+                continue;
+            if (p.Role == Role.Melee && actor.Role != Role.Melee || p.Role == actor.Role && p.InstanceID < actor.InstanceID)
+                ++before;
+        }
+        return before & 1;
+    }
+
+    /// <summary>The side a font stands on, as <see cref="Side"/> numbers them.</summary>
+    public static int SideOf(WPos center, WPos font) => font.X > center.X + 3f ? 0 : font.X < center.X - 3f ? 1 : 2;
 
     /// <summary>The cast is running: the tether is being decided.</summary>
     public bool Casting => _casting;
@@ -602,15 +643,12 @@ sealed class HellishEarthJail(ModuleBase module) : ModuleComponent(module)
     {
         if (_casting)
         {
-            var tank = Tank();
-            if (actor == tank)
-                hints.AddForbiddenZone(new SDInvertedCircle(Module.Center + new WDir(0f, BaitSouthYalms), 1.5f), _pull);
-            else
-            {
-                hints.AddForbiddenZone(new SDCircle(_middle, KeepBackYalms), _pull);
-                if (tank != null)
-                    hints.AddForbiddenZone(new SDInvertedCircle(Module.PrimaryActor.Position, NearerThanYalms), _pull);
-            }
+            // with no tank alive the first damage dealer takes the tether, not the healer
+            var baiter = Tank();
+            if (baiter == null && Side(Raid, actor) == 0)
+                baiter = actor;
+            var spot = actor == baiter ? BaitSpot : Side(Raid, actor) switch { 0 => EastSpot, 1 => WestSpot, _ => SouthSpot };
+            hints.AddForbiddenZone(new SDInvertedCircle(Module.Center + spot, 1.5f), _pull);
         }
         else if (_formed)
         {
