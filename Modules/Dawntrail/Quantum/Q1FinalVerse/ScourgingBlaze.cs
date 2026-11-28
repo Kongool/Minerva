@@ -31,7 +31,7 @@ sealed class ScourgingBlaze(ModuleBase module) : Components.Exaflare(module, 5f)
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
-        if (spell.Action.ID == (uint)AID.ScourgingBlazeFirst)
+        if (spell.Action.ID is (uint)AID.ScourgingBlazeFirst or (uint)AID.ScourgingBlazeLowFirst)
         {
             var count = crystals.Count;
             var pos = caster.Position;
@@ -53,7 +53,7 @@ sealed class ScourgingBlaze(ModuleBase module) : Components.Exaflare(module, 5f)
                     maxexplosions = intersect / 4 + 1;
                     Lines.Add(new(loc, -4f * dir, act, 1d, maxexplosions, maxexplosions, rotation: (-dir).ToAngle()));
                     Lanes.Started(act);
-                    if (Lines.Count == 24)
+                    if (Lines.Count >= 2 * crystals.Count) // every crystal has cast: twelve at Quantum 40, eight at 15
                     {
                         crystals.Clear();
                     }
@@ -68,10 +68,13 @@ sealed class ScourgingBlaze(ModuleBase module) : Components.Exaflare(module, 5f)
         if (actor.OID == (uint)OID.Crystal)
         {
             crystals.Add((next, actor.Position));
-            if (crystals.Count == 12)
+            // BMR waits for twelve, Quantum 40's count. At Quantum 15 there are eight, the component never armed and
+            // the whole party died to exaflares nothing drew (two pulls, 2026-11-28 15:25 and 15:27). At 40 this runs
+            // at eight and again, for good, at twelve.
+            if (crystals.Count is 8 or 12)
             {
-                var rects = new Rectangle[12];
-                for (var i = 0; i < 12; ++i)
+                var rects = new Rectangle[crystals.Count];
+                for (var i = 0; i < rects.Length; ++i)
                 {
                     var c = crystals[i];
                     rects[i] = new(c.Item2, 5f, 40f, c.Item1.ToAngle());
@@ -108,15 +111,20 @@ sealed class ScourgingBlaze(ModuleBase module) : Components.Exaflare(module, 5f)
         {
             case (uint)AID.ScourgingBlazeVisualWE1:
             case (uint)AID.ScourgingBlazeVisualWE2:
+            case (uint)AID.ScourgingBlazeLowVisualWE1:
+            case (uint)AID.ScourgingBlazeLowVisualWE2:
                 next = new(1f, default);
                 ++Direction;
                 break;
             case (uint)AID.ScourgingBlazeVisualNS1:
             case (uint)AID.ScourgingBlazeVisualNS2:
+            case (uint)AID.ScourgingBlazeLowVisualNS1:
+            case (uint)AID.ScourgingBlazeLowVisualNS2:
                 next = new(default, 1f);
                 ++Direction;
                 break;
             case (uint)AID.ScourgingBlazeFirst:
+            case (uint)AID.ScourgingBlazeLowFirst:
                 var pos = caster.Position;
                 ++NumCasts;
                 var count = Lines.Count - 1;
@@ -134,6 +142,7 @@ sealed class ScourgingBlaze(ModuleBase module) : Components.Exaflare(module, 5f)
                 }
                 break;
             case (uint)AID.ScourgingBlazeRest:
+            case (uint)AID.ScourgingBlazeLowRest:
                 var pos2 = spell.TargetXZ;
 
                 var count2 = Lines.Count;

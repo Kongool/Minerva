@@ -42,6 +42,16 @@ public enum AID : uint
     SpawnCrystal = 44115, // Helper->location, no cast, single-target
     ScourgingBlazeFirst = 44118, // Helper->location, 7.0s cast, range 5 circle
     ScourgingBlazeRest = 44119, // Helper/player->location, no cast, range 5 circle
+    // Not in BMR: the same exaflares below Quantum 40 (seen at Quantum 15, 2026-11-28 15:25: eight crystals in two
+    // sets of four, the first running north-south after 44112, the second east-west after 44113). 44111 and 44114
+    // are not seen; they are named by the order of the other two sets (WE1, NS1, WE2, NS2).
+    ScourgingBlazeLowVisualWE1 = 44111, // EminentGrief->self, cast, single-target (not seen)
+    ScourgingBlazeLowVisualNS1 = 44112, // EminentGrief->self, 3.0s cast, single-target
+    ScourgingBlazeLowVisualWE2 = 44113, // EminentGrief->self, no cast, single-target
+    ScourgingBlazeLowVisualNS2 = 44114, // EminentGrief->self, no cast, single-target (not seen)
+    ScourgingBlazeLowFirst = 44116, // Helper->location, 7.0s cast, range 5 circle
+    ScourgingBlazeLowRest = 44117, // Helper->location, no cast, range 5 circle
+    AbyssalSunLow = 44138, // Helper->self, no cast, raidwide as the towers resolve
 
     BoundsOfSinVisual = 44120, // DevouredEater->self, 3.3+0,7s cast, single-target
     BoundsOfSinPull = 44121, // Helper->self, 4.0s cast, range 40 circle, pull into middle
