@@ -529,6 +529,8 @@ sealed class HellishEarthJail(ModuleBase module) : ModuleComponent(module)
     private const float JailYalms = 6f;
     private const float KeepOutYalms = 7.5f;   // 6 measured, and a toon stood at 7.5 for three seconds unharmed
     private const float StayInYalms = 5.2f;    // the status was still held at 5.7
+    private const float TailStayInYalms = 5.8f; // for the two seconds of the tail, which leaves 4.5 to the edge free
+    private const float TailWideYalms = 5f;    // the tail's line is 4.5 either side; the jailed toon keeps 0.5 more
     private const float KeepBackYalms = 16f;   // before the pull: 7.5 of pull, then the keep-out
     private const float BaitSouthYalms = 12.5f; // the tank, from the floor's middle: 42.5y from Grief, 2.5 off the edge
     private const float NearerThanYalms = 38f; // everyone else, from Grief
@@ -536,6 +538,7 @@ sealed class HellishEarthJail(ModuleBase module) : ModuleComponent(module)
     private WPos _middle;
     private DateTime _pull, _formedAt;
     private bool _casting, _formed;
+    private (WPos Origin, Angle Rotation, DateTime At)? _tail;
 
     /// <summary>The cast is running: the tether is being decided.</summary>
     public bool Casting => _casting;
@@ -555,6 +558,8 @@ sealed class HellishEarthJail(ModuleBase module) : ModuleComponent(module)
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
+        if (spell.Action.ID == (uint)AID.ManifoldLashingsEnd)
+            _tail = (spell.LocXZ != default ? spell.LocXZ : caster.Position, spell.Rotation, Module.CastFinishAt(spell));
         if (spell.Action.ID != (uint)AID.HellishEarth2)
             return;
         _middle = spell.LocXZ != default ? spell.LocXZ : caster.Position;
@@ -565,6 +570,8 @@ sealed class HellishEarthJail(ModuleBase module) : ModuleComponent(module)
 
     public override void OnEventCast(Actor caster, ActorCastEvent spell)
     {
+        if (spell.Action.ID == (uint)AID.ManifoldLashingsEnd)
+            _tail = null;
         if (spell.Action.ID is (uint)AID.HellishEarth1 or (uint)AID.HellishEarth2 && _casting)
         {
             _casting = false;
@@ -608,7 +615,12 @@ sealed class HellishEarthJail(ModuleBase module) : ModuleComponent(module)
         else if (_formed)
         {
             if (Inside(actor))
-                hints.TemporaryObstacles.Add(new SDInvertedCircle(_middle, StayInYalms));
+            {
+                // the tail crosses the jail and leaves a sliver either side: the line alone was cleared by 0.03y
+                hints.TemporaryObstacles.Add(new SDInvertedCircle(_middle, _tail != null ? TailStayInYalms : StayInYalms));
+                if (_tail is { } tail)
+                    hints.AddForbiddenZone(new SDRect(tail.Origin, tail.Rotation, 42f, 0f, TailWideYalms), tail.At);
+            }
             else
                 hints.AddForbiddenZone(new SDCircle(_middle, KeepOutYalms), default);
         }
@@ -626,6 +638,11 @@ sealed class ManifoldLashingsTower(ModuleBase module) : Components.GenericTowers
 {
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
+        // Not BMR, which keeps the tower until the tail has landed. The tail is a line through the tower, cast when the
+        // third lash is over: held in the tower the tank found "no safe spot", stood, and died to it (143,750 on
+        // 130,324; 2026-11-28 16:17).
+        if (spell.Action.ID == (uint)AID.ManifoldLashingsEnd)
+            Towers.Clear();
         if (spell.Action.ID != (uint)AID.ManifoldLashingsFirst)
             return;
         BitMask nonTanks = default;
