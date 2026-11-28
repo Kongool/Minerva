@@ -88,16 +88,20 @@ sealed class LightAndDark(ModuleBase module) : Endwalker.DeepDungeon.PilgrimsTra
         }
     }
 
+    private double ReplaySeconds => Module.FindComponent<Quantumlevel>() is { QuantumLevel: 40u } ? 60d : 180d;
+
     public override void OnStatusGain(Actor actor, ref ActorStatus status)
     {
         switch (status.ID)
         {
             // a recording carries no expiry, and UpdateStatus reads "no time" as the buff being lost; here it lasts 60s
+            // at Quantum 40 and three minutes below it (two toons went 64s between pools at 15 and kept it,
+            // 2026-11-28 15:47)
             case (uint)SID.LightVengeance:
-                UpdateStatus(ref lightBuff, actor, status.ExpireAt == default ? World.FutureTime(60d) : status.ExpireAt);
+                UpdateStatus(ref lightBuff, actor, status.ExpireAt == default ? World.FutureTime(ReplaySeconds) : status.ExpireAt);
                 break;
             case (uint)SID.DarkVengeance:
-                UpdateStatus(ref darkBuff, actor, status.ExpireAt == default ? World.FutureTime(60d) : status.ExpireAt);
+                UpdateStatus(ref darkBuff, actor, status.ExpireAt == default ? World.FutureTime(ReplaySeconds) : status.ExpireAt);
                 break;
         }
     }
