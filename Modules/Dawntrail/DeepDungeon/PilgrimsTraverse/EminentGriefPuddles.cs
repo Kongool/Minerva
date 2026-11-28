@@ -282,7 +282,9 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
     // is left, and at the last moment even through a hold: the components that place toons ask MustRefresh and yield.
     private const double RefreshSeconds = 20d, LastMomentSeconds = 8d;
     private const float StepOutYalms = 4.5f; // from a pool's middle; the widest pool reaches 2.9y
+    private const double StayInSeconds = 4d; // the walk back in, about a second, and three inside
     private readonly bool[] steppingOut = new bool[4];
+    private readonly DateTime[] nextStepOut = new DateTime[4];
 
     /// <summary>Seconds left on the buff under which it is taken again.</summary>
     protected virtual double RefreshBelow => ColourOnHold ? LastMomentSeconds : RefreshSeconds;
@@ -361,7 +363,11 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
                 // colour it already holds is first sent well clear of it (not a step: at the edge it only dithers);
                 // once clear, the pool is wanted and it walks back in.
                 var pool = _sdfs.Count > 1 ? _sdfs[light ? 0 : 1] : null;
-                if (pool != null && lightBuff[slot] == light && pool.Distance(actor.Position) < 0f)
+                // And not again at once: the game takes up to a second to give the buff after the walk in. Sent out
+                // the moment it was back inside, Saar crossed the edge four times in four seconds and was never
+                // refreshed; her buff ran out during the exaflares (dead, 2026-11-28 15:20). Korha's took on the
+                // third crossing. So after a walk out the toon gets StayInSeconds inside before the next one.
+                if (pool != null && lightBuff[slot] == light && pool.Distance(actor.Position) < 0f && World.CurrentTime >= nextStepOut[slot])
                     steppingOut[slot] = true;
                 var leaving = false;
                 if (steppingOut[slot])
@@ -379,7 +385,10 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
                         }
                     }
                     if (pools.Count == 0 || best > StepOutYalms * StepOutYalms)
+                    {
                         steppingOut[slot] = false;
+                        nextStepOut[slot] = World.FutureTime(StayInSeconds);
+                    }
                     else
                     {
                         leaving = true;
