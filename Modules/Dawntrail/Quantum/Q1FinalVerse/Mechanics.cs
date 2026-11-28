@@ -281,8 +281,8 @@ sealed class Spinelash(ModuleBase module) : Components.GenericAOEs(module)
     // community way (HANDOFF 2026-11-28 14:40): the whole party on one window's line, the tank in front under an
     // invulnerability, and the window breaking is the plan. So: the left window first, then the right, then the
     // middle; the tank nearest the boss, everyone else four and a half yalms behind it; and the hit announced from
-    // the mark, ten seconds ahead, as a tankbuster on the tank and a raidwide on all. The mitigation is the
-    // rotation's to press; the invulnerability is no longer asked for here (see AddAIHints).
+    // the mark, ten seconds ahead, as a tankbuster on the tank and a raidwide on all. The invulnerability is the
+    // rotation's to press.
     private const float FrontZ = -311f, BehindZ = -306.5f;
 
     /// <summary>From the mark until the charge has landed.</summary>
@@ -316,10 +316,12 @@ sealed class Spinelash(ModuleBase module) : Components.GenericAOEs(module)
         {
             BitMask front = default;
             front.Set(tankSlot);
-            // A tankbuster, and no longer a call for the invulnerability: Manifold Lashings follows 36s later, inside its
-            // cooldown, and the user wants it kept for that ("cant holmgang through the stack marker need holmgang
-            // for the thriple tank buster", 2026-11-28).
+            // The invulnerability is asked for here and not at Manifold Lashings 36s later, which is inside its cooldown.
+            // It was moved there for an hour on 2026-11-28 and moved back: the rotation spends its 120s mitigation four
+            // seconds into the pull, so at 92s this hit (859,999 on the toon in front) met nothing else. "holmgang for
+            // spine for now" (the user); the second Spinelash of the fight is not settled.
             hints.AddPredictedDamage(front, _activation, AIHints.PredictedDamageType.Tankbuster, (uint)AID.Spinelash);
+            hints.AddPredictedDamage(front, _activation, AIHints.PredictedDamageType.Invulnerability, (uint)AID.Spinelash);
         }
         hints.AddPredictedDamage(Raid.WithSlot().Mask(), _activation, AIHints.PredictedDamageType.Raidwide, (uint)AID.Spinelash);
         if (Module.FindComponent<LightAndDark>() is { } pools && pools.MustRefresh(slot))
@@ -704,15 +706,14 @@ sealed class ManifoldLashingsTower(ModuleBase module) : Components.GenericTowers
             return;
         if (!Towers[0].ForbiddenSoakers[slot])
             hints.AddForbiddenZone(new SDInvertedCircle(Towers[0].Position, 2f), Towers[0].Activation);
-        // Three lashes in 1.4s on whoever soaks (58-76k each at Quantum 15): the tankbuster the invulnerability is kept
-        // for (the user, 2026-11-28). It lasts ten seconds, so pressed for the first lash it covers all three.
+        // Three lashes in 1.4s on whoever soaks (58-76k each at Quantum 15): a tankbuster, announced from the cast's
+        // start so the rotation has its mitigation up. The invulnerability went to Spinelash 36s before.
         BitMask soakers = default;
         var party = Raid.WithSlot();
         for (var i = 0; i < party.Length; ++i)
             if (!Towers[0].ForbiddenSoakers[party[i].slot])
                 soakers.Set(party[i].slot);
         hints.AddPredictedDamage(soakers, Towers[0].Activation, AIHints.PredictedDamageType.Tankbuster, (uint)AID.ManifoldLashingsFirst);
-        hints.AddPredictedDamage(soakers, Towers[0].Activation, AIHints.PredictedDamageType.Invulnerability, (uint)AID.ManifoldLashingsFirst);
     }
 
     public override void OnEventCast(Actor caster, ActorCastEvent spell)
