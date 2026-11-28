@@ -909,6 +909,32 @@ public sealed class AIManager
     }
 
     /// <summary>
+    /// Seconds until a hit the LOCAL player can only live through with an invulnerability, or NaN when none is coming
+    /// or it is aimed at someone else. Published as Minerva.Hints.SecondsUntilInvulnerability.
+    /// <para>A rotation presses its invulnerability on low health, and a hit of several times a tank's health kills
+    /// before health is ever low: the Final Verse (Quantum)'s Spinelash did 0.8M-3.4M to the toon in front
+    /// (2026-11-26 to 2026-11-28). Unlike the tankbuster timer this one is per player, so a damage dealer's client
+    /// answers NaN for the tank's hit.</para>
+    /// </summary>
+    public float SecondsUntilInvulnerability
+    {
+        get
+        {
+            if (!this.HasSolution)
+                return float.NaN;
+            var pc = this.world.Party.Player();
+            var slot = pc != null ? this.world.Party.FindSlot(pc.InstanceID) : -1;
+            if (slot < 0)
+                return float.NaN;
+            var soonest = DateTime.MaxValue;
+            foreach (var (players, activation, t, _) in this.hints.PredictedDamage)
+                if (t == AIHints.PredictedDamageType.Invulnerability && players[slot] && activation < soonest)
+                    soonest = activation;
+            return soonest == DateTime.MaxValue ? float.NaN : MathF.Max((float)(soonest - this.world.CurrentTime).TotalSeconds, 0f);
+        }
+    }
+
+    /// <summary>
     /// Is that world position clear of everything the active module currently forbids? Published over IPC
     /// for consumers deciding where to stand — a revival routine picking a spot to raise from.
     /// <para>Answers about now, not about the length of a cast; pair it with <see cref="MaxCastTime"/>,

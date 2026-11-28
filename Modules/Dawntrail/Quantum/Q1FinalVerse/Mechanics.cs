@@ -313,6 +313,7 @@ sealed class Spinelash(ModuleBase module) : Components.GenericAOEs(module)
             BitMask front = default;
             front.Set(tankSlot);
             hints.AddPredictedDamage(front, _activation, AIHints.PredictedDamageType.Tankbuster, (uint)AID.Spinelash);
+            hints.AddPredictedDamage(front, _activation, AIHints.PredictedDamageType.Invulnerability, (uint)AID.Spinelash);
         }
         hints.AddPredictedDamage(Raid.WithSlot().Mask(), _activation, AIHints.PredictedDamageType.Raidwide, (uint)AID.Spinelash);
         if (Module.FindComponent<LightAndDark>() is { } pools && pools.MustRefresh(slot))

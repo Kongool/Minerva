@@ -105,7 +105,9 @@ public sealed class AIHints
 
     public enum SpecialMode { Normal, Pyretic, Freezing, Misdirection, NoMovement }
 
-    public enum PredictedDamageType { None, Raidwide, Tankbuster, Shared }
+    // Invulnerability: a hit the players in the mask can only live through with an invulnerability (a wild charge's
+    // front toon). Announced beside its Tankbuster entry, which keeps ordinary mitigation timing.
+    public enum PredictedDamageType { None, Raidwide, Tankbuster, Shared, Invulnerability }
 
     public WPos PlayerPosition;
     public WPos Center;
