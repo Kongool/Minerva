@@ -512,6 +512,115 @@ sealed class HellishEarthPull(ModuleBase module) : Components.GenericKnockback(m
     }
 }
 
+// Not BMR, which draws the pull and tells the tank "go far to bait tether".
+// Hellish Earth (two pulls, 2026-11-28 15:38 and 15:45, Quantum 15). Grief tethers whoever stands farthest from it
+// (the tether changed hands five times in two casts, each time to the toon then farthest), and when the 5.7s cast
+// ends that toon is pulled to (-600,-308) and jailed there; the rest are pulled about 7.5y toward it (15.0 to 7.5,
+// 18.5 to 11.1). The jail is a circle of about 6y: a toon inside holds status 4566 (held at 5.7y, not at 7.5y), and
+// a toon that leaves again is hit by Hellish Torment for 9,999,999. Xia fled an Eruption into it and out (1.7s
+// inside, dead), Saar grazed it (1.35s, dead); in the other pull the tether ended on the healer, who walked out
+// after 2.9s, and Hellish Torment's second half then killed all four. With the jailed toon dead the same raidwide
+// follows. So: the tank takes the tether from the floor's far side, everyone else stands nearer Grief and far
+// enough from the middle that the pull leaves them outside; once it has formed, whoever is inside stays inside and
+// everyone else keeps out.
+[SkipLocalsInit]
+sealed class HellishEarthJail(ModuleBase module) : ModuleComponent(module)
+{
+    private const float JailYalms = 6f;
+    private const float KeepOutYalms = 7.5f;   // 6 measured, and a toon stood at 7.5 for three seconds unharmed
+    private const float StayInYalms = 5.2f;    // the status was still held at 5.7
+    private const float KeepBackYalms = 16f;   // before the pull: 7.5 of pull, then the keep-out
+    private const float BaitSouthYalms = 12.5f; // the tank, from the floor's middle: 42.5y from Grief, 2.5 off the edge
+    private const float NearerThanYalms = 38f; // everyone else, from Grief
+
+    private WPos _middle;
+    private DateTime _pull, _formedAt;
+    private bool _casting, _formed;
+
+    /// <summary>The cast is running: the tether is being decided.</summary>
+    public bool Casting => _casting;
+
+    private Actor? Tank()
+    {
+        Actor? tank = null;
+        var party = Raid.WithoutSlot();
+        for (var i = 0; i < party.Length; ++i)
+            if (party[i].Role == Role.Tank && !party[i].IsDead && (tank == null || party[i].InstanceID < tank.InstanceID))
+                tank = party[i];
+        return tank;
+    }
+
+    private bool Inside(Actor actor)
+        => actor.FindStatus((uint)SID.HellishEarth) != null && (actor.Position - _middle).LengthSq() < (JailYalms + 0.5f) * (JailYalms + 0.5f);
+
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID != (uint)AID.HellishEarth2)
+            return;
+        _middle = spell.LocXZ != default ? spell.LocXZ : caster.Position;
+        _pull = Module.CastFinishAt(spell);
+        _casting = true;
+        _formed = false;
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID is (uint)AID.HellishEarth1 or (uint)AID.HellishEarth2 && _casting)
+        {
+            _casting = false;
+            _formed = true;
+            _formedAt = World.CurrentTime;
+        }
+    }
+
+    public override void OnActorDestroyed(Actor actor)
+    {
+        if (actor.OID == (uint)OID.HellishEarth)
+            _formed = false;
+    }
+
+    public override void Update()
+    {
+        // the zone going is the end; so is nobody being in it, a few seconds after it formed
+        if (!_formed || (World.CurrentTime - _formedAt).TotalSeconds < 3d)
+            return;
+        var party = Raid.WithoutSlot();
+        for (var i = 0; i < party.Length; ++i)
+            if (party[i].FindStatus((uint)SID.HellishEarth) != null)
+                return;
+        _formed = false;
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (_casting)
+        {
+            var tank = Tank();
+            if (actor == tank)
+                hints.AddForbiddenZone(new SDInvertedCircle(Module.Center + new WDir(0f, BaitSouthYalms), 1.5f), _pull);
+            else
+            {
+                hints.AddForbiddenZone(new SDCircle(_middle, KeepBackYalms), _pull);
+                if (tank != null)
+                    hints.AddForbiddenZone(new SDInvertedCircle(Module.PrimaryActor.Position, NearerThanYalms), _pull);
+            }
+        }
+        else if (_formed)
+        {
+            if (Inside(actor))
+                hints.TemporaryObstacles.Add(new SDInvertedCircle(_middle, StayInYalms));
+            else
+                hints.AddForbiddenZone(new SDCircle(_middle, KeepOutYalms), default);
+        }
+    }
+
+    public override void DrawArenaForeground(int pcSlot, Actor pc)
+    {
+        if (_formed)
+            Arena.ZoneCircleOutline(_middle, JailYalms, Inside(pc) ? Colors.Safe : Colors.Danger);
+    }
+}
+
 [SkipLocalsInit]
 sealed class ManifoldLashingsTower(ModuleBase module) : Components.GenericTowers(module)
 {

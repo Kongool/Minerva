@@ -34,6 +34,7 @@ sealed class Q1FinalVerseStates : StateMachineBuilder
             .ActivateOnEnter<ShackleHint>()
             .ActivateOnEnter<ArcaneFont>()
             .ActivateOnEnter<HellishEarthPull>()
+            .ActivateOnEnter<HellishEarthJail>()
             .ActivateOnEnter<ManifoldLashingsTower>()
             .ActivateOnEnter<ManifoldLashingsTail>()
             .ActivateOnEnter<Flameborn>()
