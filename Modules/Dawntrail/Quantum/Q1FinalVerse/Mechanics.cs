@@ -20,7 +20,11 @@ sealed class SelfDestruct(ModuleBase module) : Components.RaidwideCast(module, (
 [SkipLocalsInit]
 sealed class ManifoldLashingsTail(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.ManifoldLashingsEnd, new AOEShapeRect(42f, 4.5f));
 [SkipLocalsInit]
-sealed class Vodoriga(ModuleBase module) : Components.Adds(module, (uint)OID.VodorigaMinion, forbidDots: true);
+// Priority 1, not BMR's default 0: this component runs after the pools' own priorities and put the add back level
+// with the bosses, so it was never named to the rotation as the thing to kill. The add from the window Spinelash
+// breaks stood among the party from 102s and was first targeted at 104-109s, by three of four toons, and lived 35s
+// (2026-11-28 15:47).
+sealed class Vodoriga(ModuleBase module) : Components.Adds(module, (uint)OID.VodorigaMinion, 1, forbidDots: true);
 
 [SkipLocalsInit]
 sealed class ChainsOfCondemnation(ModuleBase module) : Components.StayMove(module, 2d)
@@ -447,7 +451,9 @@ sealed class ArcaneFont(ModuleBase module) : Components.Adds(module, (uint)OID.A
         {
             if (hints.FindEnemy(fonts[i]) is AIHints.Enemy e)
             {
-                e.Priority = jailed ? AIHints.Enemy.PriorityInvincible : 0;
+                // 1, not BMR's 0: at 0 the fonts stood level with the bosses and were never named to the rotation.
+                // In the one pull that reached them (2026-11-28 15:47) one toon of three looked at a font in 10s.
+                e.Priority = jailed ? AIHints.Enemy.PriorityInvincible : 1;
                 e.ForbidDOTs = true;
             }
         }
