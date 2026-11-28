@@ -533,8 +533,8 @@ sealed class HellishEarthPull(ModuleBase module) : Components.GenericKnockback(m
 // Not BMR, which draws the pull and tells the tank "go far to bait tether".
 // Hellish Earth (two pulls, 2026-11-28 15:38 and 15:45, Quantum 15). Grief tethers whoever stands farthest from it
 // (the tether changed hands five times in two casts, each time to the toon then farthest), and when the 5.7s cast
-// ends that toon is pulled to (-600,-308) and jailed there; the rest are pulled about 7.5y toward it (15.0 to 7.5,
-// 18.5 to 11.1). The jail is a circle of about 6y: a toon inside holds status 4566 (held at 5.7y, not at 7.5y), and
+// ends that toon is pulled to (-600,-308) and jailed there; the rest are pulled 10y toward it (15.0 to 5.2). The
+// jail is a circle of about 6y: a toon inside holds status 4566 (held at 5.7y, not at 7.5y), and
 // a toon that leaves again is hit by Hellish Torment for 9,999,999. Xia fled an Eruption into it and out (1.7s
 // inside, dead), Saar grazed it (1.35s, dead); in the other pull the tether ended on the healer, who walked out
 // after 2.9s, and Hellish Torment's second half then killed all four. With the jailed toon dead the same raidwide
@@ -550,11 +550,12 @@ sealed class HellishEarthJail(ModuleBase module) : ModuleComponent(module)
     private const float TailStayInYalms = 5.8f; // for the two seconds of the tail, which leaves 4.5 to the edge free
     private const float TailWideYalms = 5f;    // the tail's line is 4.5 either side; the jailed toon keeps 0.5 more
 
-    // Where each stands while the tether is decided, from the floor's middle: the community way (tank a back corner,
-    // melee front right, ranged front left, healer straight south). The tank is 44.5y from Grief and the healer, next
-    // farthest, 39; every other spot is 16.5y or more from the jail's middle, so a pull of 7.5 leaves them 9 outside
-    // it, each beside its own fonts and apart from the others (their Shackles burst on whoever stands near).
-    private static readonly WDir BaitSpot = new(-16f, 11.5f), SouthSpot = new(0f, 9f), EastSpot = new(16f, -12f), WestSpot = new(-16f, -12f);
+    // Where each stands while the tether is decided, from the floor's middle: the tank in a back corner, 46y from
+    // Grief; the healer straight south, 41.5y, the next farthest; the damage dealers east and west. Every spot but
+    // the tank's is 18.5y or more from the jail's middle: the pull is 10y (BMR's figure; Saar went from 15.0y to 5.2y
+    // at 17:15 on 2026-11-28, was jailed beside the tank for 52s and never reached a font; the first spots were set
+    // for a pull of 7.5, read off two toons who had walked back out).
+    private static readonly WDir BaitSpot = new(-17.5f, 12.5f), SouthSpot = new(0f, 11.5f), EastSpot = new(17f, 2f), WestSpot = new(-17f, 2f);
 
     private WPos _middle;
     private DateTime _pull, _formedAt;
