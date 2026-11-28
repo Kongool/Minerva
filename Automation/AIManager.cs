@@ -916,22 +916,30 @@ public sealed class AIManager
     /// (2026-11-26 to 2026-11-28). Unlike the tankbuster timer this one is per player, so a damage dealer's client
     /// answers NaN for the tank's hit.</para>
     /// </summary>
-    public float SecondsUntilInvulnerability
+    public float SecondsUntilInvulnerability => this.SecondsUntilDamageOnMe(AIHints.PredictedDamageType.Invulnerability);
+
+    /// <summary>
+    /// Seconds until a tankbuster aimed at the LOCAL player, or NaN when none is coming or it is aimed at someone
+    /// else. Published as Minerva.Hints.SecondsUntilTankbusterOnMe.
+    /// <para><see cref="SecondsUntilTankbuster"/> answers for anyone's, which is what a healer wants. A tank's own
+    /// mitigation wants this one: the Final Verse (Quantum)'s Spinelash is survived on mitigation, the invulnerability
+    /// being kept for Manifold Lashings 36s later (the user, 2026-11-28).</para>
+    /// </summary>
+    public float SecondsUntilTankbusterOnMe => this.SecondsUntilDamageOnMe(AIHints.PredictedDamageType.Tankbuster);
+
+    private float SecondsUntilDamageOnMe(AIHints.PredictedDamageType type)
     {
-        get
-        {
-            if (!this.HasSolution)
-                return float.NaN;
-            var pc = this.world.Party.Player();
-            var slot = pc != null ? this.world.Party.FindSlot(pc.InstanceID) : -1;
-            if (slot < 0)
-                return float.NaN;
-            var soonest = DateTime.MaxValue;
-            foreach (var (players, activation, t, _) in this.hints.PredictedDamage)
-                if (t == AIHints.PredictedDamageType.Invulnerability && players[slot] && activation < soonest)
-                    soonest = activation;
-            return soonest == DateTime.MaxValue ? float.NaN : MathF.Max((float)(soonest - this.world.CurrentTime).TotalSeconds, 0f);
-        }
+        if (!this.HasSolution)
+            return float.NaN;
+        var pc = this.world.Party.Player();
+        var slot = pc != null ? this.world.Party.FindSlot(pc.InstanceID) : -1;
+        if (slot < 0)
+            return float.NaN;
+        var soonest = DateTime.MaxValue;
+        foreach (var (players, activation, t, _) in this.hints.PredictedDamage)
+            if (t == type && players[slot] && activation < soonest)
+                soonest = activation;
+        return soonest == DateTime.MaxValue ? float.NaN : MathF.Max((float)(soonest - this.world.CurrentTime).TotalSeconds, 0f);
     }
 
     /// <summary>
