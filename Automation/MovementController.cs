@@ -81,9 +81,18 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
 
     /// <summary>Does the follower still hold the steer or path we last handed it, or has someone replaced it?</summary>
     private bool OwnsFollower()
-        => FollowerOwnership.Owns(this.Mode, this.navTarget != null, this.nav.IsSteering(), this.nav.NumWaypoints(), this.issuedWaypoints);
+    {
+        // a path of ours is as long as the one the follower holds; one that replaced it with no more waypoints is not
+        var held = this.nav.NumWaypoints();
+        var ownRemaining = this.Mode is Mover.NavPath or Mover.NavTravel && GameData.TryLocalPlayerPose(out var here, out _)
+            ? FollowerOwnership.Remaining(here, this.issuedPath, held)
+            : null;
+        return FollowerOwnership.Owns(this.Mode, this.navTarget != null, this.nav.IsSteering(), held, this.issuedWaypoints,
+            ownRemaining != null ? this.nav.RemainingDistance() : null, ownRemaining);
+    }
 
     private int issuedWaypoints; // how many waypoints our last path handed the follower
+    private List<Vector3>? issuedPath; // and the path itself, as handed over
 
     /// <summary>Which mover the last MoveTo went through; None after Stop.</summary>
     public Mover Mode { get; private set; }
@@ -179,6 +188,7 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
                 this.nav.MoveTo(path, DodgeWaypointTolerance);
                 this.Mode = Mover.NavPath;
                 this.issuedWaypoints = path.Count;
+                this.issuedPath = path;
                 this.navTarget = target;
                 this.navRoute = route;
                 this.navStalls = 0; // the follower resets its own count on every Move
@@ -270,6 +280,7 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
 
         this.nav.MoveTo([.. path]);
         this.issuedWaypoints = path.Count;
+        this.issuedPath = [.. path];
         this.travelIssuedAt = now;
         this.travelPath = [.. path];
         this.navTarget = new WPos(path[^1].X, path[^1].Z);

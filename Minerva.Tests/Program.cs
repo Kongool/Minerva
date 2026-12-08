@@ -7220,6 +7220,24 @@ t.Section("A duty runner's route owns the feet; only danger takes them back");
     t.True("and so is one that replaced Minerva's steer", FollowerOwnership.Foreign(true, FollowerOwnership.Owns(Mover.NavSteer, true, false, 2, 0)));
     t.False("Minerva's own steer is not", FollowerOwnership.Foreign(true, FollowerOwnership.Owns(Mover.NavSteer, true, true, 0, 0)));
     t.False("nothing running, nothing to yield to", FollowerOwnership.Foreign(false, false));
+
+    // Saar, Eureka Pyros 2026-12-07 (Flauros, Wild Charge): two corners handed over to walk west out of the lane, and
+    // Charon's two-waypoint walk to the party leader replaced them. Two is no more than two, so it counted as ours.
+    var saar = new Vector3(431.4f, 724.7f, 433.3f);
+    List<Vector3> west = [new(431.9f, 724.7f, 436.5f), new(432.4f, 724.7f, 439.5f)];
+    List<Vector3> toLeader = [new(432.7f, 725.0f, 432.5f), new(437.9f, 725.1f, 436.1f)];
+    var ownLeft = FollowerOwnership.Remaining(saar, west, 2);
+    var theirs = FollowerOwnership.Remaining(saar, toLeader, 2);
+    t.True("the path handed over is ours while the follower's length left is its length", FollowerOwnership.Owns(Mover.NavPath, true, false, 2, 2, ownLeft, ownLeft));
+    t.False("a path of the same size that runs somewhere else is not", FollowerOwnership.Owns(Mover.NavPath, true, false, 2, 2, theirs, ownLeft));
+    t.True("and it is a runner's route", FollowerOwnership.Foreign(true, FollowerOwnership.Owns(Mover.NavPath, true, false, 2, 2, theirs, ownLeft)));
+    t.False("nor is a shorter one", FollowerOwnership.Owns(Mover.NavTravel, true, false, 1, 2, 9f, FollowerOwnership.Remaining(saar, west, 1)));
+    t.True("with a corner passed, the length left is from the next one", MathF.Abs(FollowerOwnership.Remaining(west[0], west, 1)!.Value - (west[1] - west[0]).Length()) < 0.001f);
+    t.True("an idle follower says nothing about length: the count decides", FollowerOwnership.Owns(Mover.NavPath, true, false, 0, 2, -1f, null));
+    t.True("a follower that cannot say how far is left keeps the count's answer", FollowerOwnership.Owns(Mover.NavPath, true, false, 2, 2, null, ownLeft));
+    t.True("no length for a follower holding nothing", FollowerOwnership.Remaining(saar, west, 0) == null);
+    t.True("or more than was handed over", FollowerOwnership.Remaining(saar, west, 3) == null);
+    t.True("a steer has no path to measure", FollowerOwnership.Owns(Mover.NavSteer, true, true, 0, 0, 4f, null));
 }
 
 

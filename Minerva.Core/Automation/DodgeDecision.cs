@@ -336,14 +336,43 @@ public static class FollowerOwnership
     /// <item>A path is ours while the follower is not steering and holds no more waypoints than we handed it: a follower
     /// only ever consumes them, so more means someone else's path replaced ours.</item>
     /// </list>
+    /// <para>The count alone cannot tell a path of the same size or smaller from ours. Saar, Eureka Pyros 2026-12-07
+    /// (Flauros): two corners handed over to walk out of Wild Charge, replaced by Charon's two-waypoint walk to the
+    /// party leader; counted as ours, never handed over again, and the leader's walk took Saar back across the lane
+    /// twice. So where the follower says how far its path still runs (<paramref name="followerRemaining"/>, Ariadne's
+    /// <c>Path.RemainingDistance</c>), that must be the length left on ours (<paramref name="ownRemaining"/>, from
+    /// <see cref="Remaining"/>) to within <see cref="RemainingSlackYalms"/>.</para>
     /// </summary>
-    public static bool Owns(Mover mode, bool issued, bool? followerSteering, int? followerWaypoints, int issuedWaypoints)
+    public static bool Owns(Mover mode, bool issued, bool? followerSteering, int? followerWaypoints, int issuedWaypoints,
+        float? followerRemaining = null, float? ownRemaining = null)
         => issued && mode switch
         {
             Mover.NavSteer => followerSteering ?? true,
-            Mover.NavPath or Mover.NavTravel => followerSteering != true && (followerWaypoints is not { } n || n <= issuedWaypoints),
+            Mover.NavPath or Mover.NavTravel => followerSteering != true && (followerWaypoints is not { } n || n <= issuedWaypoints)
+                && !(followerRemaining is { } theirs && ownRemaining is { } ours && theirs >= 0f && MathF.Abs(theirs - ours) > RemainingSlackYalms),
             _ => false,
         };
+
+    /// <summary>Both lengths are measured from the same position in the same frame, so they agree to rounding; the
+    /// slack is for a follower that drops a waypoint between the two questions.</summary>
+    public const float RemainingSlackYalms = 0.75f;
+
+    /// <summary>
+    /// The length left on the path Minerva handed over, measured as the follower measures its own: from the character
+    /// to the first waypoint still held, then along the rest. <paramref name="held"/> is how many waypoints the
+    /// follower reports; it only ever consumes them from the front. Null when that says nothing (none held, or more
+    /// than were handed over).
+    /// </summary>
+    public static float? Remaining(System.Numerics.Vector3 at, System.Collections.Generic.IReadOnlyList<System.Numerics.Vector3>? issued, int? held)
+    {
+        if (issued == null || held is not { } n || n <= 0 || n > issued.Count)
+            return null;
+        var first = issued.Count - n;
+        var total = (issued[first] - at).Length();
+        for (var i = first + 1; i < issued.Count; ++i)
+            total += (issued[i] - issued[i - 1]).Length();
+        return total;
+    }
 
     /// <summary>A route is running that Minerva did not issue: a runner owns positioning, and only danger takes over.</summary>
     public static bool Foreign(bool pathRunning, bool ours) => pathRunning && !ours;

@@ -34,7 +34,8 @@ internal sealed class NavmeshIPC
         ICallGateSubscriber<int>? stallCount = null,
         ICallGateSubscriber<Vector3, object>? steerTo = null,
         ICallGateSubscriber<bool>? isSteering = null,
-        ICallGateSubscriber<int>? numWaypoints = null)
+        ICallGateSubscriber<int>? numWaypoints = null,
+        ICallGateSubscriber<float>? remainingDistance = null)
     {
         public string Name => name;
         public Func<bool> Ready => ready;
@@ -56,6 +57,9 @@ internal sealed class NavmeshIPC
 
         /// <summary>Waypoints the follower still holds. Null when unsupported.</summary>
         public ICallGateSubscriber<int>? NumWaypoints => numWaypoints;
+
+        /// <summary>Yalms left on the path the follower holds, -1 when idle. Null when unsupported.</summary>
+        public ICallGateSubscriber<float>? RemainingDistance => remainingDistance;
     }
 
     private readonly Backend[] backends;
@@ -92,7 +96,8 @@ internal sealed class NavmeshIPC
                 pi.GetIpcSubscriber<int>("Ariadne.Path.StallCount"),
                 pi.GetIpcSubscriber<Vector3, object>("Ariadne.Path.SteerTo"),
                 pi.GetIpcSubscriber<bool>("Ariadne.Path.IsSteering"),
-                pi.GetIpcSubscriber<int>("Ariadne.Path.NumWaypoints")),
+                pi.GetIpcSubscriber<int>("Ariadne.Path.NumWaypoints"),
+                pi.GetIpcSubscriber<float>("Ariadne.Path.RemainingDistance")),
             new Backend("vnavmesh",
                 () => vnavReady.InvokeFunc(),
                 pi.GetIpcSubscriber<List<Vector3>, bool, object>("vnavmesh.Path.MoveTo"),
@@ -253,6 +258,16 @@ internal sealed class NavmeshIPC
         if (b?.NumWaypoints == null)
             return null;
         try { return b.NumWaypoints.InvokeFunc(); }
+        catch { return null; }
+    }
+
+    /// <summary>Yalms left on the path the follower holds (-1 when idle), or null when the backend cannot say.</summary>
+    public float? RemainingDistance()
+    {
+        var b = this.driving ?? this.Resolve();
+        if (b?.RemainingDistance == null)
+            return null;
+        try { return b.RemainingDistance.InvokeFunc(); }
         catch { return null; }
     }
 
