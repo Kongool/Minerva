@@ -12,6 +12,10 @@ public abstract class PyrosNM(WorldState ws, Actor primary) : SimpleBossModule(w
 {
     private BitMask joined;
 
+    // Nor is a toon walked onto the floor because somebody else pulled: off it, this fight is not theirs, and they
+    // keep the field's cast-bar guesses and their own targets until they have stood within 30y of the pulled boss.
+    protected override bool OnlyForThoseOnItsFloor => true;
+
     /// <summary>An enemy of this fight that is not worth attacking.</summary>
     protected virtual bool Pointless(uint oid) => false;
 

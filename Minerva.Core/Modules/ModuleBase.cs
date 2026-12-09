@@ -529,7 +529,15 @@ public abstract class ModuleBase : IDisposable
     /// someone outside the wall is not in it, however close they stand. Four Occult Crescent ports pull within 30y of
     /// a 25y floor, which a toon shut out and pressed against the wall can pass.</para>
     /// </summary>
-    public bool InCharge(WPos player) => this.InBounds(player) || this.Pulled && (!this.Walled || this.joined);
+    public bool InCharge(WPos player) => this.InBounds(player) || this.Pulled && (!this.OnlyForThoseOnItsFloor || this.joined);
+
+    /// <summary>
+    /// A fight that is the player's only once they have stood on its floor since the pull. A walled one always is. An
+    /// open-field one is everybody's once pulled unless it says so here, and then somebody off its floor is walked
+    /// back onto it from however far (the dodge's rule for standing off the floor). Lesath, 2026-12-08: pulled by
+    /// others, it sent four toons 1186y away walking to its 30y circle, and two died on the way.
+    /// </summary>
+    protected virtual bool OnlyForThoseOnItsFloor => this.Walled;
 
     /// <summary>
     /// A critical engagement. When it starts, the game walls its floor off: whoever is in its circle is in the fight,

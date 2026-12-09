@@ -25,4 +25,24 @@ public static class ModuleLifetime
     /// <summary>A module still running past its boss may give way to another module whose boss turns up.</summary>
     public static bool MayGiveWay(bool hasOwnEnd, bool primaryDead, bool primaryDestroyed)
         => hasOwnEnd && (primaryDead || primaryDestroyed);
+
+    /// <summary>How near a boss the whole zone can see has to be before its module loads.</summary>
+    public const float ReachYalms = 100f;
+
+    /// <summary>How far from such a boss before its loaded module is dropped. Past <see cref="ReachYalms"/>, so a
+    /// character at the edge does not load and drop it by turns.</summary>
+    public const float LetGoYalms = 120f;
+
+    /// <summary>
+    /// Is this boss near enough for its module to be the player's business?
+    /// <para>A module loads as soon as its boss exists, which everywhere else means the boss is within a hundred yalms
+    /// or so: the game does not tell a client about anything farther. Eureka tells the whole zone about a notorious
+    /// monster the moment it spawns. Lesath, 2026-12-08: its module loaded on four toons at once, the nearest more
+    /// than a thousand yalms away. Minerva runs one module, so that one would have kept any other boss's from loading,
+    /// and once anybody pulled Lesath it would have taken over every toon in the zone (an open-world fight is every
+    /// player's once it is pulled): no cast-bar guesses for the trash they were on, and no walking to it.</para>
+    /// <para>With no player to measure from it is not in reach; the next frame has one.</para>
+    /// </summary>
+    public static bool InReach(ModuleGroup group, WPos boss, WPos? player, float reach)
+        => group != ModuleGroup.EurekaNM || player is { } p && (boss - p).LengthSq() <= reach * reach;
 }

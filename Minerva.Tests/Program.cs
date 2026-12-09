@@ -3035,6 +3035,21 @@ t.Section("A module runs until its own end");
     t.True("running past its boss, it gives way to another", ModuleLifetime.MayGiveWay(hasOwnEnd: true, primaryDead: true, primaryDestroyed: false));
     t.True("but not while its boss lives", !ModuleLifetime.MayGiveWay(hasOwnEnd: true, primaryDead: false, primaryDestroyed: false));
 
+    // Eureka shows a spawned notorious monster to the whole zone (Lesath, 2026-12-08: loaded from over 1000y away)
+    var lesathAt = new WPos(-440f, -515f);
+    t.True("a notorious monster across the zone does not load its module",
+        !ModuleLifetime.InReach(ModuleGroup.EurekaNM, lesathAt, new WPos(660f, -105f), ModuleLifetime.ReachYalms));
+    t.True("within a hundred yalms it does",
+        ModuleLifetime.InReach(ModuleGroup.EurekaNM, lesathAt, new WPos(-440f, -416f), ModuleLifetime.ReachYalms));
+    t.True("loaded, it is kept a little past that",
+        ModuleLifetime.InReach(ModuleGroup.EurekaNM, lesathAt, new WPos(-440f, -400f), ModuleLifetime.LetGoYalms)
+        && !ModuleLifetime.InReach(ModuleGroup.EurekaNM, lesathAt, new WPos(-440f, -400f), ModuleLifetime.ReachYalms));
+    t.True("and dropped beyond", !ModuleLifetime.InReach(ModuleGroup.EurekaNM, lesathAt, new WPos(-440f, -390f), ModuleLifetime.LetGoYalms));
+    t.True("with no player to measure from it does not load", !ModuleLifetime.InReach(ModuleGroup.EurekaNM, lesathAt, null, ModuleLifetime.ReachYalms));
+    t.True("a duty's boss loads from anywhere, as before",
+        ModuleLifetime.InReach(ModuleGroup.CFC, lesathAt, new WPos(660f, -105f), ModuleLifetime.ReachYalms)
+        && ModuleLifetime.InReach(ModuleGroup.CFC, lesathAt, null, ModuleLifetime.ReachYalms));
+
     var ws = new WorldState(10_000_000, "test");
     ws.Execute(new WorldState.OpFrameStart(Frame(ws, 0), TimeSpan.Zero));
     ws.Execute(new ActorState.OpCreate(0x4000000A1, 0xA1u, 0, "Centurion", 0, ActorType.Enemy, new Vector4(0, 0, 0, 0), 1.5f, default, true, false, 0));
@@ -7805,6 +7820,38 @@ t.Section("A critical engagement is only the fight of someone who stood on its f
     ce.Dispose();
 }
 
+// Lesath, 2026-12-08: pulled by others with the toons 1186y away, its module took them over and the dodge walked them
+// toward its 30y circle; two died on the way.
+t.Section("An open-field fight can be the fight only of someone who stood on its floor");
+{
+    var ws = new WorldState(10_000_000, "test");
+    ws.Execute(new WorldState.OpFrameStart(Frame(ws, 0), TimeSpan.Zero));
+    ws.Execute(new ActorState.OpCreate(0x4000000D1, 0x2483u, 0, "Lesath", 0, ActorType.Enemy, new Vector4(0, 0, 0, 0), 3.6f, default, true, false, 0));
+    ws.Execute(new ActorState.OpCreate(0x100000D2, 0u, 1, "Korha", 0, ActorType.Player, new Vector4(0, 0, 60f, 0), 0.5f, default, true, false, 0));
+    ws.Execute(new PartyState.OpModify(0, new PartyState.Member(0, 0x100000D2)));
+    ws.Party.PlayerInstanceID = 0x100000D2;
+    var pc = ws.Actors.Find(0x100000D2)!;
+    var boss = ws.Actors.Find(0x4000000D1)!;
+
+    var open = new OpenFieldProbeModule(ws, boss) { Arena = new NullArena() };
+    var byFloor = new FloorJoinProbeModule(ws, boss) { Arena = new NullArena() };
+    ws.Execute(new ActorState.OpCombat(0x4000000D1, true));
+    open.Update();
+    byFloor.Update();
+    t.True("pulled by somebody else, an ordinary open-field fight is everybody's", open.Pulled && open.InCharge(pc.Position));
+    t.True("one that says so is not the fight of a toon 60y off", byFloor.Pulled && !byFloor.InCharge(pc.Position));
+    t.True("nor is that toon shut out of anything: there is no wall", !byFloor.ShutOut(pc.Position));
+
+    ws.Execute(new ActorState.OpMove(0x100000D2, new Vector4(0, 0, 20, 0)));
+    byFloor.Update();
+    t.True("within 30y of the pulled boss it is theirs", byFloor.InCharge(pc.Position));
+    ws.Execute(new ActorState.OpMove(0x100000D2, new Vector4(0, 0, 45, 0)));
+    byFloor.Update();
+    t.True("and stays theirs thrown off the floor", byFloor.InCharge(pc.Position));
+    open.Dispose();
+    byFloor.Dispose();
+}
+
 // Saar, Quarried Away 152s: shut out, the dodge picked a spot inside the arena and she slid along the wall for it. From
 // outside, the wall stood at 27.6y from the centre: the 27y join circle and her half-yalm.
 t.Section("Shut out of a critical engagement, its floor is a wall");
@@ -8378,6 +8425,14 @@ sealed class ArenaPullModule(WorldState ws, Actor primary) : ModuleBase(ws, prim
 public sealed class WalledProbeModule(WorldState ws, Actor primary) : ModuleBase(ws, primary, new WPos(0f, 0f), new ArenaBoundsCircle(20f))
 {
     protected override bool CheckPull() => base.CheckPull() && Raid.Player()!.Position.InCircle(Center, 30f);
+}
+
+// an open-field boss as BossmodReborn ports them, and one that is only the fight of those on its floor
+sealed class OpenFieldProbeModule(WorldState ws, Actor primary) : SimpleBossModule(ws, primary);
+
+sealed class FloorJoinProbeModule(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
+{
+    protected override bool OnlyForThoseOnItsFloor => true;
 }
 
 // Quarried Away's id and floor, for the wall a known join circle draws

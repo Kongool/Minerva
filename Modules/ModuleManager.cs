@@ -78,6 +78,16 @@ public sealed class ModuleManager : IDisposable
             this.ActiveModuleInfo = null;
         }
 
+        // A boss the whole zone can see (ModuleLifetime.InReach) is only this player's while they are near it.
+        if (this.ActiveModule is { } loaded && this.ActiveModuleInfo is { } loadedInfo && this.LocalPlayer() is { } me
+            && !ModuleLifetime.InReach(loadedInfo.Attr.Group, loaded.PrimaryActor.Position, me.Position, ModuleLifetime.LetGoYalms))
+        {
+            Service.Log.Information($"Minerva: dropped module {loaded.GetType().Name}: its boss is {(loaded.PrimaryActor.Position - me.Position).Length():F0}y away.");
+            loaded.Dispose();
+            this.ActiveModule = null;
+            this.ActiveModuleInfo = null;
+        }
+
         // try to activate a module for the current duty + a present boss actor -- also over one still running past its boss
         if (this.world.CurrentCFCID != 0 && (this.ActiveModule is not { } running
                 || ModuleLifetime.MayGiveWay(running.HasOwnEnd, running.PrimaryActor.IsDead, running.PrimaryActor.IsDestroyed)))
@@ -125,6 +135,7 @@ public sealed class ModuleManager : IDisposable
         // non-null only for a module running past its boss: it gives way to a live boss other than its own
         var outgoing = this.ActiveModule;
         var candidates = this.registry.ForDuty(this.world.CurrentCFCID);
+        var player = this.LocalPlayer()?.Position;
         for (var i = 0; i < candidates.Count; ++i)
         {
             var info = candidates[i];
@@ -132,7 +143,8 @@ public sealed class ModuleManager : IDisposable
             {
                 // ... and don't immediately re-activate on that same corpse
                 if (actor.OID == info.PrimaryActorOID && !actor.IsDestroyed && !(info.Attr.PrimaryActorDeathEndsEncounter && actor.IsDead)
-                    && (outgoing == null || (!actor.IsDead && actor.InstanceID != outgoing.PrimaryActor.InstanceID)))
+                    && (outgoing == null || (!actor.IsDead && actor.InstanceID != outgoing.PrimaryActor.InstanceID))
+                    && ModuleLifetime.InReach(info.Attr.Group, actor.Position, player, ModuleLifetime.ReachYalms))
                 {
                     if (outgoing != null)
                     {
