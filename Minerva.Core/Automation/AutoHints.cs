@@ -119,7 +119,8 @@ public sealed class AutoHints
 
     /// <summary>
     /// Add every tracked cast to the hints as a forbidden zone, except the casts <paramref name="replaced"/> says
-    /// someone who knows better draws instead (<see cref="CastCorrections"/>).
+    /// someone who knows better draws instead (<see cref="CastCorrections"/>, or a boss module in a field:
+    /// <see cref="ModuleBase.LeavesToGuess"/>).
     /// </summary>
     public void AddForbiddenZones(AIHints hints, Func<uint, bool>? replaced = null)
     {
@@ -129,11 +130,11 @@ public sealed class AutoHints
     }
 
     /// <summary>Forbid facing each suspected gaze's caster, the same arc a module's gaze component uses.</summary>
-    public void AddForbiddenDirections(AIHints hints, WPos playerPos)
+    public void AddForbiddenDirections(AIHints hints, WPos playerPos, Func<uint, bool>? replaced = null)
     {
         foreach (var g in this.gazes.Values)
         {
-            if (this.world.Actors.Find(g.Caster) is not { IsDeadOrDestroyed: false } caster)
+            if (replaced?.Invoke(g.Action) == true || this.world.Actors.Find(g.Caster) is not { IsDeadOrDestroyed: false } caster)
                 continue;
             var away = caster.Position - playerPos;
             if (away.LengthSq() < 0.01f)

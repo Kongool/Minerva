@@ -215,5 +215,5 @@ class ForgivenRebellionStates : StateMachineBuilder
     }
 }
 
-[ModuleInfo(CFCID = 0u, NameID = 8915u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Malediktus (ported from BMR)")]
+[ModuleInfo(Group = ModuleGroup.Hunt, CFCID = 0u, NameID = 8915u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Malediktus (ported from BMR)")]
 public class ForgivenRebellion(WorldState ws, Actor primary) : SimpleBossModule(ws, primary);

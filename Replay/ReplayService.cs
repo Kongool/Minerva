@@ -332,7 +332,10 @@ public sealed class ReplayService : IDisposable
                     // A module loads as soon as its boss exists, often a pack or two early; recording from then filed the
                     // trash before Tesleen as a one-minute "Tesleen" recording and split her pull into a second file
                     // (newtoon2, 2026-10-04). Start when the fight does, or when the player is in its arena.
-                    if (!module.Pulled && !module.PrimaryActor.InCombat && !(this.modules.LocalPlayer() is { } pc && module.InCharge(pc.Position)))
+                    // A boss out in the open is only this player's fight once they are in it (ModuleBase.OpenField). Lesath,
+                    // 2026-12-08: pulled by others, it filed a "Lesath" recording on four toons 1186y away.
+                    var mine = this.modules.LocalPlayer() is { } pc && module.InCharge(pc.Position);
+                    if (module.OpenField ? !mine : !module.Pulled && !module.PrimaryActor.InCombat && !mine)
                         return null;
 
                     this.Start();

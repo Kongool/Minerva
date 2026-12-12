@@ -161,5 +161,5 @@ class SphatikaStates : StateMachineBuilder
     }
 }
 
-[ModuleInfo(CFCID = 0u, NameID = 10618u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "ported from BossmodReborn")]
+[ModuleInfo(Group = ModuleGroup.Hunt, CFCID = 0u, NameID = 10618u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "ported from BossmodReborn")]
 public class Sphatika(WorldState ws, Actor primary) : SimpleBossModule(ws, primary);

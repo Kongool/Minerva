@@ -120,13 +120,17 @@ public sealed class ReplayPlayer : IDisposable
         }
     }
 
+    // where the module was loaded, for ModuleLifetime.LeftDuty
+    private uint moduleCFC;
+    private uint moduleZone;
+
     private void TryActivateModule()
     {
         // the live manager's lifetime (ModuleLifetime): a module with an end of its own outlives its boss, and gives way
         // to another whose boss turns up
         if (this.module != null)
         {
-            if (ModuleLifetime.Ended(this.module.Finished, this.world.CurrentCFCID == 0, this.module.HasOwnEnd, this.module.PrimaryActor.IsDestroyed, false))
+            if (ModuleLifetime.Ended(this.module.Finished, ModuleLifetime.LeftDuty(this.moduleCFC, this.moduleZone, this.world.CurrentCFCID, this.world.CurrentZone), this.module.HasOwnEnd, this.module.PrimaryActor.IsDestroyed, false))
             {
                 this.module.Dispose();
                 this.module = null;
@@ -136,8 +140,6 @@ public sealed class ReplayPlayer : IDisposable
                 return;
             }
         }
-        if (this.world.CurrentCFCID == 0)
-            return;
         var outgoing = this.module;
         foreach (var info in this.registry.ForDuty(this.world.CurrentCFCID))
             foreach (var actor in this.world.Actors)
@@ -146,6 +148,8 @@ public sealed class ReplayPlayer : IDisposable
                 {
                     outgoing?.Dispose();
                     this.module = info.Create(this.world, actor);
+                    this.moduleCFC = this.world.CurrentCFCID;
+                    this.moduleZone = this.world.CurrentZone;
                     return;
                 }
     }

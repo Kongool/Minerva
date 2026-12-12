@@ -112,5 +112,5 @@ class MinervaStates : StateMachineBuilder
     }
 }
 
-[ModuleInfo(CFCID = 0u, NameID = 10627u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "ported from BossmodReborn")]
+[ModuleInfo(Group = ModuleGroup.Hunt, CFCID = 0u, NameID = 10627u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "ported from BossmodReborn")]
 public class Minerva(WorldState ws, Actor primary) : SimpleBossModule(ws, primary);

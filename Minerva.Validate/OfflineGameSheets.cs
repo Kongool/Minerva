@@ -100,6 +100,13 @@ public sealed class OfflineGameSheets : IShapeResolver, INameResolver
         return CastTypeShapes.Resolve(a.CastType, a.EffectRange, a.XAxisModifier, omenPath);
     }
 
+    /// <summary>The sheet's own numbers for a cast: its CastType, range, width and omen path.</summary>
+    public (byte CastType, float Range, float Width, string? Omen)? Row(uint aid)
+        => this.actions != null && this.actions.TryGetRow(aid, out var a)
+            ? (a.CastType, a.EffectRange, a.XAxisModifier,
+                a.Omen.RowId != 0 && this.omens != null && this.omens.TryGetRow(a.Omen.RowId, out var omen) ? omen.Path.ExtractText() : null)
+            : null;
+
     public string? ActionName(uint actionId)
         => this.actions != null && this.actions.TryGetRow(actionId, out var a) && a.Name.ExtractText() is { Length: > 0 } n ? n : null;
 

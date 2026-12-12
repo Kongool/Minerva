@@ -151,7 +151,7 @@ sealed class LesathStates : StateMachineBuilder
 }
 
 [ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 598u, NameID = 7726u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Minerva")]
-public sealed class Lesath(WorldState ws, Actor primary) : PyrosNM(ws, primary)
+public sealed class Lesath(WorldState ws, Actor primary) : EurekaNM(ws, primary)
 {
     protected override void DrawEnemies(int pcSlot, Actor pc)
     {

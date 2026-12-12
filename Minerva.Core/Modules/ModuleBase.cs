@@ -529,15 +529,56 @@ public abstract class ModuleBase : IDisposable
     /// someone outside the wall is not in it, however close they stand. Four Occult Crescent ports pull within 30y of
     /// a 25y floor, which a toon shut out and pressed against the wall can pass.</para>
     /// </summary>
-    public bool InCharge(WPos player) => this.InBounds(player) || this.Pulled && (!this.OnlyForThoseOnItsFloor || this.joined);
+    public bool InCharge(WPos player)
+        => this.OpenField ? this.Pulled && this.joined
+            : this.InBounds(player) || this.Pulled && (!this.Walled || this.joined);
 
     /// <summary>
-    /// A fight that is the player's only once they have stood on its floor since the pull. A walled one always is. An
-    /// open-field one is everybody's once pulled unless it says so here, and then somebody off its floor is walked
-    /// back onto it from however far (the dodge's rule for standing off the floor). Lesath, 2026-12-08: pulled by
-    /// others, it sent four toons 1186y away walking to its 30y circle, and two died on the way.
+    /// A boss out in the open that anybody can walk up to: an Eureka notorious monster, a hunt mark, a FATE's boss.
+    /// <para>Minerva never starts one, and it is nobody's fight until somebody has (the user, 2026-12-09: "I don't want
+    /// to go running in and starting them ... don't want to engage a mob unless it's already been pulled. Which then I
+    /// can walk in"; hunt trains mind an early pull). So its module is not in charge before the pull, however near the
+    /// player stands: the field's own handling runs, in which an idle mob is nothing to attack. Once pulled it is in
+    /// charge of whoever has stood on its floor since -- the FATE's circle, or 30y round the boss -- and of nobody
+    /// else, so nobody is walked onto that floor from outside it.</para>
+    /// <para>Lesath, 2026-12-08: in charge of everybody once pulled, its module sent four toons 1186y away walking to
+    /// its floor (the dodge's rule for standing off it), and two died on the way.</para>
     /// </summary>
-    protected virtual bool OnlyForThoseOnItsFloor => this.Walled;
+    public virtual bool OpenField
+        => this.openField ??= this.GetType().GetCustomAttribute<ModuleInfoAttribute>()?.Group
+            is ModuleGroup.EurekaNM or ModuleGroup.Hunt or ModuleGroup.Fate or ModuleGroup.ForayFATE;
+
+    private bool? openField;
+
+    /// <summary>
+    /// Does the cast-bar guess go on drawing the casts this module does not know while it is in charge?
+    /// <para>A module in charge turns the guess off. That is right in a room and wrong in a field: an Eureka notorious
+    /// monster is fought among the zone's own mobs, which wander in and cast, and its module is written from the few
+    /// pulls recorded, some of them seconds long (the reason Pagos and Pyros had corrections instead of modules until
+    /// 2026-12-10). A module that asks for this leaves to the guess every action not named in the <c>AID</c> enum
+    /// beside it: the field's mobs, and whatever its own boss did in no recording. Asked for per module, because a
+    /// ported module may draw a cast its enum does not name.</para>
+    /// </summary>
+    protected virtual bool GuessCoversOthers => false;
+
+    /// <summary>Is this cast one the guess should draw while this module is in charge? <see cref="GuessCoversOthers"/>.</summary>
+    public bool LeavesToGuess(uint action)
+    {
+        if (!this.GuessCoversOthers)
+            return false;
+        if (this.ownActions == null)
+        {
+            this.ownActions = [];
+            var type = this.GetType();
+            if (type.Assembly.GetType(type.Namespace + ".AID") is { IsEnum: true } aids)
+                foreach (var v in Enum.GetValues(aids))
+                    this.ownActions.Add(Convert.ToUInt32(v));
+        }
+
+        return !this.ownActions.Contains(action);
+    }
+
+    private HashSet<uint>? ownActions;
 
     /// <summary>
     /// A critical engagement. When it starts, the game walls its floor off: whoever is in its circle is in the fight,

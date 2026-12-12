@@ -26,6 +26,14 @@ public static class ModuleLifetime
     public static bool MayGiveWay(bool hasOwnEnd, bool primaryDead, bool primaryDestroyed)
         => hasOwnEnd && (primaryDead || primaryDestroyed);
 
+    /// <summary>
+    /// Has the player left where this module was loaded? A duty's module, when the duty is left. One loaded out in the
+    /// world (a hunt mark, a world FATE: no duty at all) cannot end on "no duty", which is where it began: it ends on
+    /// entering one, or on changing zone.
+    /// </summary>
+    public static bool LeftDuty(uint loadedCFC, uint loadedZone, uint cfc, uint zone)
+        => loadedCFC != 0 ? cfc == 0 : cfc != 0 || zone != loadedZone;
+
     /// <summary>How near a boss the whole zone can see has to be before its module loads.</summary>
     public const float ReachYalms = 100f;
 

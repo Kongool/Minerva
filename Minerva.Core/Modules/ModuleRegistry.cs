@@ -33,6 +33,9 @@ public sealed class ModuleRegistry
     // quest modules still keyed on their quest id: nothing said which duty that quest runs in
     private readonly List<Info> unplacedQuests = [];
 
+    // modules of bosses met outside any duty: hunt marks and world FATEs
+    private readonly List<Info> openWorld = [];
+
     /// <summary>Build a registry from the given assemblies (defaults to the one defining modules).</summary>
     public static ModuleRegistry Build(params Assembly[] assemblies) => Build(null, assemblies);
 
@@ -82,6 +85,8 @@ public sealed class ModuleRegistry
                 if (!reg.byCFC.TryGetValue(key, out var list))
                     reg.byCFC[key] = list = [];
                 list.Add(info);
+                if (key == 0 || attr.Group is ModuleGroup.Hunt or ModuleGroup.Fate)
+                    reg.openWorld.Add(info);
                 reg.Count++;
             }
         return reg;
@@ -119,7 +124,11 @@ public sealed class ModuleRegistry
     /// alone; this does the same, but only in a duty with no module of its own, so a dungeon or a trial is never
     /// handed a quest module that happens to share a boss.</para>
     /// </summary>
-    public IReadOnlyList<Info> ForDuty(uint cfcID) => this.byCFC.TryGetValue(cfcID, out var list) ? list : this.unplacedQuests;
+    /// <para>Outside any duty (<paramref name="cfcID"/> 0) it is the open world's: hunt marks and world FATEs, matched
+    /// on the boss alone as BossmodReborn matches every module. Until 2026-12-09 nothing was looked up there at all,
+    /// so none of the 65 hunt modules had ever loaded.</para>
+    public IReadOnlyList<Info> ForDuty(uint cfcID)
+        => cfcID == 0 ? this.openWorld : this.byCFC.TryGetValue(cfcID, out var list) ? list : this.unplacedQuests;
 
     /// <summary>
     /// Modules whose state machine will never bind, so they activate with no components at all.

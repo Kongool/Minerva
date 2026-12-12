@@ -70,7 +70,8 @@ public sealed class ModuleManager : IDisposable
         // lingers for a while — so death has to be checked separately or the module keeps running over a
         // dead encounter and its components keep painting whatever AOEs they were left holding.
         // A module with an end of its own runs until it (ModuleLifetime).
-        if (this.ActiveModule is { } active && ModuleLifetime.Ended(active.Finished, this.world.CurrentCFCID == 0, active.HasOwnEnd,
+        if (this.ActiveModule is { } active && ModuleLifetime.Ended(active.Finished,
+                ModuleLifetime.LeftDuty(this.activeCFC, this.activeZone, this.world.CurrentCFCID, this.world.CurrentZone), active.HasOwnEnd,
                 active.PrimaryActor.IsDestroyed, this.EncounterOver()))
         {
             this.ActiveModule.Dispose();
@@ -89,8 +90,9 @@ public sealed class ModuleManager : IDisposable
         }
 
         // try to activate a module for the current duty + a present boss actor -- also over one still running past its boss
-        if (this.world.CurrentCFCID != 0 && (this.ActiveModule is not { } running
-                || ModuleLifetime.MayGiveWay(running.HasOwnEnd, running.PrimaryActor.IsDead, running.PrimaryActor.IsDestroyed)))
+        // (outside any duty too: the registry answers duty 0 with the open world's hunt marks and FATEs)
+        if (this.ActiveModule is not { } running
+                || ModuleLifetime.MayGiveWay(running.HasOwnEnd, running.PrimaryActor.IsDead, running.PrimaryActor.IsDestroyed))
             this.TryActivate();
 
         this.ActiveModule?.Update();
@@ -130,6 +132,10 @@ public sealed class ModuleManager : IDisposable
         }
     }
 
+    // where the active module was loaded, for ModuleLifetime.LeftDuty
+    private uint activeCFC;
+    private uint activeZone;
+
     private void TryActivate()
     {
         // non-null only for a module running past its boss: it gives way to a live boss other than its own
@@ -154,6 +160,8 @@ public sealed class ModuleManager : IDisposable
 
                     this.ActiveModule = info.Create(this.world, actor);
                     this.ActiveModuleInfo = info;
+                    this.activeCFC = this.world.CurrentCFCID;
+                    this.activeZone = this.world.CurrentZone;
                     Service.Log.Information($"Minerva: activated module {info.ModuleType.Name} for boss {actor.Name}.");
                     return;
                 }

@@ -7822,7 +7822,7 @@ t.Section("A critical engagement is only the fight of someone who stood on its f
 
 // Lesath, 2026-12-08: pulled by others with the toons 1186y away, its module took them over and the dodge walked them
 // toward its 30y circle; two died on the way.
-t.Section("An open-field fight can be the fight only of someone who stood on its floor");
+t.Section("A boss out in the open is nobody's fight until it is pulled, and then only of someone on its floor");
 {
     var ws = new WorldState(10_000_000, "test");
     ws.Execute(new WorldState.OpFrameStart(Frame(ws, 0), TimeSpan.Zero));
@@ -7833,23 +7833,89 @@ t.Section("An open-field fight can be the fight only of someone who stood on its
     var pc = ws.Actors.Find(0x100000D2)!;
     var boss = ws.Actors.Find(0x4000000D1)!;
 
+    var room = new RoomBossProbeModule(ws, boss) { Arena = new NullArena() };
     var open = new OpenFieldProbeModule(ws, boss) { Arena = new NullArena() };
-    var byFloor = new FloorJoinProbeModule(ws, boss) { Arena = new NullArena() };
-    ws.Execute(new ActorState.OpCombat(0x4000000D1, true));
+    t.True("a hunt mark, an Eureka NM and a FATE's boss are out in the open; a duty's boss is not",
+        open.OpenField && new LesathGroupProbeModule(ws, boss).OpenField && new FateGroupProbeModule(ws, boss).OpenField
+        && !room.OpenField && !new WalledProbeModule(ws, boss).OpenField);
+
+    // before the pull
+    ws.Execute(new ActorState.OpMove(0x100000D2, new Vector4(0, 0, 10, 0)));
+    room.Update();
     open.Update();
-    byFloor.Update();
-    t.True("pulled by somebody else, an ordinary open-field fight is everybody's", open.Pulled && open.InCharge(pc.Position));
-    t.True("one that says so is not the fight of a toon 60y off", byFloor.Pulled && !byFloor.InCharge(pc.Position));
-    t.True("nor is that toon shut out of anything: there is no wall", !byFloor.ShutOut(pc.Position));
+    t.True("standing next to an idle boss in a room, its module runs the AI", room.InCharge(pc.Position));
+    t.True("standing next to one out in the open, it does not: the fight is not on", !open.Pulled && !open.InCharge(pc.Position));
+
+    // pulled by somebody else, with the toon 60y off
+    ws.Execute(new ActorState.OpMove(0x100000D2, new Vector4(0, 0, 60f, 0)));
+    ws.Execute(new ActorState.OpCombat(0x4000000D1, true));
+    room.Update();
+    open.Update();
+    t.True("pulled, a room's fight is everybody's", room.Pulled && room.InCharge(pc.Position));
+    t.True("pulled by somebody else, the open one is not the fight of a toon 60y off", open.Pulled && !open.InCharge(pc.Position));
+    t.True("nor is that toon shut out of anything: there is no wall", !open.ShutOut(pc.Position));
 
     ws.Execute(new ActorState.OpMove(0x100000D2, new Vector4(0, 0, 20, 0)));
-    byFloor.Update();
-    t.True("within 30y of the pulled boss it is theirs", byFloor.InCharge(pc.Position));
+    open.Update();
+    t.True("walked within 30y of the pulled boss, it is theirs", open.InCharge(pc.Position));
     ws.Execute(new ActorState.OpMove(0x100000D2, new Vector4(0, 0, 45, 0)));
-    byFloor.Update();
-    t.True("and stays theirs thrown off the floor", byFloor.InCharge(pc.Position));
+    open.Update();
+    t.True("and stays theirs thrown off the floor", open.InCharge(pc.Position));
+    room.Dispose();
     open.Dispose();
-    byFloor.Dispose();
+
+    // a toon already standing by when somebody pulls is in it from the pull
+    var by = new OpenFieldProbeModule(ws, boss) { Arena = new NullArena() };
+    ws.Execute(new ActorState.OpMove(0x100000D2, new Vector4(0, 0, 15, 0)));
+    by.Update();
+    t.True("standing within its floor at the pull, it is theirs at once", by.Pulled && by.InCharge(pc.Position));
+    by.Dispose();
+}
+
+t.Section("In a field the cast-bar guess goes on drawing the casts a boss module does not know");
+{
+    var ws = new WorldState(qpf: 10_000_000, gameVersion: "test");
+    ws.Execute(new WorldState.OpFrameStart(Frame(ws, 0), TimeSpan.Zero));
+    const ulong nm = 0x400000E01, stray = 0x400000E03;
+    ws.Execute(new ActorState.OpCreate(nm, 0xE0E1u, 0, "Monster", 0, ActorType.Enemy, new Vector4(0, 0, 0, 0), 2.55f, new ActorHPMP(1000, 1000, 0, 0, 0), true, false, 0));
+    ws.Execute(new ActorState.OpCreate(stray, 0x250Bu, 0, "Field mob", 0, ActorType.Enemy, new Vector4(200, 0, 0, 0), 1f, new ActorHPMP(1000, 1000, 0, 0, 0), true, false, 0));
+    var guess = new Minerva.Automation.AutoHints(ws, new StubShapeResolver());
+    // the monster casts the one action its module names; the field mob casts something else
+    ws.Execute(new ActorState.OpCastInfo(nm, new ActorCastInfo { Action = ActionID.MakeSpell(10569u), TotalTime = 3f, Rotation = default }));
+    ws.Execute(new ActorState.OpCastInfo(stray, new ActorCastInfo { Action = ActionID.MakeSpell(102u), TotalTime = 3f, Rotation = default }));
+    var boss = ws.Actors.Find(nm)!;
+
+    var field = new GuessProbe.GuessProbeModule(ws, boss) { Arena = new NullArena() };
+    var plain = new OpenFieldProbeModule(ws, boss) { Arena = new NullArena() };
+    t.True("a module that asks leaves a cast its AID enum does not name to the guess", field.LeavesToGuess(102u));
+    t.True("and keeps the ones it names", !field.LeavesToGuess(10569u));
+    t.True("a module that does not ask leaves nothing to it", !plain.LeavesToGuess(102u));
+
+    var h = new AIHints { Center = new WPos(100f, 0f), Bounds = new ArenaBoundsCircle(150f) };
+    guess.AddForbiddenZones(h, a => !field.LeavesToGuess(a));
+    t.True("so the guess draws the field mob's cast and not the monster's", !h.IsPositionSafe(new WPos(200f, 2f)) && h.IsPositionSafe(new WPos(0f, 2f)));
+    ws.Execute(new ActorState.OpCastInfo(nm, null));
+    ws.Execute(new ActorState.OpCastInfo(nm, new ActorCastInfo { Action = ActionID.MakeSpell(102u), TotalTime = 3f, Rotation = default }));
+    var unseen = new AIHints { Center = new WPos(100f, 0f), Bounds = new ArenaBoundsCircle(150f) };
+    guess.AddForbiddenZones(unseen, a => !field.LeavesToGuess(a));
+    t.True("and a cast of the monster's own that its module never saw", !unseen.IsPositionSafe(new WPos(0f, 2f)));
+    field.Dispose();
+    plain.Dispose();
+}
+
+t.Section("Hunt marks and world FATEs load outside any duty");
+{
+    var reg = ModuleRegistry.Build(typeof(RegisteredTestModule).Assembly);
+    t.True("outside any duty the registry answers with the open world's modules: a hunt mark",
+        reg.ForDuty(0u).Any(i => i.ModuleType == typeof(OpenFieldProbeModule)));
+    t.True("and a world FATE's boss, filed under its FATE", reg.ForDuty(0u).Any(i => i.ModuleType == typeof(FateGroupProbeModule)));
+    t.True("but no duty's boss, nor an Eureka NM (Eureka is a duty)",
+        !reg.ForDuty(0u).Any(i => i.ModuleType == typeof(RegisteredTestModule) || i.ModuleType == typeof(LesathGroupProbeModule)));
+    t.True("in a duty the hunt mark is not offered", !reg.ForDuty(9094u).Any(i => i.ModuleType == typeof(OpenFieldProbeModule)));
+
+    t.True("a duty's module ends when the duty is left", ModuleLifetime.LeftDuty(598u, 795u, 0u, 147u) && !ModuleLifetime.LeftDuty(598u, 795u, 598u, 795u));
+    t.True("one loaded in the world does not end for having no duty", !ModuleLifetime.LeftDuty(0u, 957u, 0u, 957u));
+    t.True("it ends on changing zone, or on entering a duty", ModuleLifetime.LeftDuty(0u, 957u, 0u, 958u) && ModuleLifetime.LeftDuty(0u, 957u, 598u, 795u));
 }
 
 // Saar, Quarried Away 152s: shut out, the dodge picked a spot inside the arena and she slid along the wall for it. From
@@ -8427,13 +8493,18 @@ public sealed class WalledProbeModule(WorldState ws, Actor primary) : ModuleBase
     protected override bool CheckPull() => base.CheckPull() && Raid.Player()!.Position.InCircle(Center, 30f);
 }
 
-// an open-field boss as BossmodReborn ports them, and one that is only the fight of those on its floor
-sealed class OpenFieldProbeModule(WorldState ws, Actor primary) : SimpleBossModule(ws, primary);
+// bosses out in the open as BossmodReborn ports them -- a hunt mark, an Eureka NM, a world FATE's -- and the same
+// 30y circle round a boss in a duty's room
+[ModuleInfo(Group = ModuleGroup.Hunt, CFCID = 0u, PrimaryActorOID = 0xF1E1Du, NameID = 2u)]
+public sealed class OpenFieldProbeModule(WorldState ws, Actor primary) : SimpleBossModule(ws, primary);
 
-sealed class FloorJoinProbeModule(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
-{
-    protected override bool OnlyForThoseOnItsFloor => true;
-}
+[ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 9094u, PrimaryActorOID = 0xF1E1Eu, NameID = 3u)]
+public sealed class LesathGroupProbeModule(WorldState ws, Actor primary) : SimpleBossModule(ws, primary);
+
+[ModuleInfo(Group = ModuleGroup.Fate, CFCID = 9095u, PrimaryActorOID = 0xF1E1Fu, NameID = 4u)]
+public sealed class FateGroupProbeModule(WorldState ws, Actor primary) : SimpleBossModule(ws, primary);
+
+sealed class RoomBossProbeModule(WorldState ws, Actor primary) : SimpleBossModule(ws, primary);
 
 // Quarried Away's id and floor, for the wall a known join circle draws
 [ModuleInfo(Group = ModuleGroup.CriticalEngagement, CFCID = 9093u, PrimaryActorOID = 0xCE1u, NameID = 51u)]
@@ -8784,5 +8855,19 @@ sealed class SequenceProbe(ModuleBase module) : Minerva.Components.GenericAOEs(m
             return;
         for (var i = 0; i < 3; ++i)
             this.steps.Add(new(new AOEShapeCone(25f, 60f.Degrees()), caster.Position, (i * 45f).Degrees(), this.World.FutureTime(3d + 2d * i)));
+    }
+}
+
+// a field boss whose module leaves to the cast-bar guess every cast the AID enum beside it does not name
+namespace GuessProbe
+{
+    public enum AID : uint
+    {
+        Known = 10569
+    }
+
+    public sealed class GuessProbeModule(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
+    {
+        protected override bool GuessCoversOthers => true;
     }
 }

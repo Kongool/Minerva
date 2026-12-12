@@ -644,7 +644,9 @@ static int DescribeActions(string[] ids, string? gamePath)
         var name = sheets.ActionName(aid) ?? "(unnamed)";
         var hint = sheets.Resolve(aid);
         var shape = hint.ToShapeExpression() ?? $"<{hint.Kind}>";
-        Console.WriteLine($"{aid,7}  {name,-28} {shape}{(hint.NeedsReview ? "   [needs review]" : "")}");
+        // the sheet's own numbers too: 3 and 4 measure from the caster's edge where 13 and 12 measure from its middle
+        var row = sheets.Row(aid) is { } r ? $"   CastType {r.CastType} range {r.Range} width {r.Width} omen {r.Omen ?? "-"}" : "";
+        Console.WriteLine($"{aid,7}  {name,-28} {shape}{(hint.NeedsReview ? "   [needs review]" : "")}{row}");
     }
 
     return 0;

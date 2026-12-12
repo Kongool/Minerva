@@ -184,6 +184,15 @@ public sealed class AIManager
         if (InCharge(module, pc))
         {
             module.BuildAIHints(this.world.Party.ViewerSlot(pc.InstanceID), pc, this.hints, this.roster.AssignmentFor(this.world.Party, pc));
+
+            // In a field the guess goes on drawing the casts the module does not know (ModuleBase.LeavesToGuess).
+            if (this.config.AutoHintsForTrash && this.autoHints is { } guess && (guess.Count != 0 || guess.GazeCount != 0))
+            {
+                var field = this.modules.ActiveZoneModule;
+                bool Known(uint action) => !module!.LeavesToGuess(action) || field?.ReplacesGuess(action) == true;
+                guess.AddForbiddenZones(this.hints, Known);
+                guess.AddForbiddenDirections(this.hints, pc.Position, Known);
+            }
         }
         else if (!this.BuildTrashHints(pc))
         {
@@ -267,7 +276,8 @@ public sealed class AIManager
         var target = walks ? this.UptimeTarget(module, pc) : null;
         this.uptimeTargetId = target?.InstanceID ?? 0ul;
         // Nobody else will start this fight (UptimeTargeting.Pulls): published for the rotation plugin to open on.
-        this.PullTargetId = target != null && UptimeTargeting.Pulls(module != null || questDriven, target.InCombat, otherPlayers, questDriven && !pc.InCombat) ? target.InstanceID : 0ul;
+        // Never a boss out in the open (ModuleBase.OpenField): those are not Minerva's to start.
+        this.PullTargetId = target != null && UptimeTargeting.Pulls(module is { OpenField: false } || questDriven, target.InCombat, otherPlayers, questDriven && !pc.InCombat) ? target.InstanceID : 0ul;
         // The script's walk to the next room (AIHints.QuestTravel): taken whenever nothing dangerous needs answering,
         // so uptime is not walked meanwhile -- the solve below looks after safety alone.
         var travel = this.config.PlaySoloDuties && this.hints.QuestTravel is { Count: > 0 } ? this.hints.QuestTravel : null;
@@ -994,7 +1004,11 @@ public sealed class AIManager
             () => this.PrioritisedTarget(pc),
             own => this.ReachableOnThisFloor(pc, own),
             () => this.EngagedTarget(pc)
-                ?? (!pulled && module?.PrimaryActor is { IsDeadOrDestroyed: false } boss && !this.hints.IsForbiddenTarget(boss) ? boss : null));
+                ?? (!pulled && module is { OpenField: false, PrimaryActor: { IsDeadOrDestroyed: false } boss } && !this.hints.IsForbiddenTarget(boss) ? boss : null));
+        // A boss out in the open that nobody has pulled is not walked up to, the player's own target or not: walking
+        // into it is how it gets started (ModuleBase.OpenField).
+        if (module is { OpenField: true, Pulled: false } && target == module.PrimaryActor)
+            return null;
         return target != null && this.encounterGround?.Contains(target.Position) != true && InTheFight(module, pc, target) ? target : null;
     }
 
