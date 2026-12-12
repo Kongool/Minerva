@@ -51,6 +51,10 @@ class MolechStates : StateMachineBuilder
 [ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 1414u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan, Malediktus (ported from BMR)")]
 public class Molech(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
 {
+    // fought among Hydatos's own mobs, and BossmodReborn's list of what it does has holes (Daphne's far Tentacles):
+    // the cast-bar guess goes on drawing every cast the AID enum above does not name
+    protected override bool GuessCoversOthers => true;
+
     protected override void DrawEnemies(int pcSlot, Actor pc)
     {
         Arena.Actor(PrimaryActor);

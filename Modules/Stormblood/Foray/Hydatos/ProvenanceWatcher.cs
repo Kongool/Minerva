@@ -191,4 +191,9 @@ class ProvenanceWatcherStates : StateMachineBuilder
 }
 
 [ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 1423u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan (ported from BMR)")]
-public class ProvenanceWatcher(WorldState ws, Actor primary) : SimpleBossModule(ws, primary);
+public class ProvenanceWatcher(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
+{
+    // fought among Hydatos's own mobs, and BossmodReborn's list of what it does has holes (Daphne's far Tentacles):
+    // the cast-bar guess goes on drawing every cast the AID enum above does not name
+    protected override bool GuessCoversOthers => true;
+}

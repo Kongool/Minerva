@@ -101,6 +101,10 @@ sealed class CetoStates : StateMachineBuilder
 [ModuleInfo(Group = ModuleGroup.EurekaNM, GroupID = 639u, CFCID = 639u, NameID = 1421u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan, Malediktus (ported from BMR)")]
 public sealed class Ceto(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
 {
+    // fought among Hydatos's own mobs, and BossmodReborn's list of what it does has holes (Daphne's far Tentacles):
+    // the cast-bar guess goes on drawing every cast the AID enum above does not name
+    protected override bool GuessCoversOthers => true;
+
     private static readonly uint[] trash = [(uint)OID.FaithlessGuard, (uint)OID.HydatosDelphyne, (uint)OID.DarkGargoyle];
     protected override void DrawEnemies(int pcSlot, Actor pc)
     {

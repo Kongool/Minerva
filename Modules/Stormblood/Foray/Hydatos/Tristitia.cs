@@ -171,6 +171,10 @@ public class Tristitia(WorldState ws, Actor primary) : BASupportFate(ws, primary
 
 public abstract class BASupportFate(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
 {
+    // fought among Hydatos's own mobs, and BossmodReborn's list of what it does has holes (Daphne's far Tentacles):
+    // the cast-bar guess goes on drawing every cast the AID enum above does not name
+    protected override bool GuessCoversOthers => true;
+
     public static readonly uint[] All = [(uint)OID.Boss, (uint)OID.Tristitia];
     protected override void DrawEnemies(int pcSlot, Actor pc)
     {

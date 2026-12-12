@@ -47,6 +47,54 @@ class PullOfTheVoid(ModuleBase module) : Components.SimpleKnockbacks(module, (ui
 class Megastorm(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Megastorm, new AOEShapeDonut(5f, 40f));
 class ConcussiveOscillation(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.ConcussiveOscillation, 24f);
 class VitriolicBarrage(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.VitriolicBarrage);
+// BossmodReborn calls it a raidwide, and for a player at level it is one (400 to 10,000 on twelve strangers,
+// 2026-12-12). On our toons it was 28,000 to 32,000 of 31,000 to 34,000, twice, and the second killed two. The sheet
+// gives it 25y past Ovni's edge, 41y from its middle, so a toon that can be out of that by the end of the cast is
+// sent out: one standing 19.3y or more from the middle when the cast starts (the casters; the two that died stood at
+// 20y to 22y). A toon in melee cannot make it on foot (simulated: hit all the same, and 10 points of uptime gone), so
+// for it nothing is drawn and it keeps hitting. NOT seen to miss anyone yet: everyone recorded was inside 41y.
+// A second pull (16:40) says the same: sixteen hits on ours, 10.7y to 37.6y out, none outside 41y.
+// Barrage is announced, though nothing here uses it yet: in both pulls each of the four came 7s after the start of a
+// Torrential Torment that itself began 4s to 5s after a Rock Hard, and no other Torment was followed by one. A melee
+// toon leaving when that Torment lands would have 6s to get out; it costs about ten seconds on Ovni each time.
+class VitriolicBarrageReach(ModuleBase module) : Components.GenericAOEs(module, (uint)AID.VitriolicBarrage)
+{
+    private const float Reach = 41f;
+    private const float RunSpeed = 6f;
+
+    private static readonly AOEShapeCircle Shape = new(Reach);
+    private readonly Dictionary<int, bool> leaves = [];
+    private AOEInstance[] aoe = [];
+
+    public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
+    {
+        if (aoe.Length == 0)
+            return [];
+        if (!leaves.TryGetValue(slot, out var can))
+        {
+            // decided once, where the toon stands when it first sees the cast: half way out is no time to turn back
+            var left = (float)(aoe[0].Activation - World.CurrentTime).TotalSeconds;
+            can = Reach + 0.5f - (actor.Position - aoe[0].Origin).Length() <= RunSpeed * left;
+            leaves[slot] = can;
+        }
+        return can ? aoe : [];
+    }
+
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID == (uint)AID.VitriolicBarrage)
+        {
+            aoe = [new(Shape, caster.Position, default, Module.CastFinishAt(spell))];
+            leaves.Clear();
+        }
+    }
+
+    public override void OnCastFinished(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID == (uint)AID.VitriolicBarrage)
+            aoe = [];
+    }
+}
 class RockHard(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.RockHard, 8);
 class TorrentialTorment(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.TorrentialTorment, new AOEShapeCone(56f, 22.5f.Degrees()));
 class Fluorescence(ModuleBase module) : Components.Dispel(module, (uint)SID.DamageUp);
@@ -105,6 +153,7 @@ class OvniStates : StateMachineBuilder
             .ActivateOnEnter<Megastorm>()
             .ActivateOnEnter<ConcussiveOscillation>()
             .ActivateOnEnter<VitriolicBarrage>()
+            .ActivateOnEnter<VitriolicBarrageReach>()
             .ActivateOnEnter<RockHard>()
             .ActivateOnEnter<TorrentialTorment>()
             .ActivateOnEnter<IonShower>()
@@ -116,6 +165,10 @@ class OvniStates : StateMachineBuilder
 [ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 1424u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan, Malediktus (ported from BMR)")]
 public class Ovni(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
 {
+    // fought among Hydatos's own mobs, and BossmodReborn's list of what it does has holes (Daphne's far Tentacles):
+    // the cast-bar guess goes on drawing every cast the AID enum above does not name
+    protected override bool GuessCoversOthers => true;
+
     protected override void DrawEnemies(int pcSlot, Actor pc)
     {
         Arena.Actor(PrimaryActor);
