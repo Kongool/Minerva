@@ -414,6 +414,24 @@ public readonly record struct DodgeDecision(bool NeedToMove, bool Found, WPos Ta
     /// <summary>The uptime target was recorded (logs before recorder revision 3 have none).</summary>
     public bool UptimeTargetKnown { get; init; }
 
+    /// <summary>
+    /// The navmesh follower was walking a path Minerva did not hand it: another plugin had the feet. Recorded so a
+    /// walk the dodge never ordered can be put down to the follower or ruled out (Korha, Provenance Watcher
+    /// 2026-12-12: 21y into a cone while the decision read "no need to move", and nothing on record said who drove).
+    /// </summary>
+    public bool ForeignPath { get; init; }
+
+    /// <summary>Yalms that path had left when it was first seen; 0 when the follower could not say. Held for as
+    /// long as the path runs, so it does not write a line a frame.</summary>
+    public float ForeignRemaining { get; init; }
+
+    /// <summary>
+    /// The steer Minerva handed the follower last tick was gone when this tick came to renew it, with the character
+    /// not yet there: something stopped it or put a path in its place between two ticks. <see cref="MoverBusy"/>
+    /// cannot show this, being read just after the steer is renewed. Held a second so it does not flicker.
+    /// </summary>
+    public bool FollowerTaken { get; init; }
+
     /// <summary>One line for a live readout: what the dodge is doing right now.</summary>
     public string Describe(float distanceToTarget)
     {
@@ -421,7 +439,7 @@ public readonly record struct DodgeDecision(bool NeedToMove, bool Found, WPos Ta
         if (this.Blocker == DodgeBlocker.NoModule)
             return "no module and nothing guessable";
         if (!this.NeedToMove)
-            return "safe where you stand" + this.GazeSuffix;
+            return "safe where you stand" + this.GazeSuffix + this.ForeignSuffix;
         if (!this.Found)
             return "wants to move -- no safe spot reachable in time";
         var why = this.Reason switch
@@ -452,6 +470,11 @@ public readonly record struct DodgeDecision(bool NeedToMove, bool Found, WPos Ta
 
     private string GazeSuffix => !this.GazeUp ? "" : this.Turning ? " -- gaze up, turning away" : " -- gaze up, not turning (Face off)";
 
+    private string ForeignSuffix => this.FollowerTaken ? " -- the navmesh follower keeps losing Minerva's steer (another plugin stops or replaces it)"
+        : !this.ForeignPath ? ""
+        : this.ForeignRemaining > 0f ? string.Create(CultureInfo.InvariantCulture, $" -- another plugin's path in the navmesh ({this.ForeignRemaining:0}y left when seen)")
+        : " -- another plugin's path in the navmesh";
+
     /// <summary>
     /// The answer to "why did I eat that", given whether the module had drawn anything for the hit and how
     /// far the chosen spot was. Each branch names the one thing to change.
@@ -465,6 +488,8 @@ public readonly record struct DodgeDecision(bool NeedToMove, bool Found, WPos Ta
             return "the module drew it, but this recording predates decision logging, so why it was not dodged is not on record.";
         if (this.Blocker == DodgeBlocker.NoModule)
             return "no module was active for this fight, so there was nothing to dodge with.";
+        if (!this.NeedToMove && this.ForeignPath)
+            return "Minerva judged the spot safe and was not moving, but another plugin's path was running in the navmesh follower: if the character walked into this, that path walked it.";
         if (!this.NeedToMove)
             return "Minerva judged the spot safe inside its margin and lead and did not move: the AOE was larger than drawn, or resolved earlier than the cast said.";
         if (!this.Found)
@@ -486,6 +511,7 @@ public readonly record struct DodgeDecision(bool NeedToMove, bool Found, WPos Ta
                 => $"Minerva was stepping off ground that was going to fire, to a spot {dist}y away, and something landed on the way: the zone that caught you resolved sooner than the one being cleared.",
             DodgeBlocker.None when this.Steering && this.Reason is DodgeReason.Uptime or DodgeReason.Positional or DodgeReason.Positioning or DodgeReason.Travel
                 => $"Minerva was walking {(this.Reason == DodgeReason.Uptime ? "back for uptime" : this.Reason == DodgeReason.Positioning ? "to a spot the module assigned" : this.Reason == DodgeReason.Travel ? "the duty's route" : "for a positional")} to a spot {dist}y away that the module considered clear, and the hit landed on the way: the module did not draw this AOE where it fell (module gap), not a late dodge.",
+            DodgeBlocker.None when this.Steering && this.FollowerTaken => $"Minerva was steering to a safe spot {dist}y away, but the navmesh follower kept losing the steer between ticks: another plugin was stopping it or putting its own path in its place.",
             DodgeBlocker.None when this.Steering && this.MoverKnown && !this.MoverBusy => $"Minerva was steering to a safe spot {dist}y away but the movement layer reported nothing driving (mover: {this.Mover}), so the steer never became motion.",
             DodgeBlocker.None when this.Steering => $"Minerva was steering to a safe spot {dist}y away and did not arrive in time: more clearance lead, or the AOE resolved early.",
             _ => $"a safe spot {dist}y away was chosen but steering did not run that frame.",
@@ -506,9 +532,10 @@ public sealed class OpDodgeDecision(DodgeDecision value) : WorldState.Operation
     public override void Write(OperationOutput o)
     {
         var flags = (this.Value.NeedToMove ? 1u : 0u) | (this.Value.Found ? 2u : 0u) | (this.Value.Steering ? 4u : 0u)
-            | (this.Value.GazeUp ? 8u : 0u) | (this.Value.Turning ? 16u : 0u) | (this.Value.Sprint ? 32u : 0u);
+            | (this.Value.GazeUp ? 8u : 0u) | (this.Value.Turning ? 16u : 0u) | (this.Value.Sprint ? 32u : 0u)
+            | (this.Value.ForeignPath ? 64u : 0u) | (this.Value.FollowerTaken ? 128u : 0u);
         o.Tag("DODG").Emit(flags).Emit(this.Value.Target.X).Emit(this.Value.Target.Z).Emit((uint)this.Value.Reason).Emit((uint)this.Value.Blocker)
-            .Emit((uint)this.Value.Mover).Emit(this.Value.MoverBusy).Emit(this.Value.UptimeTargetID, "X");
+            .Emit((uint)this.Value.Mover).Emit(this.Value.MoverBusy).Emit(this.Value.UptimeTargetID, "X").Emit(this.Value.ForeignRemaining);
     }
 
     /// <summary>The parser's half of <see cref="Write"/>. The mover fields are trailing and optional, so
@@ -536,11 +563,15 @@ public sealed class OpDodgeDecision(DodgeDecision value) : WorldState.Operation
             uptimeTarget = r.NextHex64();
             uptimeKnown = true;
         }
+        var foreignRemaining = r.HasMore ? r.NextFloat() : 0f; // trailing and optional, as the fields before it
         return new(new DodgeDecision((flags & 1u) != 0, (flags & 2u) != 0, new WPos(x, z), reason, blocker, (flags & 4u) != 0)
         {
             GazeUp = (flags & 8u) != 0,
             Turning = (flags & 16u) != 0,
             Sprint = (flags & 32u) != 0,
+            ForeignPath = (flags & 64u) != 0,
+            FollowerTaken = (flags & 128u) != 0,
+            ForeignRemaining = foreignRemaining,
             Mover = mover,
             MoverBusy = busy,
             UptimeTargetID = uptimeTarget,

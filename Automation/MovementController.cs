@@ -79,6 +79,18 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
     /// </summary>
     public bool ForeignPathRunning => FollowerOwnership.Foreign(this.nav.PathRunning(), this.OwnsFollower());
 
+    /// <summary>Yalms left on the path the follower holds, whoever issued it; 0 when idle or the backend cannot say.</summary>
+    public float FollowerRemaining => MathF.Max(this.nav.RemainingDistance() ?? 0f, 0f);
+
+    /// <summary>
+    /// The steer we handed the follower was gone when the next tick came to renew it, and the character was not yet
+    /// there: something stopped it or replaced it in between. Held a second (DodgeDecision.FollowerTaken).
+    /// </summary>
+    public bool FollowerTaken => (DateTime.UtcNow - this.steerTakenAt).TotalSeconds < 1d;
+
+    private DateTime steerTakenAt;
+    private Vector3 lastSteerAim;
+
     /// <summary>Does the follower still hold the steer or path we last handed it, or has someone replaced it?</summary>
     private bool OwnsFollower()
     {
@@ -148,6 +160,7 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
     {
         this.travelPath = null;
         this.target = target;
+        var wasSteering = this.Mode == Mover.NavSteer && this.navTarget != null;
         this.Mode = this.UsingNavmesh ? Mover.NavPath : this.HookInstalled ? Mover.Hook : Mover.None;
 
         // prefer the navmesh: hand it the path and let it drive (our hook yields via PathRunning).
@@ -165,7 +178,12 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
             {
                 // the follower stops half a yalm short of what it is steered at; finish the walk (FinalApproach)
                 var aim = FinalApproach.Aim(new WPos(here.X, here.Z), target);
-                this.nav.Steer(new Vector3(aim.X, here.Y, aim.Z));
+                // the follower drops a steer by itself only on arriving (half a yalm); gone from further off, it was taken
+                if (wasSteering && this.nav.IsSteering() == false
+                    && new Vector2(here.X - this.lastSteerAim.X, here.Z - this.lastSteerAim.Z).LengthSquared() > 1f)
+                    this.steerTakenAt = DateTime.UtcNow;
+                this.lastSteerAim = new Vector3(aim.X, here.Y, aim.Z);
+                this.nav.Steer(this.lastSteerAim);
                 this.Mode = Mover.NavSteer;
                 this.navTarget = target;
                 this.navRoute = route;

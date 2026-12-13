@@ -588,11 +588,22 @@ public sealed class AIManager
     public bool WantSprint { get; private set; }
 
     private DodgeDecision published;
+    private float foreignRemaining; // what another plugin's path had left when it was first seen (DodgeDecision.ForeignRemaining)
 
     // the facing half of the decision rides along: whether a gaze was up and whether Minerva answered it
     private DodgeDecision Decide(bool needToMove, bool found, WPos target, DodgeReason reason, DodgeBlocker blocker, bool steering)
-        => new(needToMove, found, target, reason, blocker, steering)
+    {
+        // read once when the path appears and held while it runs, so a walk writes one line and not one a frame
+        var foreign = this.movement.ForeignPathRunning;
+        if (!foreign)
+            this.foreignRemaining = 0f;
+        else if (!this.published.ForeignPath)
+            this.foreignRemaining = MathF.Round(this.movement.FollowerRemaining);
+        return new(needToMove, found, target, reason, blocker, steering)
         {
+            ForeignPath = foreign,
+            FollowerTaken = this.movement.FollowerTaken,
+            ForeignRemaining = this.foreignRemaining,
             GazeUp = this.FacingConstrained,
             Turning = this.SafeFacing != null && this.config.AutoFaceGazes,
             Mover = this.movement.Mode,
@@ -601,6 +612,7 @@ public sealed class AIManager
             UptimeTargetKnown = true,
             Sprint = this.WantSprint,
         };
+    }
 
     /// <summary>
     /// Put the decision into the op stream when it changes, so a recording carries what the dodge chose

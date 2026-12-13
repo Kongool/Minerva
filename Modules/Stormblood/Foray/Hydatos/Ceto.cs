@@ -78,7 +78,8 @@ sealed class Petrattraction(ModuleBase module) : Components.GenericKnockback(mod
 }
 
 sealed class CircleBlade(ModuleBase module) : Components.SimpleAOEGroups(module, [(uint)AID.CircleBlade1, (uint)AID.CircleBlade2], 7f);
-sealed class FireToss(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.FireToss, 5f);
+// Fire Toss lands on the player it is cast on, wherever that player goes: HydatosField keeps the others off the
+// target, here and outside this fight. BossmodReborn drew a circle on the spot the target left (2026-12-12).
 
 sealed class CetoStates : StateMachineBuilder
 {
@@ -93,8 +94,7 @@ sealed class CetoStates : StateMachineBuilder
             .ActivateOnEnter<Petrattraction>()
             .ActivateOnEnter<CircleBlade>()
             .ActivateOnEnter<GrimFate>()
-            .ActivateOnEnter<Desolation>()
-            .ActivateOnEnter<FireToss>();
+            .ActivateOnEnter<Desolation>();
     }
 }
 

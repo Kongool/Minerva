@@ -43,7 +43,11 @@ public enum AID : uint
 
 class TheScarletPrice(ModuleBase module) : Components.BaitAwayCast(module, (uint)AID.TheScarletPrice, 3f, true);
 class TheScarletWhisper(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.TheScarletWhisper, new AOEShapeCone(22f, 60f.Degrees()));
-class EuhedralSwat(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.EuhedralSwat, new AOEShapeRect(100f, 13f));
+// Three bands through the middle of the floor, each 100 long from 50y out, so each stops 50y past the middle -- and the
+// floor (the FATE's circle) is 51.5. That left a sliver past the far end of a band that the dodge took for the nearest
+// safe ground: 2026-12-12 Saar and Grakur ran 12y down the band for it, met something solid 3y short and died on the
+// band's centre line (176,000 each). Drawn 10y longer so a band runs off the floor and the way out is sideways.
+class EuhedralSwat(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.EuhedralSwat, new AOEShapeRect(110f, 13f));
 class Touchdown(ModuleBase module) : Components.RaidwideInstant(module, (uint)AID.Touchdown, 3.1d)
 {
     public override void OnEventCast(Actor caster, ActorCastEvent spell)
@@ -55,7 +59,8 @@ class Touchdown(ModuleBase module) : Components.RaidwideInstant(module, (uint)AI
     }
 }
 class PillarImpact(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.PillarImpact, 6.5f);
-class PillarPierce(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.PillarPierce, new AOEShapeRect(52.5f, 5));
+// 50 past its edge is 52.5; it hit Xia 53.0y down the line (41,050, dead), 2026-12-12. Drawn to 55.
+class PillarPierce(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.PillarPierce, new AOEShapeRect(55f, 5));
 class Thunderstorm(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Thunderstorm, 5f);
 
 class IceAndLevin(ModuleBase module) : Components.GenericAOEs(module, (uint)AID.Chillstorm)
@@ -158,8 +163,13 @@ class AkhMorn(ModuleBase module) : Components.GenericStackSpread(module)
     {
         if (spell.Action.ID == (uint)AID.AkhMornFirst)
         {
-            Stacks.Add(new(World.Actors.Find(spell.TargetID)!, 6f, activation: Module.CastFinishAt(spell)));
-            castsLeft = 3;
+            // a target that is not loaded (a stranger, in a recording) left a stack with nobody in it, and every
+            // later look at the stacks threw
+            if (World.Actors.Find(spell.TargetID) is { } target)
+            {
+                Stacks.Add(new(target, 6f, activation: Module.CastFinishAt(spell)));
+                castsLeft = 3;
+            }
         }
     }
 

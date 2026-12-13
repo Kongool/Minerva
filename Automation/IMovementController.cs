@@ -21,6 +21,12 @@ public interface IMovementController
     /// <summary>A route is running in the navmesh follower that Minerva did not issue: a duty runner owns the feet.</summary>
     bool ForeignPathRunning { get; }
 
+    /// <summary>Yalms left on the path the navmesh follower holds, whoever issued it; 0 when idle or unknown.</summary>
+    float FollowerRemaining { get; }
+
+    /// <summary>The steer handed to the follower was gone before it could be renewed, within the last second.</summary>
+    bool FollowerTaken { get; }
+
     /// <summary>Which mover the last <see cref="MoveTo"/> went through; <see cref="Mover.None"/> after <see cref="Stop"/>.</summary>
     Mover Mode { get; }
 
@@ -39,4 +45,6 @@ public sealed class NullMovementController : IMovementController
     public Mover Mode => Mover.None;
     public bool Busy => false;
     public bool ForeignPathRunning => false;
+    public float FollowerRemaining => 0f;
+    public bool FollowerTaken => false;
 }

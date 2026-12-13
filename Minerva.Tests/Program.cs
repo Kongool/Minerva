@@ -617,7 +617,7 @@ t.Section("Replay round-trip");
         live.Execute(new ActorState.OpCastInfo(boss, cast));
         live.Execute(new ActorState.OpStatus(player, 0, new ActorStatus(1871, 0, live.FutureTime(15), boss)));
         live.Execute(new ActorState.OpMove(boss, new Vector4(40, 0, -95, 1.5f)));
-        live.Execute(new OpDodgeDecision(new DodgeDecision(true, true, new WPos(37f, -92f), DodgeReason.Danger, DodgeBlocker.None, true) { GazeUp = true, Turning = true, Mover = Mover.NavPath, MoverBusy = true, UptimeTargetID = boss }));
+        live.Execute(new OpDodgeDecision(new DodgeDecision(true, true, new WPos(37f, -92f), DodgeReason.Danger, DodgeBlocker.None, true) { GazeUp = true, Turning = true, Mover = Mover.NavPath, MoverBusy = true, UptimeTargetID = boss, ForeignPath = true, ForeignRemaining = 21f, FollowerTaken = true }));
         live.Execute(new ActorState.OpCastInfo(boss, null));
     }
 
@@ -685,6 +685,17 @@ t.Section("Replay round-trip");
     t.True("the facing half of the decision round-trips", rebuilt.LastDodge is { GazeUp: true, Turning: true });
     t.True("the mover half of the decision round-trips", rebuilt.LastDodge is { Mover: Mover.NavPath, MoverBusy: true, MoverKnown: true });
     t.True("the uptime target round-trips", rebuilt.LastDodge.UptimeTargetKnown && rebuilt.LastDodge.UptimeTargetID == 0x40000AAAAul);
+    t.True("another plugin's path in the follower round-trips", rebuilt.LastDodge is { ForeignPath: true, ForeignRemaining: 21f, FollowerTaken: true });
+    {
+        // a decision line written before the follower fields existed reads them as absent
+        var before = new WorldState(10_000_000, "before");
+        ReplayParser.Replay(new System.IO.StringReader("MINERVA-REPLAY 2 10000000 before 0\n0 DODG 7 571.547 -523.187 1 0 2 1 400023E0\n"), ws => before = ws);
+        t.True("a decision line without follower fields reads no foreign path", before.LastDodge is { Known: true, Steering: true, ForeignPath: false, ForeignRemaining: 0f, FollowerTaken: false, MoverBusy: true });
+    }
+    t.True("a hit taken while another plugin's path ran and Minerva stood still names that path",
+        new DodgeDecision(false, true, default, DodgeReason.None, DodgeBlocker.None, false) { Known = true, ForeignPath = true, ForeignRemaining = 21f }.Explain(true, 0f).Contains("another plugin's path"));
+    t.True("a steer the follower keeps losing is named",
+        new DodgeDecision(true, true, default, DodgeReason.Danger, DodgeBlocker.None, true) { Known = true, Mover = Mover.NavSteer, MoverKnown = true, MoverBusy = true, FollowerTaken = true }.Explain(true, 3f).Contains("losing the steer"));
     {
         // a decision line written before the mover fields existed still parses, with the mover unknown
         var old = new WorldState(10_000_000, "old");
