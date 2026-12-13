@@ -1,27 +1,50 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
+// Eureka Hydatos, Leuke (NM, R6.0). Written from one pull of 40s, 2026-12-12 21:15; BossmodReborn has only its name.
+// Nothing here has hit a toon of ours (the cast-bar guess drew the cones), so every shape is the sheet's and its omen's.
+//  - Mean Thrash (2.7s): a cone BEHIND it, a third of a circle, 6 past its edge. The cast's own rotation is already
+//    its back (-137.8 where it faced 42.2), so it is drawn along the cast.
+//  - Sweet Nectar, three casts 5s apart: a third of a circle in front (no damage seen), then two half circles, each
+//    turned 135 degrees off its facing, one to each side. The third took 50,717 off a stranger. 30 past its edge.
+//  - Dissever (2.7s): a quarter circle in front, 6 past its edge.
+//  - Main Trap (2.7s, on a player): hit only that player, for nothing; left alone.
+// Whatever else it does is left to the cast-bar guess (EurekaNM).
 using Minerva;
 
-//namespace Minerva.Stormblood.Foray.Hydatos.Leuke;
-//public enum OID : uint
-//{
-//    Boss = 0x273C,
-//    Helper = 0x233C,
-//}
+namespace Minerva.Stormblood.Foray.Hydatos.Leuke;
 
-//class LeukeStates : StateMachineBuilder
-//{
-//    public LeukeStates(ModuleBase module) : base(module)
-//    {
-//        TrivialPhase();
-//    }
-//}
+public enum OID : uint
+{
+    Boss = 0x273C // R6.0
+}
 
-//[ModuleInfo(CFCID = 639u, NameID = 8068u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "ported from BossmodReborn")]
-//public class Leuke(WorldState ws, Actor primary) : ModuleBase(ws, primary, new(100, 100), new ArenaBoundsCircle(20));
+public enum AID : uint
+{
+    AutoAttack = 14915, // Boss->player, no cast, single-target
+    MainTrap = 14908, // Boss->player, 2.7s cast, single-target
+    SweetNectarFront = 14909, // Boss->self, 2.7s cast, range 30+R 120-degree cone
+    SweetNectarSide1 = 14910, // Boss->self, 2.7s cast, range 30+R 180-degree cone, 135 degrees off its facing
+    SweetNectarSide2 = 14911, // Boss->self, 2.7s cast, range 30+R 180-degree cone, 135 degrees off the other way
+    Dissever = 14914, // Boss->self, 2.7s cast, range 6+R 90-degree cone
+    MeanThrash = 14944 // Boss->self, 2.7s cast, range 6+R 120-degree cone behind (the cast's rotation is its back)
+}
 
+sealed class SweetNectarFront(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.SweetNectarFront, new AOEShapeCone(36f, 60f.Degrees()));
+sealed class SweetNectarSide1(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.SweetNectarSide1, new AOEShapeCone(36f, 90f.Degrees()));
+sealed class SweetNectarSide2(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.SweetNectarSide2, new AOEShapeCone(36f, 90f.Degrees()));
+sealed class Dissever(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Dissever, new AOEShapeCone(12f, 45f.Degrees()));
+sealed class MeanThrash(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.MeanThrash, new AOEShapeCone(12f, 60f.Degrees()));
+
+sealed class LeukeStates : StateMachineBuilder
+{
+    public LeukeStates(ModuleBase module) : base(module)
+    {
+        TrivialPhase()
+            .ActivateOnEnter<SweetNectarFront>()
+            .ActivateOnEnter<SweetNectarSide1>()
+            .ActivateOnEnter<SweetNectarSide2>()
+            .ActivateOnEnter<Dissever>()
+            .ActivateOnEnter<MeanThrash>();
+    }
+}
+
+[ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 8068u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Minerva")]
+public sealed class Leuke(WorldState ws, Actor primary) : EurekaNM(ws, primary);

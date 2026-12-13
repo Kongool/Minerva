@@ -75,7 +75,7 @@ class DaphneStates : StateMachineBuilder
     }
 }
 
-[ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 1417u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan, Malediktus (ported from BMR)")]
+[ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 7967u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan, Malediktus (ported from BMR)")]
 public class Daphne(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
 {
     // fought among Hydatos's own mobs, and BossmodReborn's list of what it does has holes (Daphne's far Tentacles):

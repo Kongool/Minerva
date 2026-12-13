@@ -148,7 +148,7 @@ class PhuaboStates : StateMachineBuilder
     }
 }
 
-[ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 1422u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Malediktus (ported from BMR)")]
+[ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 8066u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Malediktus (ported from BMR)")]
 public class Phuabo(WorldState ws, Actor primary) : BASupportFate(ws, primary);
 
 class TristitiaStates : StateMachineBuilder
@@ -166,7 +166,7 @@ class TristitiaStates : StateMachineBuilder
     }
 }
 
-[ModuleInfo(CFCID = 639u, NameID = 1422u, PrimaryActorOID = (uint)OID.Tristitia, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Malediktus (ported from BMR)")]
+[ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 8066u, PrimaryActorOID = (uint)OID.Tristitia, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Malediktus (ported from BMR)")]
 public class Tristitia(WorldState ws, Actor primary) : BASupportFate(ws, primary);
 
 public abstract class BASupportFate(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)

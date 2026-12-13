@@ -27,7 +27,9 @@ public abstract class EurekaNM(WorldState ws, Actor primary) : SimpleBossModule(
             var e = hints.PotentialTargets[i];
             if (e.Actor == PrimaryActor)
             {
-                e.Priority = 1;
+                // a component's forbid stands (Barong's Blaze Spikes)
+                if (e.Priority > AIHints.Enemy.PriorityInvincible)
+                    e.Priority = 1;
             }
             else if (Pointless(e.Actor.OID))
             {

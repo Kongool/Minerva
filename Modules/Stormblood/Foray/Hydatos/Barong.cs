@@ -12,7 +12,13 @@
 //    The middle also gets a small pull outward (a goal ring from 6y out), so a dodge prefers to land out there.
 //  - Mark of the Beast (3.0s, a third of a circle, 12y from the middle) and Blistering Roar (3.5s, a line 40 long and
 //    20 wide from the middle): seen once each, hitting one stranger; shapes from the sheet.
-//  - Blaze Spikes (15017, 3.0s, on itself): nothing seen to come of it.
+//  - Blaze Spikes (15017, 3.0s, on itself): 0.8s after the cast Barong has status 197 and keeps it until it dies (39s
+//    both times, never seen to wear off). While it is up every weaponskill a physical job lands on Barong costs the
+//    attacker HP: 8,000 to 9,000 a hit on Saar, Grakur and Miso'rry (a quarter of their HP, every 2.4s), 3,500 on
+//    Korha; the casters and the healer take nothing. Missed in the first pull because it is no cast event of
+//    Barong's. Second pull, 21:13: Miso'rry died of it outright, Saar and Grakur were at 7,000 when the next Surge
+//    came. So while it is up a tank, melee or physical ranged toon under 80% HP has Barong forbidden; above that it
+//    hits. A party at level takes far less a hit and is hardly held.
 // Whatever else it does is left to the cast-bar guess (EurekaNM).
 using System;
 using System.Collections.Generic;
@@ -35,13 +41,42 @@ public enum AID : uint
     PyroclasticSurgeAgain = 15014, // Boss->self, no cast, range 40 circle
     LavaDome = 15015, // Boss->self, 3.0s cast, range 18 circle (hit at 19.2)
     Burn = 15016, // BarongsFire->self, no cast, range 5 circle, 5.7s after the Fire appears
-    BlazeSpikes = 15017 // Boss->self, 3.0s cast, single-target
+    BlazeSpikes = 15017 // Boss->self, 3.0s cast, single-target; status 197 lands 0.8s after it
+}
+
+public enum SID : uint
+{
+    BlazeSpikes = 197 // Boss->Boss, extra=0x64; a physical hit on Barong hurts the attacker
 }
 
 sealed class MarkOfTheBeast(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.MarkOfTheBeast, new AOEShapeCone(12f, 60f.Degrees()));
 sealed class BlisteringRoar(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.BlisteringRoar, new AOEShapeRect(40f, 10f));
 sealed class PyroclasticSurge(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.PyroclasticSurge);
 sealed class LavaDome(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.LavaDome, 20f);
+
+sealed class BlazeSpikes(ModuleBase module) : Components.GenericInvincible(module, "Blaze Spikes: every hit on Barong costs HP", AIHints.Enemy.PriorityForbidden)
+{
+    private const float SafeHp = 0.8f; // one hit took up to 38% off ours, and a Surge can follow
+
+    private readonly Actor[] boss = [module.PrimaryActor];
+    private bool up;
+
+    public override void OnStatusGain(Actor actor, ref ActorStatus status)
+    {
+        if (actor == Module.PrimaryActor && status.ID == (uint)SID.BlazeSpikes)
+            up = true;
+    }
+
+    public override void OnStatusLose(Actor actor, ref ActorStatus status)
+    {
+        if (actor == Module.PrimaryActor && status.ID == (uint)SID.BlazeSpikes)
+            up = false;
+    }
+
+    protected override ReadOnlySpan<Actor> ForbiddenTargets(int slot, Actor actor)
+        => up && actor.Class.GetClassCategory() is ClassCategory.Tank or ClassCategory.Melee or ClassCategory.PhysRanged
+            && actor.HPMP.CurHP < actor.HPMP.MaxHP * SafeHp ? boss : [];
+}
 
 sealed class LavaDomeAhead(ModuleBase module) : Components.GenericAOEs(module)
 {
@@ -110,6 +145,7 @@ sealed class BarongStates : StateMachineBuilder
     public BarongStates(ModuleBase module) : base(module)
     {
         TrivialPhase()
+            .ActivateOnEnter<BlazeSpikes>()
             .ActivateOnEnter<MarkOfTheBeast>()
             .ActivateOnEnter<BlisteringRoar>()
             .ActivateOnEnter<PyroclasticSurge>()

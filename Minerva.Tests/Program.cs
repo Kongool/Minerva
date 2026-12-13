@@ -4886,6 +4886,10 @@ t.Section("Uptime is a band, not a point");
         t.True("nor with nothing named", UptimeTargeting.InteractGoal(null, soloDuty: false) == null);
     }
 
+    // How far a boss in the open is walked to.
+    t.True("a boss in the open is walked to from inside the plain leash only", UptimeTargeting.LeashFor(30f, followedOpenFieldBoss: false) == 30f);
+    t.True("one the toon was already on is followed twice as far (Frostmane's 26y charge)", UptimeTargeting.LeashFor(30f, followedOpenFieldBoss: true) == 60f);
+
     // Who walks to uptime at all. Solo, a caster only dodges; a solo duty is dodge-only for everyone.
     t.True("a caster in a group walks its band", UptimeTargeting.Walks(Role.Ranged, soloDuty: false, groupMembers: 3));
     t.True("and so does one with a Trust or Duty Support party (The Porta Decumana, 2026-09-27)", UptimeTargeting.Walks(Role.Ranged, soloDuty: false, groupMembers: 3));

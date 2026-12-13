@@ -200,7 +200,7 @@ class ProvenanceWatcherStates : StateMachineBuilder
     }
 }
 
-[ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 1423u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan (ported from BMR)")]
+[ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 8061u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan (ported from BMR)")]
 public class ProvenanceWatcher(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
 {
     // fought among Hydatos's own mobs, and BossmodReborn's list of what it does has holes (Daphne's far Tentacles):

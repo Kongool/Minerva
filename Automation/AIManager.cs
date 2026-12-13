@@ -1022,7 +1022,7 @@ public sealed class AIManager
         // into it is how it gets started (ModuleBase.OpenField).
         if (module is { OpenField: true, Pulled: false } && target == module.PrimaryActor)
             return null;
-        return target != null && this.encounterGround?.Contains(target.Position) != true && InTheFight(module, pc, target) ? target : null;
+        return target != null && this.encounterGround?.Contains(target.Position) != true && this.InTheFight(module, pc, target) ? target : null;
     }
 
     /// <summary>
@@ -1144,13 +1144,24 @@ public sealed class AIManager
     /// </summary>
     private static bool InCharge(ModuleBase? module, Actor pc) => module != null && module.InCharge(pc.Position);
 
-    private static bool InTheFight(ModuleBase? module, Actor pc, Actor target)
+    private bool InTheFight(ModuleBase? module, Actor pc, Actor target)
     {
         // the arena is the leash for the boss's fight, or for walking to its boss; trash before it keeps the plain one
         if (module != null && module is not OpenWorldFate && (module.Pulled || target == module.PrimaryActor))
             return module.Bounds.Contains(module.Center, pc.Position);
-        return (target.Position - pc.Position).LengthSq() <= UptimeLeash * UptimeLeash;
+
+        // A pulled boss out in the open that this character was already in reach of is followed further: it moves,
+        // and a charge leaves the far side of its party past the plain leash (UptimeTargeting.LeashFor).
+        var openBoss = module is OpenWorldFate { Pulled: true } && target == module.PrimaryActor;
+        var leash = UptimeTargeting.LeashFor(UptimeLeash, openBoss && target.InstanceID == this.followedOpenBoss);
+        var inside = (target.Position - pc.Position).LengthSq() <= leash * leash;
+        if (openBoss)
+            this.followedOpenBoss = inside ? target.InstanceID : 0ul;
+        return inside;
     }
+
+    /// <summary>The pulled open-field boss this character was last in the leash of, 0 for none.</summary>
+    private ulong followedOpenBoss;
 
     /// <summary>Every place an actor stands is, by definition, ground. Cheapest possible arena survey.</summary>
     private void ObserveFootprint(Actor pc)

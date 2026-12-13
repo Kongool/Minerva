@@ -162,7 +162,7 @@ class OvniStates : StateMachineBuilder
     }
 }
 
-[ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 1424u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan, Malediktus (ported from BMR)")]
+[ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 8060u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan, Malediktus (ported from BMR)")]
 public class Ovni(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
 {
     // fought among Hydatos's own mobs, and BossmodReborn's list of what it does has holes (Daphne's far Tentacles):

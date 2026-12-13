@@ -98,7 +98,7 @@ sealed class CetoStates : StateMachineBuilder
     }
 }
 
-[ModuleInfo(Group = ModuleGroup.EurekaNM, GroupID = 639u, CFCID = 639u, NameID = 1421u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan, Malediktus (ported from BMR)")]
+[ModuleInfo(Group = ModuleGroup.EurekaNM, GroupID = 639u, CFCID = 639u, NameID = 7955u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan, Malediktus (ported from BMR)")]
 public sealed class Ceto(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
 {
     // fought among Hydatos's own mobs, and BossmodReborn's list of what it does has holes (Daphne's far Tentacles):

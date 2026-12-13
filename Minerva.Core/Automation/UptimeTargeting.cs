@@ -39,6 +39,21 @@ public static class UptimeTargeting
             : !hasModule ? engaged()
             : null);
 
+    /// <summary>How far a character follows an open-field boss it was already fighting.</summary>
+    public const float FollowLeash = 60f;
+
+    /// <summary>
+    /// How far from its target a character still counts as in a fight that has no floor of its own: the plain leash,
+    /// or <see cref="FollowLeash"/> for an open-field boss the character was inside the plain leash of a moment ago.
+    /// <para>The plain leash keeps a toon parked near a boss out in the open from being walked in (the user,
+    /// 2026-12-09). But such a boss moves, and one that leaves a toon it was fighting is still that toon's fight.
+    /// Frostmane, 2026-12-12: Head Down carried it 26y; Miso'rry, Rosa and Think Twice, who had been attacking it from
+    /// 14y to 19y, were left 31y to 32y from it and stood there for 16 of the fight's 54 seconds, until its next
+    /// charge happened to come back. A ranged toon at the far end of its reach and a charge of that length is 51y.</para>
+    /// </summary>
+    public static float LeashFor(float plain, bool followedOpenFieldBoss)
+        => followedOpenFieldBoss ? MathF.Max(plain, FollowLeash) : plain;
+
     /// <summary>
     /// Whether the walk to uptime runs at all, or the character only dodges (the user's calls, 2026-09-26 and -30):
     /// <list type="bullet">
