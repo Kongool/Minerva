@@ -358,17 +358,17 @@ public static class ArenaPathfinder
     }
 
     /// <summary>The route grid for this question, built once per solve however many times it is asked.</summary>
-    private static RouteGrid GridFor(AIHints hints, DateTime deadline, WPos player, float cellSize, float margin, DateTime now, float moveSpeed, DateTime liveBy)
+    private static RouteGrid GridFor(AIHints hints, DateTime deadline, WPos player, float cellSize, float margin, DateTime now, float moveSpeed, DateTime liveBy, float floodLimit = float.MaxValue)
     {
         var kept = hints.SolveGrids;
         if (kept != null)
         {
             foreach (var known in kept)
-                if (known.BuiltFor(hints, deadline, player, cellSize, margin, now, moveSpeed, liveBy))
+                if (known.BuiltFor(hints, deadline, player, cellSize, margin, now, moveSpeed, liveBy, floodLimit))
                     return known;
         }
 
-        var grid = new RouteGrid(hints, deadline, player, cellSize, margin, now, moveSpeed, liveBy);
+        var grid = new RouteGrid(hints, deadline, player, cellSize, margin, now, moveSpeed, liveBy, floodLimit);
         kept?.Add(grid);
         return grid;
     }
@@ -1383,6 +1383,27 @@ public static class ArenaPathfinder
     /// <see cref="RouteGrid.LateByTheLead"/>): across what it crosses by the real clock, not by the lead's.</param>
     private static bool TryNearestSafe(AIHints hints, DateTime deadline, DateTime now, DateTime realNow, WPos player, float cellSize, float margin, UptimeGoal? goal, float moveSpeed, float timeBudget, out SafeSpot spot, bool allowLate = false)
     {
+        // On a floor bigger than a dodge can cross, look near first: the search over the whole of it is what a solve
+        // costs (see RouteGrid's floodLimit). Whatever a walking budget allows is inside the near search already, so
+        // only a search with no budget, or a longer one, goes on to the whole floor when nothing near will do.
+        if (hints.Bounds.Extent > BigFloorExtent)
+        {
+            if (TryNearestSafeWithin(hints, deadline, now, realNow, player, cellSize, margin, goal, moveSpeed, timeBudget, DodgeReach, out spot, allowLate))
+                return true;
+            if (moveSpeed > 0f && timeBudget != float.MaxValue && timeBudget * moveSpeed <= DodgeReach)
+                return false;
+        }
+        return TryNearestSafeWithin(hints, deadline, now, realNow, player, cellSize, margin, goal, moveSpeed, timeBudget, float.MaxValue, out spot, allowLate);
+    }
+
+    /// <summary>A floor reaching further than this from its middle is searched near the player first.</summary>
+    public const float BigFloorExtent = 40f;
+
+    /// <summary>How far along a route that near search looks: seven seconds' run, more than any dodge's budget.</summary>
+    public const float DodgeReach = 40f;
+
+    private static bool TryNearestSafeWithin(AIHints hints, DateTime deadline, DateTime now, DateTime realNow, WPos player, float cellSize, float margin, UptimeGoal? goal, float moveSpeed, float timeBudget, float reach, out SafeSpot spot, bool allowLate)
+    {
         var hasGoals = hints.GoalZones.Count > 0;
         var found = false;
         var best = player;
@@ -1391,7 +1412,7 @@ public static class ArenaPathfinder
         // Cost by route, not by displacement. Everything below scores a cell on what it takes to GET there,
         // so a safe wedge behind a rock is priced with the walk around the rock included, and an unreachable
         // one is not considered at all.
-        var grid = GridFor(hints, deadline, player, cellSize, margin, now, moveSpeed, realNow);
+        var grid = GridFor(hints, deadline, player, cellSize, margin, now, moveSpeed, realNow, reach);
 
         for (var gz = 0; gz < grid.Height; ++gz)
         {

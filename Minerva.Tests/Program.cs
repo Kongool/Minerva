@@ -4890,6 +4890,31 @@ t.Section("Uptime is a band, not a point");
     t.True("a boss in the open is walked to from inside the plain leash only", UptimeTargeting.LeashFor(30f, followedOpenFieldBoss: false) == 30f);
     t.True("one the toon was already on is followed twice as far (Frostmane's 26y charge)", UptimeTargeting.LeashFor(30f, followedOpenFieldBoss: true) == 60f);
 
+    // A floor too big to search every frame: the route search stops a dodge's reach from the player, and goes on to the
+    // whole floor only when nothing nearer will do (Provenance Watcher, 2026-12-12: 27-40ms a frame while in danger).
+    {
+        var middle = new WPos(0f, 0f);
+        AIHints Big(float zoneRadius, double firesIn)
+        {
+            var h = new AIHints { Center = middle, Bounds = new ArenaBoundsCircle(80f), PlayerPosition = middle };
+            h.AddForbiddenZone(new AOEShapeCircle(zoneRadius), middle, default, now.AddSeconds(firesIn));
+            return h;
+        }
+
+        var whole = new RouteGrid(Big(10f, 3d), now.AddSeconds(5d), middle, 1f, 1f, now, ArenaPathfinder.DefaultMoveSpeed);
+        var near = new RouteGrid(Big(10f, 3d), now.AddSeconds(5d), middle, 1f, 1f, now, ArenaPathfinder.DefaultMoveSpeed, default, ArenaPathfinder.DodgeReach);
+        near.TryCellOf(new WPos(25f, 0f), out var nx, out var nz);
+        near.TryCellOf(new WPos(70f, 0f), out var fx, out var fz);
+        t.True("inside its reach the near search prices ground as the whole one does", near.CostAt(nx, nz) == whole.CostAt(nx, nz) && !float.IsInfinity(near.CostAt(nx, nz)));
+        t.True("past it nothing is reached, where the whole search reaches everything", float.IsInfinity(near.CostAt(fx, fz)) && !float.IsInfinity(whole.CostAt(fx, fz)));
+
+        var small = ArenaPathfinder.Solve(Big(10f, 3d), now, horizonSeconds: 5f, safetyMargin: 1f);
+        t.True($"a circle underfoot on an 80y floor is left by the nearest way ({(small.Target - middle).Length():0.0}y)", small.NeedToMove && small.Found && (small.Target - middle).Length() is > 10.9f and < 14f);
+
+        var huge = ArenaPathfinder.Solve(Big(60f, 30d), now, horizonSeconds: 40f, safetyMargin: 1f);
+        t.True($"one wider than the reach is still left: the whole floor is searched when nothing near is clear ({(huge.Target - middle).Length():0.0}y)", huge.NeedToMove && huge.Found && (huge.Target - middle).Length() > 60.9f);
+    }
+
     // Who walks to uptime at all. Solo, a caster only dodges; a solo duty is dodge-only for everyone.
     t.True("a caster in a group walks its band", UptimeTargeting.Walks(Role.Ranged, soloDuty: false, groupMembers: 3));
     t.True("and so does one with a Trust or Duty Support party (The Porta Decumana, 2026-09-27)", UptimeTargeting.Walks(Role.Ranged, soloDuty: false, groupMembers: 3));

@@ -89,6 +89,7 @@ public sealed class RouteGrid
     private readonly DateTime builtDeadline, builtNow, builtLiveBy;
     private readonly WPos builtPlayer;
     private readonly float builtMargin;
+    private readonly float floodLimit;
 
     public int Width => this.w;
     public int Height => this.h;
@@ -104,8 +105,13 @@ public sealed class RouteGrid
     /// <param name="liveBy">The real time now. <paramref name="now"/> is the solve's, which a clearance lead moves ahead
     /// of the clock; a zone that goes off by this is live ground rather than a telegraph still to fire (see
     /// <see cref="WalksIntoAHit"/>). Defaults to <paramref name="now"/>.</param>
-    public RouteGrid(AIHints hints, DateTime deadline, WPos player, float cellSize, float margin, DateTime now, float moveSpeed, DateTime liveBy = default)
+    /// <param name="floodLimit">How far from the player, in yalms along the route, the search goes on; ground past it
+    /// is unreachable to this grid. The search is nearly all of what a grid costs and it covers the whole floor: on the
+    /// 51y floor of an open-field boss 7ms a grid, three to five grids a solve, a solve every frame the toon is in danger
+    /// (Provenance Watcher, 2026-12-12: 27-40ms a frame on Miso'rry's client, frames of 46ms turned to 95ms).</param>
+    public RouteGrid(AIHints hints, DateTime deadline, WPos player, float cellSize, float margin, DateTime now, float moveSpeed, DateTime liveBy = default, float floodLimit = float.MaxValue)
     {
+        this.floodLimit = floodLimit;
         this.cell = cellSize;
         this.speed = moveSpeed;
         this.hints = hints;
@@ -206,8 +212,8 @@ public sealed class RouteGrid
 
     /// <summary>Would a grid built now with these arguments be this one? Within one solve only the floor (a retry on the
     /// spare bounds) and the obstacles could have changed besides the arguments themselves.</summary>
-    internal bool BuiltFor(AIHints hints, DateTime deadline, WPos player, float cellSize, float margin, DateTime now, float moveSpeed, DateTime liveBy)
-        => ReferenceEquals(this.hints, hints) && ReferenceEquals(this.builtBounds, hints.Bounds) && this.builtObstacles == hints.TemporaryObstacles.Count
+    internal bool BuiltFor(AIHints hints, DateTime deadline, WPos player, float cellSize, float margin, DateTime now, float moveSpeed, DateTime liveBy, float floodLimit = float.MaxValue)
+        => this.floodLimit == floodLimit && ReferenceEquals(this.hints, hints) && ReferenceEquals(this.builtBounds, hints.Bounds) && this.builtObstacles == hints.TemporaryObstacles.Count
             && this.builtDeadline == deadline && this.builtPlayer == player && this.cell == cellSize && this.builtMargin == margin
             && this.builtNow == now && this.speed == moveSpeed && this.builtLiveBy == liveBy;
 
@@ -513,6 +519,8 @@ public sealed class RouteGrid
             if (settled[i])
                 continue;
             settled[i] = true;
+            if (this.length[i] > this.floodLimit)
+                continue;   // reached, and priced; nothing is looked for beyond it
 
             var cx = i % this.w;
             var cz = i / this.w;

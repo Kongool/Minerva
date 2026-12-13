@@ -57,10 +57,22 @@ class VitriolicBarrage(ModuleBase module) : Components.RaidwideCast(module, (uin
 // Barrage is announced, though nothing here uses it yet: in both pulls each of the four came 7s after the start of a
 // Torrential Torment that itself began 4s to 5s after a Rock Hard, and no other Torment was followed by one. A melee
 // toon leaving when that Torment lands would have 6s to get out; it costs about ten seconds on Ovni each time.
+// Under Fluorescence's Damage Up it is no raidwide at all. 2026-12-12 22:39: nobody dispelled the buff for 37s, a
+// Barrage came under it and took 87,000 to 101,000 off every toon inside 41y -- six dead; Korha lived on 3,500 of
+// 47,287 and the bard, already sent out, was not touched. The same cast without the buff 80s later did 15,000. So
+// while Ovni has Damage Up, everyone but a tank is sent out, and early, on the tell above: in seven of eight Barrages
+// over four pulls the cast began 6.7s to 7.2s after a Torrential Torment that began 4.1s to 4.6s after a Rock Hard
+// (the eighth came 4.1s after a Rock Hard that followed a Torment). A tank stays: it holds Ovni and it lived.
 class VitriolicBarrageReach(ModuleBase module) : Components.GenericAOEs(module, (uint)AID.VitriolicBarrage)
 {
     private const float Reach = 41f;
     private const float RunSpeed = 6f;
+    private const double PairWithin = 8d;        // Rock Hard and Torment begin this close together before a Barrage
+    private const double LandsAfterTorment = 10.5d; // cast 7.1s after the Torment begins, 3.9s long; half a second early
+    private const double LandsAfterRockHard = 7.5d; // the other order: cast 4.1s after the Rock Hard begins
+
+    private bool damageUp;
+    private DateTime rockHardAt, tormentAt, expectedAt;
 
     private static readonly AOEShapeCircle Shape = new(Reach);
     private readonly Dictionary<int, bool> leaves = [];
@@ -68,6 +80,14 @@ class VitriolicBarrageReach(ModuleBase module) : Components.GenericAOEs(module, 
 
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
     {
+        if (damageUp && actor.Class.GetClassCategory() != ClassCategory.Tank)
+        {
+            if (aoe.Length != 0)
+                return aoe;
+            // announced, not cast yet; given up two seconds after it should have landed
+            if (expectedAt != default && World.CurrentTime < expectedAt.AddSeconds(2d))
+                return new AOEInstance[] { new(Shape, Module.PrimaryActor.Position, default, expectedAt) };
+        }
         if (aoe.Length == 0)
             return [];
         if (!leaves.TryGetValue(slot, out var can))
@@ -82,11 +102,42 @@ class VitriolicBarrageReach(ModuleBase module) : Components.GenericAOEs(module, 
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
-        if (spell.Action.ID == (uint)AID.VitriolicBarrage)
+        var now = World.CurrentTime;
+        switch (spell.Action.ID)
         {
-            aoe = [new(Shape, caster.Position, default, Module.CastFinishAt(spell))];
-            leaves.Clear();
+            case (uint)AID.VitriolicBarrage:
+                aoe = [new(Shape, caster.Position, default, Module.CastFinishAt(spell))];
+                leaves.Clear();
+                expectedAt = default;
+                break;
+            case (uint)AID.TorrentialTorment:
+                tormentAt = now;
+                if ((now - rockHardAt).TotalSeconds <= PairWithin)
+                    expectedAt = now.AddSeconds(LandsAfterTorment);
+                break;
+            case (uint)AID.RockHard:
+                rockHardAt = now;
+                if ((now - tormentAt).TotalSeconds <= PairWithin)
+                    expectedAt = now.AddSeconds(LandsAfterRockHard);
+                break;
+            default:
+                // whatever else Ovni casts next took the pair's place (Fluorescence did, three times)
+                if (caster == Module.PrimaryActor)
+                    expectedAt = default;
+                break;
         }
+    }
+
+    public override void OnStatusGain(Actor actor, ref ActorStatus status)
+    {
+        if (actor == Module.PrimaryActor && status.ID == (uint)SID.DamageUp)
+            damageUp = true;
+    }
+
+    public override void OnStatusLose(Actor actor, ref ActorStatus status)
+    {
+        if (actor == Module.PrimaryActor && status.ID == (uint)SID.DamageUp)
+            damageUp = false;
     }
 
     public override void OnCastFinished(Actor caster, ActorCastInfo spell)

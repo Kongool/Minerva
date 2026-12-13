@@ -18,7 +18,15 @@
 //    Korha; the casters and the healer take nothing. Missed in the first pull because it is no cast event of
 //    Barong's. Second pull, 21:13: Miso'rry died of it outright, Saar and Grakur were at 7,000 when the next Surge
 //    came. So while it is up a tank, melee or physical ranged toon under 80% HP has Barong forbidden; above that it
-//    hits. A party at level takes far less a hit and is hardly held.
+//    hits. A party at level takes far less a hit and is hardly held. Third pull, 23:13, the hold live: Saar and
+//    Grakur dropped Barong within 0.2s of going under 80% and took it back when healed; nobody died in 95s.
+//  - Past 74s (seen once, 23:13): Volcanic Glow (15023, 3.0s, on itself) puts a second "Barong" (0x2789, R0.5) on
+//    the floor 10y from the first, and 4s later that one casts Volcanic Glow (15021, 7.0s). It hits everyone within
+//    30y, harder the nearer: 17,561 at 7.7y, 10,108 at 13.5y, 2,756 at 18.3y, about 1,750 from 24y to 30y. The sheet
+//    calls it 31y round the caster, which the guess does not draw (30y and over). Drawn as 18y round it: past that it
+//    is a scratch, and 20y would leave no melee spot on Barong's far side.
+//  - Encinder (15012, 4.0s): everyone, 7,700 to 9,200. Pyroclastic Flow (15019, 6.0s, 6y on a spot under Barong)
+//    hit nobody and is the guess's.
 // Whatever else it does is left to the cast-bar guess (EurekaNM).
 using System;
 using System.Collections.Generic;
@@ -29,7 +37,8 @@ namespace Minerva.Stormblood.Foray.Hydatos.Barong;
 public enum OID : uint
 {
     Boss = 0x2746, // R7.0
-    BarongsFire = 0x2775 // R1.5
+    BarongsFire = 0x2775, // R1.5
+    VolcanicGlowSource = 0x2789 // R0.5, named Barong
 }
 
 public enum AID : uint
@@ -41,7 +50,10 @@ public enum AID : uint
     PyroclasticSurgeAgain = 15014, // Boss->self, no cast, range 40 circle
     LavaDome = 15015, // Boss->self, 3.0s cast, range 18 circle (hit at 19.2)
     Burn = 15016, // BarongsFire->self, no cast, range 5 circle, 5.7s after the Fire appears
-    BlazeSpikes = 15017 // Boss->self, 3.0s cast, single-target; status 197 lands 0.8s after it
+    BlazeSpikes = 15017, // Boss->self, 3.0s cast, single-target; status 197 lands 0.8s after it
+    Encinder = 15012, // Boss->self, 4.0s cast, everyone
+    VolcanicGlow = 15021, // VolcanicGlowSource->self, 7.0s cast, 31y on the sheet; worth dodging inside 18y
+    VolcanicGlowVisual = 15023 // Boss->self, 3.0s cast, single-target; the source appears 1.1s into it
 }
 
 public enum SID : uint
@@ -53,6 +65,8 @@ sealed class MarkOfTheBeast(ModuleBase module) : Components.SimpleAOEs(module, (
 sealed class BlisteringRoar(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.BlisteringRoar, new AOEShapeRect(40f, 10f));
 sealed class PyroclasticSurge(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.PyroclasticSurge);
 sealed class LavaDome(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.LavaDome, 20f);
+sealed class VolcanicGlow(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.VolcanicGlow, 18f);
+sealed class Encinder(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.Encinder);
 
 sealed class BlazeSpikes(ModuleBase module) : Components.GenericInvincible(module, "Blaze Spikes: every hit on Barong costs HP", AIHints.Enemy.PriorityForbidden)
 {
@@ -150,6 +164,8 @@ sealed class BarongStates : StateMachineBuilder
             .ActivateOnEnter<BlisteringRoar>()
             .ActivateOnEnter<PyroclasticSurge>()
             .ActivateOnEnter<LavaDome>()
+            .ActivateOnEnter<VolcanicGlow>()
+            .ActivateOnEnter<Encinder>()
             .ActivateOnEnter<LavaDomeAhead>()
             .ActivateOnEnter<Burn>();
     }
