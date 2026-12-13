@@ -37,6 +37,7 @@ public sealed class AIManager
     private readonly DaedalusRosterIPC roster = new();
     private readonly List<WPos> knownVoids = [];
     private readonly KnownGround knownGround = new(); // where anyone has stood: the probe cannot overrule it
+    private readonly MeshGroundFeed meshGround = new(); // where the navmesh says the player can walk to (Eureka only)
     private int probeRejectStreak;       // consecutive frames on which the probe rejected a target
     private DateTime probeLastReject;
     private bool floorProbeDistrusted;   // the probe refused every frame on this zone: off until the next one
@@ -1739,6 +1740,10 @@ public sealed class AIManager
         // the road was Shield Lobbed for 30s and never walked to. The floor probe (RejectFloorless) still refuses a
         // ledge.
         this.hints.WalkableGround = GameData.IsSoloDuty(this.world.CurrentCFCID) ? null : this.knownGround;
+        // Footprints alone bent every walk in Eureka along where the party had been (AIHints.WalkableMesh); there the
+        // navmesh's reachable ground counts too.
+        if (this.hints.WalkableGround != null)
+            this.hints.WalkableMesh = this.meshGround.For(this.world.CurrentZone, pc.PosRot.XYZ());
 
         // Who there is to fight. Nothing else fills this without a module, so the walk back to uptime had only the
         // character's own game target to work from and modules' priority calls had nothing to act on. Enemies out of

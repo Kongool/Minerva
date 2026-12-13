@@ -1373,6 +1373,76 @@ t.Section("Auto-dodge pathfinding");
         t.True($"and it stays on it ({spot.Target.X:0.0},{spot.Target.Z:0.0})", walked.Near(spot.Target));
     }
 
+    // Footprints alone bent every walk in an open zone. Eureka Hydatos, 2026-12-12: Korha walked an L to an Unfound Ogre
+    // across open grass, because the straight line crossed ground nobody had stood on. Where the navmesh's reachable
+    // ground counts too, the walk is straight; and with an AOE in the way it keeps only the corners that go round it.
+    {
+        static (float Walked, int Corners, bool Collinear) Measure(WPos from, List<WPos> path)
+        {
+            var walked = 0f;
+            var prev = from;
+            foreach (var q in path)
+            {
+                walked += (q - prev).Length();
+                prev = q;
+            }
+            var pts = new List<WPos> { from };
+            pts.AddRange(path);
+            var collinear = false;
+            for (var i = 1; i + 1 < pts.Count; ++i)
+            {
+                var a = pts[i] - pts[i - 1];
+                var b = pts[i + 1] - pts[i];
+                if (a.Length() > 0f && b.Length() > 0f && MathF.Abs((a.X * b.Z) - (a.Z * b.X)) / (a.Length() * b.Length()) < 0.05f)
+                    collinear = true;
+            }
+            return (walked, path.Count - 1, collinear);
+        }
+
+        var start = new WPos(0f, 0f);
+        var ogre = new WPos(16f, 16f);
+        var footprints = new KnownGround();
+        for (var x = 0f; x <= 16f; x += 1f)
+            footprints.Observe(new WPos(x, 0f));      // along the road east ...
+        for (var z = 0f; z <= 16f; z += 1f)
+            footprints.Observe(new WPos(16f, z));     // ... then north to the ogre
+
+        // the mesh: every cell from -30 to 30 reachable, as one ReachableCells answer at the footprints' cell size
+        const int width = 30;
+        var columns = Enumerable.Range(0, width * width).ToArray();
+        var states = Enumerable.Repeat((byte)1, columns.Length).ToArray();
+        var mesh = MeshGround.FromGrid(827, now, new System.Numerics.Vector2(-30f, -30f), KnownGround.Cell, width, width, columns, states)!;
+
+        AIHints Field(bool withMesh) => new()
+        {
+            Center = start,
+            Bounds = new ArenaBoundsCircle(30f),
+            PlayerPosition = start,
+            WalkableGround = footprints,
+            WalkableMesh = withMesh ? mesh : null,
+        };
+
+        var bent = new RouteGrid(Field(false), now.AddSeconds(5d), start, 1f, 1f, now, ArenaPathfinder.DefaultMoveSpeed).Route(start, ogre);
+        var (bentWalked, _, _) = Measure(start, bent);
+        t.True($"footprints alone walk the L to the ogre ({bentWalked:0.0}y for {(ogre - start).Length():0.0})", bentWalked > (ogre - start).Length() * 1.1f);
+
+        var straight = new RouteGrid(Field(true), now.AddSeconds(5d), start, 1f, 1f, now, ArenaPathfinder.DefaultMoveSpeed).Route(start, ogre);
+        var (straightWalked, straightCorners, _) = Measure(start, straight);
+        t.True($"with the mesh's ground the walk is straight ({straight.Count} point(s), {straightWalked:0.0}y)", straightCorners == 0 && straightWalked <= (ogre - start).Length() + 0.5f);
+
+        var puddle = Field(true);
+        puddle.AddForbiddenZone(new AOEShapeCircle(4f), new WPos(8f, 8f));
+        var round = new RouteGrid(puddle, now.AddSeconds(5d), start, 1f, 1f, now, ArenaPathfinder.DefaultMoveSpeed).Route(start, ogre);
+        var (roundWalked, roundCorners, roundCollinear) = Measure(start, round);
+        t.True($"an AOE in the way takes few corners round it ({roundCorners} corner(s), {roundWalked:0.0}y)", roundCorners is >= 1 and <= 3 && roundWalked < 30f);
+        t.True("and none of them on a straight line", !roundCollinear);
+
+        // and outside Eureka the mesh is not used
+        t.True("the mesh stands in for footprints in Eureka only", MeshGround.UsedIn(827) && !MeshGround.UsedIn(1252));
+        t.True("an answer whose arrays disagree is no answer", MeshGround.FromGrid(827, now, default, 2f, 2, 2, [0, 1], [1]) == null
+            && MeshGround.FromGrid(827, now, default, 2f, 2, 2, [4], [1]) == null);
+    }
+
     // Room is scored, not merely tested. Accept No Imitators, 2026-09-07: three 90-degree cones from the
     // arena centre leave three 30-degree wedges, and a wedge is only as wide as its radius allows. Every
     // cell in one passed the safety margin, so the dodge took the nearest, which was the narrowest, and the

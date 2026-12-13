@@ -232,6 +232,7 @@ public sealed class AIHints
         this.PotentialTargets.Clear();
         this.TemporaryObstacles = [];
         this.WalkableGround = null;
+        this.WalkableMesh = null;
         this.SpareBounds = null;
         this.PositioningZones.Clear();
         this.PositioningSuspended = false;
@@ -908,9 +909,19 @@ public sealed class AIHints
     /// </summary>
     public KnownGround? WalkableGround;
 
+    /// <summary>
+    /// Ground the navmesh says is walkable and reachable from the player, counted as known ground alongside
+    /// <see cref="WalkableGround"/>. Only where the arena is a guess and the mesh is trusted (<see cref="MeshGround.UsedIn"/>).
+    /// <para>Footprints alone bent every walk in an open zone along where the party had been: Eureka Hydatos, 2026-12-12,
+    /// Korha walked an L to an Unfound Ogre across open grass, and down a slope by the long way round, because the straight
+    /// line crossed ground nobody had stood on. The mesh knows that ground. It does not know a critical engagement's death
+    /// barrier, which is why footprints were made the rule, so it is used only where there are none.</para>
+    /// </summary>
+    public MeshGround? WalkableMesh;
+
     public bool InObstacle(WPos p)
     {
-        if (this.WalkableGround is { } ground && !ground.Near(p))
+        if (this.WalkableGround is { } ground && !ground.Near(p) && this.WalkableMesh?.Contains(p) != true)
             return true;
         for (var i = 0; i < this.TemporaryObstacles.Count; ++i)
             if (this.TemporaryObstacles[i].Contains(p))
