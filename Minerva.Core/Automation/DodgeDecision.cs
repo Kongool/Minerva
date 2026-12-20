@@ -136,12 +136,22 @@ public sealed class StuckDodge
     public int Count => this.blocks.Count;
 
     /// <summary>
+    /// True on a frame the dodge has gone <see cref="NoProgressSeconds"/> without moving the character, whether or not
+    /// that makes a block. One that never moved on this dodge may be held by the fight -- or pressed against a rock it
+    /// met on an earlier walk (Grakur beside Ovni, 2026-12-20: an uptime walk left him against it, and the dodge from
+    /// Concussive Oscillation steered into it for all five seconds of the cast). No block is made for that, but the
+    /// navmesh can be asked for its own way out (<see cref="MeshEscape.Replan"/>).
+    /// </summary>
+    public bool Stalled { get; private set; }
+
+    /// <summary>
     /// Note this frame. <paramref name="dodging"/>: a steer away from danger went out through a mover that reports it is
     /// driving, and nothing is holding the character. <paramref name="steer"/>: where that steer points. True on the
     /// frame a heading is blocked.
     /// </summary>
     public bool Observe(bool dodging, WPos position, WPos steer, DateTime now)
     {
+        this.Stalled = false;
         if (!dodging)
         {
             this.active = false;
@@ -173,7 +183,8 @@ public sealed class StuckDodge
         var to = steer - position;
         var d = to.Length();
         // not a dodge that was under way, or the last half-yalm, which is the follower's to finish (FinalApproach)
-        if (this.walked < MinWalkYalms || d <= FinalApproach.FollowerStops + 0.25f)
+        this.Stalled = d > FinalApproach.FollowerStops + 0.25f;
+        if (this.walked < MinWalkYalms || !this.Stalled)
             return false;
         var heading = to / d;
         var origin = position + (heading * GapYalms);

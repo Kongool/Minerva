@@ -7582,13 +7582,34 @@ t.Section("A dodge that stops at a wall blocks that heading and finds another wa
         heldFired |= held.Observe(true, wall, target, t0.AddSeconds(i / 30d));
     t.True("a character that never moved on this dodge is held by something else: no block", !heldFired && held.Count == 0);
 
+    // Grakur beside Ovni, 2026-12-20: left against a rock by an uptime walk, then steered into it by the dodge.
+    var pressed = new StuckDodge();
+    var stalledAt = -1;
+    for (var i = 0; i < 90 && stalledAt < 0; ++i)
+    {
+        pressed.Observe(true, wall, target, t0.AddSeconds(i / 30d));
+        if (pressed.Stalled)
+            stalledAt = i;
+    }
+    t.True($"but it is reported as stalled after half a second (frame {stalledAt})", stalledAt is >= 15 and <= 17 && pressed.Count == 0);
+    pressed.Observe(true, wall, target, t0.AddSeconds((stalledAt + 1) / 30d));
+    t.True("for that one frame", !pressed.Stalled);
+    var walking = new StuckDodge();
+    var everStalled = false;
+    for (var i = 0; i < 60; ++i)
+    {
+        walking.Observe(true, wall + new WDir(0.2f * (60 - i), 0f), target, t0.AddSeconds(i / 30d));
+        everStalled |= walking.Stalled;
+    }
+    t.True("a dodge that is moving is never stalled", !everStalled);
+
     var near = new StuckDodge();
     var nearFired = false;
     for (var i = 0; i < 30; ++i)
         nearFired |= near.Observe(true, wall + new WDir(0.2f * (30 - i), 0f), wall + new WDir(-0.6f, 0f), t0.AddSeconds(i / 30d));
     for (var i = 0; i < 30; ++i)
         nearFired |= near.Observe(true, wall, wall + new WDir(-0.6f, 0f), t0.AddSeconds(1d + i / 30d));
-    t.True("the last half-yalm is the follower's, not a wall", !nearFired);
+    t.True("the last half-yalm is the follower's, not a wall", !nearFired && !near.Stalled);
 
     var hitch = new StuckDodge();
     for (var i = 0; i < 30; ++i)
@@ -7724,6 +7745,20 @@ t.Section("A dodge with no boss module asks the navmesh for the way out");
     open.Reset();
     open.Route(Room(), toon, east, t0.AddSeconds(3), deadline, 0.5f, 6f, Open);
     t.True("the next dodge asks afresh", asks == 13);
+
+    // Grakur beside Ovni, 2026-12-20: a rock's corner makes an 11y walk of the 9.5y line to the solve's spot -- short
+    // enough to count as direct, so the solve steered, straight into the rock.
+    Task<List<Vector3>>? Rock(Vector3 from, Vector3 to)
+        => Task.FromResult(to.X > 14f && MathF.Abs(to.Z) < 6f ? new List<Vector3> { from, new(14.75f, 5f, -3f), to } : new List<Vector3> { from, to });
+    var rock = new MeshEscape();
+    t.True("a corner that adds little leaves the steer with the solve", rock.Route(Room(), toon, east, t0, deadline, 0.5f, 6f, Rock) == null && !rock.Walking);
+    rock.Replan(solveStalled: true);
+    var round = rock.Route(Room(), toon, east, t0.AddSeconds(0.6), deadline, 0.5f, 6f, Rock);
+    t.True($"until that steer does not move the character: then the mesh's route is walked ({rock.Verdict})",
+        round != null && rock.Walking && rock.Asked == 2 && rock.Verdict != null && rock.Verdict.Contains("walking the navmesh's way out"));
+    t.True("and kept for the rest of the dodge", rock.Route(Room(), toon, east, t0.AddSeconds(0.7), deadline, 0.5f, 6f, Rock) != null && rock.Asked == 2);
+    rock.Reset();
+    t.True("the next dodge trusts the solve again", rock.Route(Room(), toon, east, t0.AddSeconds(5), deadline, 0.5f, 6f, Rock) == null);
 
     var slow = new MeshEscape();
     var pending = new List<TaskCompletionSource<List<Vector3>>>();

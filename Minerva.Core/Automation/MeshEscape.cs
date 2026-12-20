@@ -53,6 +53,7 @@ public sealed class MeshEscape
     private bool decided;
     private bool askNow;
     private bool solveAsked;
+    private bool solveStalled;
     private float solveChord;
     private DateTime askedAt;
 
@@ -72,17 +73,23 @@ public sealed class MeshEscape
     public void Reset()
     {
         this.asks.Clear();
-        this.asking = this.decided = this.askNow = false;
+        this.asking = this.decided = this.askNow = this.solveStalled = false;
         this.route = null;
         this.Walking = false;
         this.Verdict = null;
     }
 
-    /// <summary>The walk did not move the character: ask again from where it stands.</summary>
-    public void Replan()
+    /// <summary>
+    /// The walk did not move the character: ask again from where it stands. <paramref name="solveStalled"/>: it was
+    /// the solve's own steer that did not, so for the rest of this dodge the mesh's route is walked even where its
+    /// walk to the solve's spot is short enough to count as direct -- a corner of rock makes a 12y walk of a 9y line,
+    /// and the line goes into the rock (Grakur beside Ovni, 2026-12-20).
+    /// </summary>
+    public void Replan(bool solveStalled = false)
     {
         this.route = null;
         this.askNow = true;
+        this.solveStalled |= solveStalled;
     }
 
     /// <summary>
@@ -237,7 +244,7 @@ public sealed class MeshEscape
             return;
         }
 
-        if (solveDirect && solveLength <= bestLength + KeepSolveYalms)
+        if (solveDirect && !this.solveStalled && solveLength <= bestLength + KeepSolveYalms)
             return; // the solve's spot is where the mesh would go too: its route knows the AOEs
 
         this.route = best;

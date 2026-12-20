@@ -194,6 +194,10 @@ public sealed class AIManager
                 guess.AddForbiddenZones(this.hints, Known);
                 guess.AddForbiddenDirections(this.hints, pc.Position, Known);
             }
+
+            // A field boss's floor is a circle drawn on open country: the rocks in it are met, not known (StuckDodge).
+            if (module!.OpenField)
+                this.stuckDodge.Apply(this.hints, this.world.CurrentTime);
         }
         else if (!this.BuildTrashHints(pc))
         {
@@ -368,8 +372,12 @@ public sealed class AIManager
 
         // Where no boss module shapes the floor, the navmesh is asked for the way out of danger (MeshEscape): the solve's
         // nearest safe spot may be behind a wall or down a dead end, and on the ground it knows it may have found none.
+        // A boss out in the open (ModuleBase.OpenField) shapes none either: its floor is the FATE's circle, rocks and all.
+        // Ovni, 2026-12-20: Grakur stood against a rock 16y from Ovni, the way out of Concussive Oscillation (24y) lay
+        // through it, and he was steered into it for the whole cast (69,965, dead).
+        var openGround = module is null or { OpenField: true };
         IReadOnlyList<Vector3>? escape = null;
-        if (this.config.AutoDodgeEnabled && this.Current.NeedToMove && this.modules.ActiveModule == null && this.mesh != null
+        if (this.config.AutoDodgeEnabled && this.Current.NeedToMove && openGround && this.mesh != null
             && this.movement is MovementController { UsingNavmesh: true }
             && this.hints.InImminentDanger(pc.Position, now.AddSeconds(horizon + lead), margin))
         {
@@ -503,14 +511,20 @@ public sealed class AIManager
         }
 
         // A dodge that does not move the character (StuckDodge): the heading is a wall, and the next solve goes another way.
-        // Only where there is no boss module: an arena's edge is known to the solve, and inside one a character that
-        // will not move is more likely held by the fight (Ogbunabali's sand) than by a wall. Trash and the open world
-        // have rooms and rocks the solve knows nothing of.
-        if (this.stuckDodge.Observe(steering && this.movement.Busy && this.modules.ActiveModule == null && reason is DodgeReason.Danger or DodgeReason.Clearing,
+        // Only where there is no boss module, or its boss is out in the open: an arena's edge is known to the solve, and
+        // inside one a character that will not move is more likely held by the fight (Ogbunabali's sand) than by a wall.
+        // Trash and the open world have rooms and rocks the solve knows nothing of.
+        if (this.stuckDodge.Observe(steering && this.movement.Busy && openGround && reason is DodgeReason.Danger or DodgeReason.Clearing,
                 pc.Position, escape != null ? new WPos(escape[0].X, escape[0].Z) : this.Current.Steer, now))
         {
             this.meshEscape.Replan(); // a mesh route that met something: ask again from here
             Service.Log.Information($"Minerva: the dodge to ({this.Current.Target.X:0.0},{this.Current.Target.Z:0.0}) has not moved {pc.Name} for {StuckDodge.NoProgressSeconds}s at ({pc.Position.X:0.0},{pc.Position.Z:0.0}); that heading is blocked for {StuckDodge.BlockSeconds}s ({this.stuckDodge.Count} blocked).");
+        }
+        else if (this.stuckDodge.Stalled && this.mesh != null)
+        {
+            // never moved on this dodge, so no block: but the steer is not moving it, and the mesh may know why
+            this.meshEscape.Replan(solveStalled: escape == null);
+            Service.Log.Information($"Minerva: the dodge to ({this.Current.Target.X:0.0},{this.Current.Target.Z:0.0}) has not moved {pc.Name} for {StuckDodge.NoProgressSeconds}s at ({pc.Position.X:0.0},{pc.Position.Z:0.0}); the navmesh's own way out is asked for.");
         }
 
         if (this.stuckWalk.Observe(steering && this.movement is not NullMovementController, pc.Position, now))
