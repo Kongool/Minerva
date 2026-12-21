@@ -965,13 +965,14 @@ public static class ArenaPathfinder
 
     /// <summary>Is every leg of <paramref name="route"/>, walked from <paramref name="player"/>, clear before anything on
     /// it fires? Each leg is timed from when the walk reaches its start.</summary>
-    public static bool RouteIsClear(AIHints hints, WPos player, IReadOnlyList<WPos> route, DateTime now, float margin, float moveSpeed)
+    /// <param name="pendingStartCounts">As for <see cref="AIHints.WalkIsClear"/>.</param>
+    public static bool RouteIsClear(AIHints hints, WPos player, IReadOnlyList<WPos> route, DateTime now, float margin, float moveSpeed, bool pendingStartCounts = false)
     {
         var from = player;
         var elapsed = 0f;
         foreach (var corner in route)
         {
-            if (!hints.WalkIsClear(from, corner, now.AddSeconds(elapsed), margin, moveSpeed))
+            if (!hints.WalkIsClear(from, corner, now.AddSeconds(elapsed), margin, moveSpeed, pendingStartCounts: pendingStartCounts))
                 return false;
             elapsed += moveSpeed > 0f ? (corner - from).Length() / moveSpeed : 0f;
             from = corner;
@@ -979,6 +980,34 @@ public static class ArenaPathfinder
 
         return true;
     }
+
+    /// <summary>How far <paramref name="at"/> is from a route walked from <paramref name="start"/>.</summary>
+    public static float DistanceFromRoute(WPos start, IReadOnlyList<WPos> route, WPos at)
+    {
+        var from = start;
+        var best = float.MaxValue;
+        foreach (var corner in route)
+        {
+            best = MathF.Min(best, DistanceToSegment(at, from, corner));
+            from = corner;
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Has a push taken a walker off its committed route into something about to fire, which the committed walk does
+    /// not leave in time while <paramref name="fresh"/> does? The hold's own check skips what a walk starts inside
+    /// (Atlas Carbuncle's Stampede onto a Topaz Ray).
+    /// </summary>
+    public static bool PushedIntoDanger(AIHints hints, WPos player, WPos committedFrom, IReadOnlyList<WPos> committed, IReadOnlyList<WPos> fresh, DateTime now, DateTime deadline, float margin, float moveSpeed)
+        => DistanceFromRoute(committedFrom, committed, player) >= PushedYalms
+            && hints.InImminentDanger(player, deadline, margin)
+            && !RouteIsClear(hints, player, RouteAhead(committedFrom, committed, player), now, margin, moveSpeed, pendingStartCounts: true)
+            && RouteIsClear(hints, player, fresh, now, margin, moveSpeed, pendingStartCounts: true);
+
+    /// <summary>Further than this from its committed route, a walker was pushed; walking the route never strays so far.</summary>
+    public const float PushedYalms = 3f;
 
     /// <summary>
     /// The corners of <paramref name="route"/> still ahead of a walker now at <paramref name="at"/> that set out from

@@ -6243,6 +6243,37 @@ t.Section("Pending effects");
     t.True("and one that starts inside it is still leaving it", beside.WalkIsClear(new WPos(0f, 2.5f), new WPos(0f, 9f), walkNow, 1f, 6f, leavingMargin: 0f));
 }
 
+// Atlas Carbuncle: a push lands the toon on the rim of a 4y circle firing 1.24s later, its kept walk through the middle.
+{
+    var rayNow = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    var stone = new AIHints { Center = new WPos(238f, 352f), Bounds = new ArenaBoundsSquare(20f) };
+    stone.AddForbiddenZone(new SDCircle(new WPos(237f, 367f), 4f), rayNow.AddSeconds(1.24d));
+    var landed = new WPos(234.7f, 370.5f);
+    var north = new WPos(238.5f, 340.5f);
+    var west = new WPos(231.5f, 368.5f);
+    t.True("the walk back through the stone reads as leaving it", stone.WalkIsClear(landed, north, rayNow, 1f, 6f));
+    t.True("but it does not get out before the ray fires", !stone.WalkIsClear(landed, north, rayNow, 1f, 6f, pendingStartCounts: true));
+    t.True("the step west does", stone.WalkIsClear(landed, west, rayNow, 1f, 6f, pendingStartCounts: true));
+    t.True("and a route takes the same answer leg by leg",
+        !ArenaPathfinder.RouteIsClear(stone, landed, [north], rayNow, 1f, 6f, pendingStartCounts: true)
+        && ArenaPathfinder.RouteIsClear(stone, landed, [west, new WPos(231.5f, 364.5f)], rayNow, 1f, 6f, pendingStartCounts: true));
+
+    var puddle = new AIHints { Center = new WPos(0f, 0f), Bounds = new ArenaBoundsCircle(30f) };
+    puddle.AddForbiddenZone(new SDCircle(new WPos(0f, 0f), 6f), rayNow.AddSeconds(-2d));
+    t.True("a walk out of a puddle that already fired is clear", puddle.WalkIsClear(new WPos(1f, 0f), new WPos(12f, 0f), rayNow, 1f, 6f, pendingStartCounts: true));
+    t.True("a walk into one is not", !puddle.WalkIsClear(new WPos(12f, 0f), new WPos(-12f, 0f), rayNow, 1f, 6f, pendingStartCounts: true));
+
+    // the walk was committed 30y north of the landing, towards the same spot
+    var before = new WPos(238f, 340.6f);
+    var deadline = rayNow.AddSeconds(6d);
+    t.Near("a walker on its route is no distance from it", ArenaPathfinder.DistanceFromRoute(before, [north], new WPos(238.25f, 340.55f)), 0f, 0.05f);
+    t.True("the landing is far off the committed route", ArenaPathfinder.DistanceFromRoute(before, [north], landed) >= ArenaPathfinder.PushedYalms);
+    t.True("so the hold gives way to the step west", ArenaPathfinder.PushedIntoDanger(stone, landed, before, [north], [west], rayNow, deadline, 1f, 6f));
+    t.True("but not to a fresh walk that is caught as well", !ArenaPathfinder.PushedIntoDanger(stone, landed, before, [north], [north], rayNow, deadline, 1f, 6f));
+    t.True("nor for a walker still on its route, however the two walks compare",
+        !ArenaPathfinder.PushedIntoDanger(stone, landed, landed, [north], [west], rayNow, deadline, 1f, 6f));
+}
+
 // Moko the Restless: Spearman's Orders lines step 3.5y every 0.6s. With only the next step forbidden the dodge
 // steps forward along the lane, into the step after.
 {

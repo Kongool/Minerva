@@ -56,6 +56,10 @@ sealed class SuccubusKnightAdd(ModuleBase module) : Components.Adds(module, (uin
 
 sealed class VoidFireII(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.VoidFireII, 10f);
 
+// A 30y circle with no ground marker that puts Nightmare (no actions, 10s) on anyone inside; BossmodReborn draws
+// nothing. The radius is the sheet's, unmeasured.
+sealed class BeguilingMist(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.BeguilingMist, 30f);
+
 //HeartShatter1 = 46938, // 233C->self, 1.0s cast, range 24 circle
 sealed class HeartShatter(ModuleBase module) : Components.GenericAOEs(module)
 {
@@ -113,6 +117,7 @@ sealed class PasDeSeulStates : StateMachineBuilder
             .ActivateOnEnter<SuccubusMageAdd>()
             .ActivateOnEnter<SuccubusKnightAdd>()
             .ActivateOnEnter<VoidFireII>()
+            .ActivateOnEnter<BeguilingMist>()
             .ActivateOnEnter<HeartShatter>()
             .ActivateOnEnter<SweetSteel>()
             ;

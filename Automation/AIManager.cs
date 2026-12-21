@@ -1377,7 +1377,9 @@ public sealed class AIManager
             var clear = ahead is { Count: > 0 }
                 ? ArenaPathfinder.RouteIsClear(this.hints, pc.Position, ahead, now, margin, moveSpeed)
                 : this.WayStillClear(pc.Position, prev, now, margin, moveSpeed);
-            if (!this.hints.InImminentDanger(prev, deadline, margin) && !this.hints.Misplaced(prev) && clear && onFloor)
+            if (!this.hints.InImminentDanger(prev, deadline, margin) && !this.hints.Misplaced(prev) && clear && onFloor
+                && !ArenaPathfinder.PushedIntoDanger(this.hints, pc.Position, this.committedFrom, this.committedRoute is { Count: > 0 } kept ? kept : [prev],
+                    this.Current.Route is { Count: > 0 } fresh ? fresh : [this.Current.Target], now, deadline, margin, moveSpeed))
                 return this.Held(pc, prev, ahead);
 
             // Something changed, but a fresh answer every frame is a shuffle on the spot (Familiar Tactics): hold a

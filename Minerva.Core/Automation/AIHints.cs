@@ -779,11 +779,11 @@ public sealed class AIHints
     public float SecondsUntilDangerAt(WPos p, DateTime now, float margin)
         => this.SecondsUntilDangerAt(p, now, margin, null);
 
-    /// <param name="leaving">Where the walk starts: zones already covering it are skipped. Null unless the walk
-    /// starts inside danger.</param>
+    /// <param name="leaving">Where the walk starts: zones already covering it are skipped.</param>
     /// <param name="leavingMargin">How close to a zone <paramref name="leaving"/> must be to count as leaving it;
     /// the safety margin when null.</param>
-    public float SecondsUntilDangerAt(WPos p, DateTime now, float margin, WPos? leaving, float? leavingMargin = null)
+    /// <param name="pendingStartCounts">Skip only those of them that have already fired.</param>
+    public float SecondsUntilDangerAt(WPos p, DateTime now, float margin, WPos? leaving, float? leavingMargin = null, bool pendingStartCounts = false)
     {
         if (this.InObstacle(p))
             return 0f;
@@ -793,9 +793,9 @@ public sealed class AIHints
             // a stand-here instruction is never danger (see ZoneTouches)
             if (z.Activation == DateTime.MaxValue || !Touches(z, p, margin))
                 continue;
-            if (leaving is { } start && Touches(z, start, leavingMargin ?? margin))
-                continue;
             var seconds = z.Activation == default ? 0f : (float)(z.Activation - now).TotalSeconds;
+            if (leaving is { } start && (!pendingStartCounts || seconds <= 0f) && Touches(z, start, leavingMargin ?? margin))
+                continue;
             soonest = MathF.Min(soonest, MathF.Max(seconds, 0f));
         }
 
@@ -826,11 +826,12 @@ public sealed class AIHints
     }
 
     /// <summary>
-    /// Would every step of the walk still be safe by the time the character got there? Sampled every couple of
-    /// yalms. A zone already covering the start does not count: it is the reason for the walk.
+    /// Would every step of the walk still be safe by the time the character got there? A zone already covering the
+    /// start does not count: it is the reason for the walk.
     /// </summary>
     /// <param name="leavingMargin">0 holds a walk that starts beside a zone, but outside it, to that zone.</param>
-    public bool WalkIsClear(WPos from, WPos to, DateTime now, float margin, float moveSpeed, float? leavingMargin = null)
+    /// <param name="pendingStartCounts">Unless it has yet to fire: for a walk planned elsewhere, as before a push.</param>
+    public bool WalkIsClear(WPos from, WPos to, DateTime now, float margin, float moveSpeed, float? leavingMargin = null, bool pendingStartCounts = false)
     {
         if (moveSpeed <= 0f)
             return true;
@@ -843,7 +844,7 @@ public sealed class AIHints
         for (var i = 1; i <= samples; ++i)
         {
             var along = distance * i / samples;
-            if (this.SecondsUntilDangerAt(from + (step * along), now, margin, from, leavingMargin) <= (along / moveSpeed) + 0.3f)
+            if (this.SecondsUntilDangerAt(from + (step * along), now, margin, from, leavingMargin, pendingStartCounts) <= (along / moveSpeed) + 0.3f)
                 return false;
         }
 
