@@ -7,7 +7,7 @@ module without its States class. Alternate until both are quiet rather than runn
 Untracked files only. The tracked set is read NUL-separated; splitting on whitespace mangles paths that
 contain one and makes committed work look disposable.
 """
-import pathlib, re, subprocess
+import os, pathlib, re, subprocess
 
 ROOT = pathlib.Path(".").resolve(); L = ROOT / "Modules"
 REPLAYS = os.path.expandvars(r"%APPDATA%\XIVLauncher\pluginConfigs\Minerva\replays")

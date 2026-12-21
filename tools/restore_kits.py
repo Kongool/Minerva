@@ -1,6 +1,6 @@
 """Put BossmodReborn's role-play kits back into Minerva's ported quest modules.
 
-The first ports stripped them (tools/strip_questbattle.py) while Minerva pressed no buttons. Since 2026-09-29 a kit
+The first ports stripped them while Minerva pressed no buttons. Since 2026-09-29 a kit
 decides and Daedalus presses (Minerva.QuestBattle.UnmanagedRotation), so each kit class comes back from the BossmodReborn
 module, converted by port_bmr_module.port, and its ActivateOnEnter goes back after the line it followed in
 BossmodReborn's states. Prints what it did per file; activations it cannot place are reported, not guessed.
