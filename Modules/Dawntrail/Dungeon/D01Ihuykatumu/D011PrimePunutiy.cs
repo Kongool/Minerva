@@ -1,9 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py.
-//
-// Replaces Minerva's original hand-written version of this fight — its own header noted that the
-// tether-bait / spread / concentric mechanics were left out because those components did not exist yet.
-// They all do now, so this is the full port: Inhale, HydrowaveBait, PunutiyFlop1/2 and ShoreShaker are
-// the five mechanics the old module was missing.
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;

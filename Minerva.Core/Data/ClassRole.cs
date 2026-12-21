@@ -1,19 +1,9 @@
 namespace Minerva;
 
-/// <summary>
-/// Role questions modules ask by name. The extension methods behind these already live on
-/// <see cref="Class"/> in <c>Actor.cs</c>; this is the static-class spelling BossmodReborn's modules use,
-/// so a port compiles without rewriting every call site.
-/// </summary>
+/// <summary>The static-class spelling BossmodReborn's modules use for role questions on <see cref="Class"/>.</summary>
 public static class ClassRole
 {
-    /// <summary>
-    /// Whether two players share a role for mechanics that pair by role.
-    ///
-    /// <para>"Same role" is coarser than the category: every DPS counts as one role together, because a
-    /// mechanic that pairs a melee with a caster is pairing DPS, not pairing melee. Tanks pair with tanks
-    /// and healers with healers.</para>
-    /// </summary>
+    /// <summary>Tank with tank, healer with healer, and every DPS with every other DPS.</summary>
     public static bool IsSameRole(Actor actor1, Actor actor2)
     {
         var a = actor1.Class.GetClassCategory();

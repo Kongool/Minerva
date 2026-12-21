@@ -3,9 +3,8 @@ using System.Runtime.InteropServices;
 namespace Minerva.Components;
 
 /// <summary>
-/// A persistent voidzone that spawns at a cast's target location: the danger circle is predicted from
-/// the cast, then handed off to the live voidzone actor (provided by <paramref name="sources"/>, e.g.
-/// <c>m =&gt; m.Enemies(OID.Voidzone)</c>). Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// A voidzone predicted at a cast's target, then handed over to the live actors from <paramref name="sources"/>.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class VoidzoneAtCastTarget(ModuleBase module, float radius, uint aid, Func<ModuleBase, IEnumerable<Actor>> sources, double castEventToSpawn = default) : GenericAOEs(module, aid, "GTFO from voidzone!")
 {

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -130,21 +129,14 @@ sealed class CE206DarkArtistryStates : StateMachineBuilder
 public sealed class CE206DarkArtistry(WorldState ws, Actor primary) : ModuleBase(ws, primary, new(224f, -860f), new ArenaBoundsSquare(SafeHalfWidth))
 {
     /// <summary>
-    /// The floor the dodge may use, deliberately smaller than the square BossmodReborn draws.
-    ///
-    /// <para>The edge is a barrier: actor 0x4C75 pulses 47173 about once a second for the whole fight, and it
-    /// hits anyone past it. 2026-09-26, one pull, three toons hit, every one of them outside the 20-yalm square
-    /// and nobody inside it -- the nearest by the toon's own exact position was 1.2 yalms out. Saar's was a
-    /// dodge: the chosen spot was inside, five yalms along the south edge, but the route bent around an
-    /// explorer's circle along the edge itself, and the walk overshot it by two yalms. A floor ending at the
-    /// barrier leaves no room for that. Two yalms in, as Appalling Behavior's 18 inside its 20 (CE204).</para>
+    /// Smaller than BossmodReborn's 20-yalm square: the edge is a barrier (47173) that hits anyone past it, and a
+    /// route along the edge can overshoot by two yalms.
     /// </summary>
     private const float SafeHalfWidth = 18f;
 
     /// <summary>The floor above is already the safe one; the general margin would take it to 16.</summary>
     protected override float BarrierMargin => 0f;
 
-    /// <summary>Activation is judged against the real square, not the shrunken floor: someone standing at 19 yalms
-    /// when the engagement starts is in this fight and needs the module.</summary>
+    /// <summary>Activation is judged against the real 20-yalm square, not the shrunken floor.</summary>
     protected override bool CheckPull() => base.CheckPull() && Raid.Player()!.Position.InSquare(Module.Center, 20f);
 }

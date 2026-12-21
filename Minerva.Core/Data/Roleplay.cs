@@ -1,16 +1,8 @@
 namespace Minerva;
 
 /// <summary>
-/// Actions you get when a duty changes what you are — the deep-dungeon transformations, the magitek
-/// reaper, a Trust scene where you play someone else. Ported whole from BossmodReborn's <c>Roleplay</c>
-/// (BSD-3; see THIRD-PARTY-NOTICES.txt).
-///
-/// <para>Ported whole rather than trimmed to what modules currently name: a partial enum reads as complete
-/// and the next person to need an id adds a second, conflicting copy. The same lesson as
-/// <c>PhantomSID</c>.</para>
-///
-/// <para>These pair with <see cref="ClientState.DutyActions"/>, which reports which of them the duty has
-/// actually granted this run.</para>
+/// Actions a duty gives when it changes what you are (deep-dungeon transformations, the magitek reaper, playing an
+/// NPC). Ported whole from BossmodReborn's <c>Roleplay</c> (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public static class Roleplay
 {

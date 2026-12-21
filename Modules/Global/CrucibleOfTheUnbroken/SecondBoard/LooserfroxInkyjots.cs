@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -129,8 +128,7 @@ sealed class Explosion(ModuleBase module) : Components.SimpleAOEs(module, (uint)
                 aoes[i].Origin = bomb.Position;
     }
 
-    // A bomb a pit catches never explodes: it sinks, and its blast would otherwise stay drawn, then go overdue as live
-    // ground round the pit (10-28 01:21: caught at 70.5s, the actor kept until 77.3s).
+    // A bomb a pit catches never explodes: it sinks, and its blast would otherwise stay drawn round the pit.
     public override void OnEventCast(Actor caster, ActorCastEvent spell)
     {
         base.OnEventCast(caster, spell);
@@ -140,27 +138,18 @@ sealed class Explosion(ModuleBase module) : Components.SimpleAOEs(module, (uint)
     }
 }
 
-// Knock a small bomb into the pit Chewchum surfaces in, and it comes up stunned and vulnerable (TPLemont's Second Board D3
-// guide; the JP guides say the same). Measured from Korha's 86 pulls (2026-11-07):
-// - Every hit on a small bomb rolls it exactly 4 yalms straight away from the hitter's position, ~0.5s later. About 50
-//   pushes are recorded, nearly all of them the familiar's AoEs scattering the bombs at random.
-// - A helper at each of the six pits casts PitCatch every ~0.1s while the bombs live. A bomb whose centre comes within
-//   ~6.6 yalms of a pit centre is caught and pulled in (the one recorded, at 6.07). In an empty pit it is just lost.
-// - The worm's pit is known only when its Sand Breath starts, 13.0s after the bombs spawn (11.7-14.4). The bombs go
-//   untargetable at +19.7s (17.8-19.9), so the window is 5.3-8.0s, and Sand Breath's cone covers the side to push from.
-// So while the worm's pit is known, the player is steered behind the bomb that needs the fewest pushes, on the line from
-// the pit through it, and the rotation is told to hit that bomb only while lined up. Off the line, every small bomb is
-// forbidden, so a stray hit cannot waste one. Daedalus reads a small bomb at the head of the priority list as "hit it
-// with the single-target combo"; it sends the familiar away itself, before the bombs exist.
+// Knock a small bomb into the pit Chewchum surfaces in, and it comes up stunned and vulnerable. A hit rolls a bomb 4y
+// straight away from the hitter, and a pit catches one within about 6.6y of its centre. While the worm's pit is known
+// the player is steered behind the bomb needing the fewest pushes; off that line every small bomb is forbidden.
 sealed class BombPush(ModuleBase module) : ModuleComponent(module)
 {
     private const float PushLength = 4f;
     private const float CatchPlanned = 6f;      // planned short of the 6.6 measured
     private const float Standoff = 2.4f;        // player to bomb, centre to centre, when lined up
     private const float SpotRadius = 0.8f;      // the solver's 1y grid always has a cell inside 0.71
-    private const float Reach = 3.8f;          // a hit landed from 4.2 (10-28 01:21); kept inside it
+    private const float Reach = 3.8f;          // a hit landed from 4.2; kept inside it
     private const float AimToleranceDeg = 20f;
-    // How long the worm is ranked first after a catch: a guess until a catch is recorded (TPLemont: no enrage for ~20s).
+    // How long the worm is ranked first after a catch: a guess, no catch is recorded.
     private const double KnockUpHold = 20d;
 
     private readonly List<Actor> bombs = module.Enemies((uint)OID.GobbieBombSmall);
@@ -316,8 +305,7 @@ sealed class ExplosionCross(ModuleBase module) : Components.SimpleAOEs(module, (
         }
     }
 
-    // The bombs roll after they arm, and blow where they stop. Saar, 2026-10-25: two rolled 3.6-4y at 69.3s, two seconds
-    // after arming and five before the blast. The circle follows its bomb until it goes off.
+    // The bombs roll after they arm, and blow where they stop. The circle follows its bomb until it goes off.
     public override void Update()
     {
         base.Update();
@@ -374,8 +362,7 @@ public sealed class LoosefroxInkyjots(WorldState ws, Actor primary) : ModuleBase
 
     protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        // The quicksand pits never clear: the walk back to the boss goes round them, not stands behind them (BombPush's
-        // escape puts the player beside one).
+        // The quicksand pits never clear: the walk back to the boss goes round them.
         hints.WalkBackAroundLiveGround = true;
         var knockedUp = (_push ??= FindComponent<BombPush>())?.KnockedUp ?? false;
         var count = hints.PotentialTargets.Count;

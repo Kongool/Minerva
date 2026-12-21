@@ -5,15 +5,11 @@ using Minerva;
 using Minerva.Components;
 using A = Minerva.PartyRolesConfig.Assignment;
 
-// Minerva.Core self-test. Drives a hand-built op stream through a WorldState and asserts the
-// result, with no game and no Dalamud running — the Phase 1 milestone. Returns non-zero on
-// failure so it can gate CI/builds later.
+// Minerva.Core self-test: runs with no game and no Dalamud, and returns non-zero on failure.
 
 var t = new Harness();
 
-// ---------------------------------------------------------------------------
-// 1. Geometry sanity (coordinate convention: 0 = south, CCW; +90 = east)
-// ---------------------------------------------------------------------------
+// Coordinate convention: 0 = south, counter-clockwise; +90 = east.
 t.Section("Geometry");
 {
     var east = 90f.Degrees().ToDirection();
@@ -33,14 +29,21 @@ t.Section("Geometry");
     t.Near("270deg normalizes to -90", wrapped.Deg, -90f, 0.01f);
 }
 
-// ---------------------------------------------------------------------------
-// 1b. Arena bounds shapes: donut ring + arbitrary polygon (varied arena outlines)
-// ---------------------------------------------------------------------------
+t.Section("Arena actor markers");
+{
+    var arena = new NullArena { Center = new WPos(100, 100) };
+    arena.ActorOutsideBounds(new WPos(100, 70), default);
+    t.Eq("a marker asked for off the floor is drawn", arena.Markers.Count, 1);
+    arena.ActorOutsideBounds(new WPos(100, 80), default);
+    t.Eq("and one on the floor's edge too, where a module puts a boss that has left", arena.Markers.Count, 2);
+    arena.ActorInsideBounds(new WPos(100, 70), default);
+    t.Eq("the in-bounds marker stays off ground outside the floor", arena.Markers.Count, 2);
+}
+
 t.Section("Arena bounds shapes");
 {
     var c = new WPos(100, 100);
 
-    // Donut ring: contained between inner and outer, excluded in the hole and outside
     var donut = new ArenaBoundsDonut(5f, 20f);
     t.True("donut contains a point on the rim", donut.Contains(c, new WPos(110, 100)));  // 10y from center
     t.True("donut excludes the central hole", !donut.Contains(c, new WPos(103, 100)));   // 3y < inner 5
@@ -48,7 +51,7 @@ t.Section("Arena bounds shapes");
     t.Near("donut radius is the outer radius", donut.Radius, 20f);
     t.NotNull("donut draws an inner boundary loop", donut.InnerContour(c));
 
-    // Polygon: an L-shape (full square with the top-right quadrant cut out) — exercises concavity
+    // An L-shape: a square with the top-right quadrant cut out.
     var poly = new ArenaBoundsPolygon(
         new WDir(-10, -10), new WDir(0, -10), new WDir(0, 0), new WDir(10, 0), new WDir(10, 10), new WDir(-10, 10));
     t.True("polygon contains a solid quadrant", poly.Contains(c, new WPos(95, 95)));      // top-left, inside
@@ -61,24 +64,20 @@ t.Section("Arena bounds shapes");
     t.True("solid arena has no inner loop", new ArenaBoundsCircle(20f).InnerContour(c) == null);
     t.Eq("solid arena has no obstacles", new ArenaBoundsCircle(20f).Obstacles(c).Count, 0);
 
-    // Custom bounds with cut-outs: a Treno-style field of boulders. Every obstacle must be drawable,
-    // not just the first — the LoS mechanic is "hide behind one", so a partial draw is a wrong answer.
+    // A Treno-style field of boulders: the mechanic is to hide behind one, so every cut-out must be drawable.
     var boulders = new ArenaBoundsCustom(
         [new Square(c, 19.5f)],
         [new Polygon(new(90f, 100f), 2f, 16), new Polygon(new(110f, 100f), 2.5f, 16), new Polygon(new(100f, 112f), 1.5f, 16)]);
     t.Eq("custom bounds expose every cut-out", boulders.Obstacles(c).Count, 3);
-    // Extent drives the radar's zoom, so it must be the true circumradius, not the bounding-box diagonal:
-    // a round field must not claim to be sqrt(2) bigger than it is, while a square's corner is genuinely farthest.
+    // Extent drives the radar's zoom, so it must be the true circumradius, not the bounding-box diagonal.
     t.Near("round custom bounds report their own extent", new ArenaBoundsCustom([new Polygon(c, 19.5f, 64)]).Extent, 19.5f, 0.1f);
     t.Near("square custom bounds reach to the corner", new ArenaBoundsCustom([new Square(c, 19.5f)]).Extent, 19.5f * MathF.Sqrt(2f), 0.1f);
     // Radius is what ported modules compare, so it is BossmodReborn's: a square's half-side, not its half-diagonal.
-    // Moko the Restless, 2026-10-18: "is the arena still the big one" read 28.3 for a 20y square and was always yes.
     t.Near("a square's radius is its half-side, as BossmodReborn's", new ArenaBoundsSquare(20f).Radius, 20f);
     t.Near("and its extent the corner", new ArenaBoundsSquare(20f).Extent, 20f * MathF.Sqrt(2f), 0.01f);
     t.Near("a rectangle's radius is its longer half-side", new ArenaBoundsRect(10f, 25f).Radius, 25f);
     t.Near("a square custom floor's radius is its half-side too", new ArenaBoundsCustom([new Square(c, 19.5f)]).Radius, 19.5f, 0.1f);
-    // the radar draws a custom zone from its combined polygon, so a band keeps its hole: Moko's edge band, a 24.5y square
-    // less a 20y one, was painted as the whole square
+    // The radar draws a custom zone from its combined polygon: Moko's edge band is a 24.5y square less a 20y one.
     var band = new AOEShapeCustom(c, [new Square(c, 24.5f)], [new Square(c, 20f)]);
     t.True("a band's combined polygon is one piece with one hole, anchored where it was built",
         band.Polygon.Parts.Count == 1 && band.Polygon.Parts[0].HoleStarts.Count == 1 && band.PolygonOrigin == c);
@@ -87,9 +86,6 @@ t.Section("Arena bounds shapes");
     t.True("custom bounds contain open floor", boulders.Contains(c, new WPos(100f, 90f)));
 }
 
-// ---------------------------------------------------------------------------
-// 2. WorldState op stream: create -> move -> cast -> status -> die -> destroy
-// ---------------------------------------------------------------------------
 t.Section("WorldState op stream");
 {
     var ws = new WorldState(qpf: 10_000_000, gameVersion: "test");
@@ -111,13 +107,11 @@ t.Section("WorldState op stream");
     const ulong boss = 0x400000001;
     const ulong player = 0x100000001;
 
-    // frame + zone
     ws.Execute(new WorldState.OpFrameStart(Frame(ws, 0), TimeSpan.Zero));
     ws.Execute(new WorldState.OpZoneChange(zone: 1000, cfcID: 832));
     t.Eq("zone set", ws.CurrentZone, (ushort)1000);
     t.Eq("cfc set", ws.CurrentCFCID, (ushort)832);
 
-    // spawn two actors
     ws.Execute(new ActorState.OpCreate(player, 0x2000, 0, "Hero", 0, ActorType.Player, new Vector4(100, 0, 100, 0), 0.5f, new ActorHPMP(50000, 50000, 0, 10000, 10000), true, true, 0));
     ws.Execute(new ActorState.OpCreate(boss, 0x4115, 1, "Valigarmanda", 12854, ActorType.Enemy, new Vector4(100, 0, 90, 0), 20f, new ActorHPMP(2_000_000, 2_000_000, 0, 0, 0), true, false, 0));
     t.Eq("two actors exist", ws.Actors.Actors.Count, 2);
@@ -125,49 +119,39 @@ t.Section("WorldState op stream");
     t.NotNull("find boss", ws.Actors.Find(boss));
     t.Eq("boss oid", ws.Actors.Find(boss)!.OID, 0x4115u);
 
-    // party slot 0 -> player, resolves to the live actor
     ws.Execute(new PartyState.OpModify(0, new PartyState.Member(0xC0FFEE, player)));
     t.NotNull("party slot 0 resolves", ws.Party.Actor(0));
     t.Eq("party member is hero", ws.Party.Actor(0)!.Name, "Hero");
 
-    // move boss
     ws.Execute(new ActorState.OpMove(boss, new Vector4(100, 0, 100, MathF.PI)));
     var bossActor = ws.Actors.Find(boss)!;
     t.Near("boss moved to z=100", bossActor.Position.Z, 100f);
     t.Near("boss faces north (pi)", bossActor.Rotation.Rad, MathF.PI, 0.001f);
     t.Eq("moved fired once", moved, 1);
 
-    // start a 5s cast
     var cast = new ActorCastInfo { Action = ActionID.MakeSpell(36158u), TargetID = player, TotalTime = 5f, ElapsedTime = 0f, Rotation = bossActor.Rotation };
     ws.Execute(new ActorState.OpCastInfo(boss, cast));
     t.NotNull("boss is casting", bossActor.CastInfo);
     t.Eq("castStarted fired", castStarted, 1);
 
-    // advance three 1s frames -> cast should be at 3s elapsed
     for (var i = 1; i <= 3; i++)
         ws.Execute(new WorldState.OpFrameStart(Frame(ws, (uint)i, dtSeconds: 1f), TimeSpan.FromSeconds(1)));
     t.Near("cast elapsed ~3s after 3 frames", bossActor.CastInfo!.ElapsedTime, 3f, 0.001f);
     t.Near("cast remaining ~2s", bossActor.CastInfo!.RemainingTime, 2f, 0.001f);
 
-    // a hitching client re-reports the same cast with the progress jumped forward -- the sync sends a
-    // fresh cast-info for it, and treating that as a second cast start makes every component draw its
-    // zone twice. Double Trouble, 2026-09-19: one Dual Cut pair arrived three times at 15 fps.
+    // A hitching client re-reports a cast with its progress jumped; as a new start it draws twice (Double Trouble).
     ws.Execute(new ActorState.OpCastInfo(boss, new ActorCastInfo { Action = ActionID.MakeSpell(36158u), TargetID = player, TotalTime = 5f, ElapsedTime = 3.6f, Rotation = bossActor.Rotation }));
     t.Eq("a jumped elapsed time is the same cast, not a new one", castStarted, 1);
     t.Near("the jump is taken", bossActor.CastInfo!.ElapsedTime, 3.6f, 0.001f);
 
-    // and one reported from behind, by a client that hitched, is the same cast too. Moko the Restless, 2026-10-18: a
-    // re-report 0.29s behind counted as a second cast, and a 270-degree cone stayed on the arena for the whole fight.
+    // and one reported from behind, by a client that hitched, is the same cast too (Moko the Restless).
     ws.Execute(new ActorState.OpCastInfo(boss, new ActorCastInfo { Action = ActionID.MakeSpell(36158u), TargetID = player, TotalTime = 5f, ElapsedTime = 3.1f, Rotation = bossActor.Rotation }));
     t.Eq("a re-report half a second behind is the same cast", castStarted, 1);
 
-    // the same action starting over does announce itself: the progress goes back to the beginning
     ws.Execute(new ActorState.OpCastInfo(boss, new ActorCastInfo { Action = ActionID.MakeSpell(36158u), TargetID = player, TotalTime = 5f, ElapsedTime = 0f, Rotation = bossActor.Rotation }));
     t.Eq("a restarted cast is a new cast", castStarted, 2);
 
-    // The next cast of a sequence can arrive before the last is cleared. Phantom Hydra, 2026-10-19: six 0.7s breath
-    // visuals back to back from one helper, each at a new angle; one read as the last re-reported, and every cone after
-    // it was drawn one out.
+    // Phantom Hydra's six 0.7s breath visuals come back to back from one helper, each at a new angle.
     var visual = new ActorCastInfo { Action = ActionID.MakeSpell(47212u), TotalTime = 0.7f, ElapsedTime = 0.7f, Rotation = (-60f).Degrees() };
     ws.Execute(new ActorState.OpCastInfo(boss, visual));
     t.Eq("a visual starts", castStarted, 3);
@@ -179,7 +163,6 @@ t.Section("WorldState op stream");
     ws.Execute(new ActorState.OpCastInfo(boss, new ActorCastInfo { Action = ActionID.MakeSpell(47212u), TotalTime = 0.7f, ElapsedTime = 0.25f, Rotation = 60f.Degrees() }));
     t.Eq("while a re-report a little ahead of that is not", castStarted, 5);
 
-    // cast resolves: fire snapshot event, then clear cast
     ws.Execute(new ActorState.OpCastEvent(boss, new ActorCastEvent(ActionID.MakeSpell(36158u), player, bossActor.Rotation, new Vector3(100, 0, 100), 42)));
     ws.Execute(new ActorState.OpCastInfo(boss, null));
     t.True("cast cleared", bossActor.CastInfo == null);
@@ -187,14 +170,11 @@ t.Section("WorldState op stream");
     t.NotNull("cast event observed", seenCastEvent);
     t.True("cast event action matches", seenCastEvent!.Action.IsSpell(36158u));
 
-    // apply a status to the player
     ws.Execute(new ActorState.OpStatus(player, 0, new ActorStatus(1871, 0, ws.FutureTime(15), boss)));
     t.NotNull("player has status", ws.Actors.Find(player)!.FindStatus(1871u));
     t.Eq("statusGain fired", statusGain, 1);
 
-    // The game replaces a status in place, with no removal in between: Iambe's Forward March becomes Forced March in
-    // the same slot (recording 2026-08-24). BossmodReborn counts the replaced status as lost; Minerva did not, so a
-    // forced march queued on Forward March was never cleared and held the dodge still (Inconstant Gardener, 2026-09-14).
+    // The game replaces a status in place with no removal: Iambe's Forward March becomes Forced March in the same slot.
     {
         var lostIds = new List<uint>();
         var slotWorld = new WorldState(10_000_000, "test");
@@ -208,7 +188,6 @@ t.Section("WorldState op stream");
         t.True("the same status refreshed in its slot is not lost", lostIds.Count == 1);
     }
 
-    // snapshot round-trip: rebuild a fresh WorldState from CompareToInitial ops
     var snapshot = ws.CompareToInitial();
     var ws2 = new WorldState(ws.QPF, ws.GameVersion);
     foreach (var op in snapshot)
@@ -218,7 +197,6 @@ t.Section("WorldState op stream");
     t.NotNull("snapshot rebuilds party slot 0", ws2.Party.Actor(0));
     t.NotNull("snapshot rebuilds player status", ws2.Actors.Find(player)!.FindStatus(1871u));
 
-    // kill + destroy the boss
     ws.Execute(new ActorState.OpDead(boss, true));
     t.True("boss dead", ws.Actors.Find(boss)!.IsDead);
     ws.Execute(new ActorState.OpDestroy(boss));
@@ -226,16 +204,12 @@ t.Section("WorldState op stream");
     t.Eq("removed fired", removed, 1);
     t.Eq("one actor left", ws.Actors.Actors.Count, 1);
 
-    // op log captured every mutation as serializable text
     t.True("op log non-empty", opLog.Count > 10);
     Console.WriteLine($"\n  (captured {opLog.Count} serialized ops; sample:)");
     foreach (var line in opLog.Take(6))
         Console.WriteLine($"    {line}");
 }
 
-// ---------------------------------------------------------------------------
-// 3. Module framework: SimpleAOEs driven by cast start/finish events
-// ---------------------------------------------------------------------------
 t.Section("Module framework");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -249,10 +223,8 @@ t.Section("Module framework");
     var comp = module.FindComponent<TestCircleAOE>();
     t.NotNull("component activated by states", comp);
 
-    // no AOE before the cast
     t.Eq("no AOE initially", comp!.ActiveAOEs(0, ws.Actors.Find(boss)!).Length, 0);
 
-    // boss begins the tracked cast -> one AOE, hit-testing a point inside its 5y circle
     var cast = new ActorCastInfo { Action = ActionID.MakeSpell(100u), TotalTime = 5f, Rotation = default, Location = new Vector3(100, 0, 100) };
     ws.Execute(new ActorState.OpCastInfo(boss, cast));
     var aoes = comp.ActiveAOEs(0, ws.Actors.Find(boss)!);
@@ -260,10 +232,7 @@ t.Section("Module framework");
     t.True("point inside AOE detected", aoes[0].Check(new WPos(102, 100)));
     t.True("point outside AOE clear", !aoes[0].Check(new WPos(110, 100)));
 
-    // Knocked off the floor with nothing aimed at you: the solve used to look at the character, find no
-    // AOE on them and answer "stay", so anyone a knockback put outside the arena stood there. Quaqua,
-    // 2026-09-20: three and a third yalms out for eight seconds, the dodge reporting a spot found and no
-    // need to walk to it.
+    // Knocked off the floor with nothing aimed at you (Quaqua): the answer is to walk back on, not "stay".
     {
         var lost = new AIHints { Center = new WPos(0, 0), Bounds = new ArenaBoundsCircle(20f), PlayerPosition = new WPos(0, 25) };
         var back = ArenaPathfinder.Solve(lost, DateTime.UtcNow);
@@ -275,19 +244,15 @@ t.Section("Module framework");
         t.True("standing on it with nothing aimed at you still means stay", !ArenaPathfinder.Solve(home, DateTime.UtcNow).NeedToMove);
     }
 
-    // a player standing in it should get a risk hint
     var hints = new ModuleComponent.TextHints();
     var inside = new Actor(0x1, 1, 0, "P", 0, ActorType.Player, new Vector4(101, 0, 100, 0));
     module.AddHints(0, inside, hints);
     t.True("player inside gets a hint", hints.Count > 0 && hints[0].risk);
 
-    // cast resolves -> AOE clears
     ws.Execute(new ActorState.OpCastInfo(boss, null));
     t.Eq("AOE cleared after cast finish", comp.ActiveAOEs(0, ws.Actors.Find(boss)!).Length, 0);
 
-    // A cast whose finish never arrives -- the caster despawns, a phase change moves on, the client
-    // stutters and one of two reported copies has no event left to claim -- used to leave its zone on the
-    // arena for the rest of the fight. Thunder God kept 200-second donuts alive at 380s.
+    // A cast whose finish never arrives (caster despawned, phase moved on) must not leave its zone (Thunder God's donuts).
     ws.Execute(new ActorState.OpCastInfo(boss, new ActorCastInfo { Action = ActionID.MakeSpell(100u), TotalTime = 5f, Location = new Vector3(100, 0, 100) }));
     t.Eq("zone up while the cast runs", comp.ActiveAOEs(0, ws.Actors.Find(boss)!).Length, 1);
 
@@ -305,9 +270,7 @@ t.Section("Module framework");
     module.Dispose();
 }
 
-// A zone a component keeps after its cast on purpose (an empty OnCastFinished, as BossmodReborn writes it) is not stale.
-// Cursed Resurgence, 2026-10-04: the centre puddle was swept three seconds after its cast, and Korha stood in it for six
-// ticks of Necrohaze.
+// Kept by an empty OnCastFinished, as BossmodReborn writes it (Cursed Resurgence's centre puddle).
 t.Section("A zone kept after its cast on purpose is not swept as stale");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -326,8 +289,7 @@ t.Section("A zone kept after its cast on purpose is not swept as stale");
     module.Dispose();
 }
 
-// Adds components rank their adds for targeting, as BossmodReborn's do. They drew them and nothing else, so a module's
-// "kill these first" never reached Minerva.Hints.PriorityTargets (Ogre's Wisps, 2026-10-25).
+// So a module's "kill these first" reaches Minerva.Hints.PriorityTargets (Ogre's Wisps).
 t.Section("Adds components rank their adds");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -352,8 +314,7 @@ t.Section("Adds components rank their adds");
     module.Dispose();
 }
 
-// A component activated after the world is up is told the world as it is, as BossmodReborn does it. Iambe, 2026-10-19:
-// Burst learnt its seeds from OnActorCreated, four of them were up before the module, and live it drew nothing for them.
+// Iambe's Burst learns its seeds from OnActorCreated, and some are up before the module.
 t.Section("A component activated late is told what is already there");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -377,9 +338,7 @@ t.Section("A component activated late is told what is already there");
     module.Dispose();
 }
 
-// A component is told the animation bytes of a model-state change. The sync has carried them since 2026-09-06, but the
-// modules were handed zeros, so every ported component keyed on them was blind: Loosefrox Inkyjots' Gobbie Bombs, 2026-10-25,
-// start their 12y blast when AnimState1 turns 1, and none was ever drawn.
+// Loosefrox Inkyjots' Gobbie Bombs start their 12y blast when AnimState1 turns 1.
 t.Section("A model-state change reaches components with its animation bytes");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -397,8 +356,7 @@ t.Section("A model-state change reaches components with its animation bytes");
     module.Dispose();
 }
 
-// An interruptible cast marks its caster for the rotation plugin (Minerva.Hints.TargetsToInterrupt / TargetsToStun), as
-// BossmodReborn's does. The port kept only the text cue: Ymir's Dreadwash, 2026-10-25, was never asked to be interrupted.
+// For the rotation plugin, through Minerva.Hints.TargetsToInterrupt and TargetsToStun (Ymir's Dreadwash).
 t.Section("An interruptible cast marks its caster to interrupt");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -419,9 +377,7 @@ t.Section("An interruptible cast marks its caster to interrupt");
     module.Dispose();
 }
 
-// A held destination is judged along the route planned to it, not the straight line, which crosses whatever the route
-// bends round. Rosa, 2026-10-25 21:28: a route round a Liquid Hell pool failed the straight-line check at once, the
-// destination hold lapsed, the navmesh path was re-issued every frame, and the walk drifted into the pool.
+// The straight line crosses whatever the route bends round (a Liquid Hell pool).
 t.Section("A held route is judged along its corners, from where the walker is");
 {
     var start = new WPos(0, 0);
@@ -441,8 +397,7 @@ t.Section("A held route is judged along its corners, from where the walker is");
     t.True("the route round it is", ArenaPathfinder.RouteIsClear(hints, start, route, now, 1f, 6f));
 }
 
-// With its primary dead and nothing ranked, the enemies still fighting are ranked, so the dodge and Daedalus go to them.
-// Loosefrox, 2026-10-25: Chewchum Popoto stood untargeted 17-19y away for 21s after Loosefrox died.
+// So the dodge and Daedalus go to them (Loosefrox's Chewchum Popoto).
 t.Section("A fight that outlives its primary ranks the enemies still fighting");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -468,8 +423,7 @@ t.Section("A fight that outlives its primary ranks the enemies still fighting");
     module.Dispose();
 }
 
-// A group knockback forgets a shove once its cast is over. It removed only its one watched action, which a group leaves
-// unset, so every Shockwave stayed listed all fight (Younger Tablitaur, 2026-10-25).
+// A group leaves its one watched action unset (Younger Tablitaur's Shockwave).
 t.Section("A group knockback drops a shove when its cast ends");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -487,9 +441,7 @@ t.Section("A group knockback drops a shove when its cast ends");
     module.Dispose();
 }
 
-// A tankbuster bait is predicted tankbuster damage on its carrier, so Minerva.Hints.SecondsUntilTankbuster can warn a
-// rotation plugin ahead of it (Daedalus Snarls the familiar onto it). Younger Tablitaur's 100-tonze Slash, 2026-10-25:
-// the module flagged it tankbuster, BossmodReborn declares it with damageType, and Minerva predicted nothing.
+// So Minerva.Hints.SecondsUntilTankbuster can warn a rotation plugin ahead of it (Younger Tablitaur's 100-tonze Slash).
 t.Section("A tankbuster bait predicts tankbuster damage on whoever carries it");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -511,9 +463,7 @@ t.Section("A tankbuster bait predicts tankbuster damage on whoever carries it");
     module.Dispose();
 }
 
-// A raidwide cast is predicted raidwide damage on the party, named by the cast that announces it, as BossmodReborn's
-// RaidwideCast records it. The port had dropped the prediction, so Minerva.Hints.SecondsUntilRaidwide never fired; and
-// the action id lets a rotation plugin tell Durga's Atomic Ray (which a familiar's Cover does not take) from the rest.
+// The action id lets a rotation plugin tell Durga's Atomic Ray, which a familiar's Cover does not take, from the rest.
 t.Section("A raidwide is predicted on the party, with the action announcing it");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -550,9 +500,6 @@ t.Section("A raidwide is predicted on the party, with the action announcing it")
     module.Dispose();
 }
 
-// ---------------------------------------------------------------------------
-// 4. Reflection registry: discovers [ModuleInfo] modules and instantiates them
-// ---------------------------------------------------------------------------
 t.Section("Module registry");
 {
     var reg = ModuleRegistry.Build(typeof(RegisteredTestModule).Assembly);
@@ -579,8 +526,7 @@ t.Section("Module registry");
     var unresolved = ModuleRegistry.Build(q => 0u, typeof(RegisteredTestModule).Assembly);
     t.Eq("a quest the game does not know stays on its quest id", unresolved.ForCFC(70001u).Count, 1);
 
-    // ... and is still found in a duty with no module of its own, by its boss alone (Messenger of the Winds, CFC 646,
-    // is instanced content, so the quest lookup never places Garuda's quest 68696)
+    // Messenger of the Winds (CFC 646) is instanced content, so the quest lookup never places Garuda's quest 68696.
     t.True("an unplaced quest module is offered in a duty with no modules",
         unresolved.ForDuty(646u).Any(i => i.ModuleType == typeof(QuestProbeModule)));
     t.True("but not in a duty that has modules of its own", !unresolved.ForDuty(999u).Any(i => i.ModuleType == typeof(QuestProbeModule)));
@@ -594,12 +540,8 @@ t.Section("Module registry");
         ModuleRegistry.Build(q => q == 70002u ? 4243u : 0u, typeof(RegisteredTestModule).Assembly).ForCFC(4243u).Count, 1);
 }
 
-// ---------------------------------------------------------------------------
-// 5. Replay round-trip: record a fight to text, parse it back, compare worlds
-// ---------------------------------------------------------------------------
 t.Section("Replay round-trip");
 {
-    // build a small fight and record it
     var live = new WorldState(10_000_000, "test-ver");
     var sw = new System.IO.StringWriter();
     using (var rec = new ReplayRecorder(live, sw))
@@ -610,7 +552,6 @@ t.Section("Replay round-trip");
         const ulong player = 0x10000BBBB;
         live.Execute(new ActorState.OpCreate(player, 0x2000, 0, "Adventurer Bob", 0, ActorType.Player, new Vector4(35, 0, -90, 0), 0.5f, new ActorHPMP(9000, 9000, 0, 0, 0), true, true, 0));
         live.Execute(new ActorState.OpCreate(boss, 0x4190, 1, "Prime Punutiy", 12723, ActorType.Enemy, new Vector4(35, 0, -95, 0), 8f, new ActorHPMP(500000, 500000, 0, 0, 0), true, false, 0));
-        // a self-targeted 5s cast that resolves
         for (var i = 1; i <= 3; i++)
             live.Execute(new WorldState.OpFrameStart(Frame(live, (uint)i, 1f), TimeSpan.FromSeconds(1)));
         var cast = new ActorCastInfo { Action = ActionID.MakeSpell(36492u), TargetID = boss, TotalTime = 5f, Location = new Vector3(35, 0, -95) };
@@ -624,7 +565,6 @@ t.Section("Replay round-trip");
     var log = sw.ToString();
     t.True("recording produced lines", log.Split('\n').Length > 8);
 
-    // recorder player-filter: excluding other players keeps the boss but drops non-party players
     {
         var w = new WorldState(10_000_000, "test");
         var fsw = new System.IO.StringWriter();
@@ -642,9 +582,7 @@ t.Section("Replay round-trip");
         }
         var flog = fsw.ToString();
 
-        // A recording started mid-dodge carries the dodge in progress. Rows are written only when the decision changes,
-        // so a steer already under way when recording began left no row at all: Lost on the Wind, 2026-09-14, the
-        // radar showed the dodge's marker while the recording showed nothing for the first seven seconds.
+        // A recording started mid-dodge carries it, though rows are otherwise written only when the decision changes.
         var dodging = new WorldState(10_000_000, "test");
         dodging.Execute(new WorldState.OpFrameStart(Frame(dodging, 0), TimeSpan.Zero));
         dodging.Execute(new OpDodgeDecision(new DodgeDecision(true, true, new WPos(3f, 4f), DodgeReason.Danger, DodgeBlocker.None, true)));
@@ -662,7 +600,6 @@ t.Section("Replay round-trip");
         t.True("filter drops another player's pet", !flog.Contains(randoPetId.ToString("X")));
     }
 
-    // parse it back and attach an analyzer during playback
     ReplayAnalysis? analysis = null;
     var replay = ReplayParser.Replay(new System.IO.StringReader(log), ws => analysis = ReplayAnalysis.Attach(ws));
     var rebuilt = replay.World;
@@ -720,22 +657,20 @@ t.Section("Replay round-trip");
         new DodgeDecision(false, false, default, DodgeReason.None, DodgeBlocker.None, false) { Known = true }.Explain(true, 0f).Contains("margin"));
     t.True("a drawn hit in a recording without decisions says so instead of guessing",
         default(DodgeDecision).Explain(true, 0f).Contains("predates"));
-    // the hits report's own wordings for mechanics meant to land (Shantotto, 2026-09-06: a self-spread and a
-    // proximity AOE were both reported as dodge failures)
+    // the hits report's wordings for mechanics meant to land (Shantotto's self-spread and proximity AOE)
     var safeDecision = new DodgeDecision(false, false, default, DodgeReason.None, DodgeBlocker.None, false) { Known = true };
     ReplayValidator.Hit hit(bool drawn, bool inside, int hitCount, bool spread = false, bool stack = false, bool mine = false, string owner = "", bool proximity = false)
         => new(1.0, 1u, "boss", drawn, safeDecision, 0f, false, 0u, 180f, false) { Inside = inside, TargetsHit = hitCount, Spread = spread, Stack = stack, Mine = mine, Owner = owner, Proximity = proximity };
     t.True("your own spread landing alone is the mechanic done right", hit(true, true, 1, spread: true, mine: true).Why.Contains("alone"));
     t.True("your own spread catching others says so", hit(true, true, 2, spread: true, mine: true).Why.Contains("1 other player"));
-    t.True("someone else's spread names them", hit(true, true, 2, spread: true, owner: "Rosa Discord").Why.StartsWith("Rosa Discord's spread"));
+    t.True("someone else's spread names them", hit(true, true, 2, spread: true, owner: "Somebody Else").Why.StartsWith("Somebody Else's spread"));
     t.True("a shared stack is expected damage", hit(true, true, 3, stack: true).Why.Contains("shared by 3"));
     t.True("a stack taken alone says nobody gathered", hit(true, true, 1, stack: true).Why.Contains("alone"));
     t.True("outside the drawn core with many hit is a proximity AOE", hit(true, false, 16, proximity: true).Why.Contains("proximity"));
     t.True("outside everything drawn with few hit is a shape too small", hit(true, false, 2).Why.Contains("smaller than the real one"));
     t.True("inside the drawn zone still asks the decision", hit(true, true, 2).Why.Contains("margin"));
 
-    // The same thing said over and over buries what is worth reading: a Bozja night reported about a thousand hits,
-    // 924 of them trash auto-attacking the tank, each on its own line.
+    // Trash auto-attacking the tank, each hit on its own line, buries what is worth reading.
     {
         ReplayValidator.Hit At(double seconds, uint action, bool drawn)
             => new(seconds, action, "mob", drawn, safeDecision, 0f, false, 0u, 180f, false) { SheetSingleTarget = !drawn, TargetsHit = 1 };
@@ -754,15 +689,13 @@ t.Section("Replay round-trip");
         t.Eq("a pair is not worth collapsing", ReplayValidator.HitLines(few).Count, 2);
     }
 
-    // A module draws no zone for a cast that has none. The Thunder God, 2026-09-15: 35 auto-attacks and 12 tankbuster
-    // hits on the tank were reported as module gaps, which buried the four hits that were about the dodge.
+    // A cast with no zone, an auto-attack or a tankbuster on the tank, is not a module gap (The Thunder God).
     var tankbuster = hit(false, false, 1) with { SheetSingleTarget = true };
     t.True($"a single-target hit is not a module gap ({tankbuster.Why})", tankbuster.Why.Contains("single-target") && !tankbuster.Why.Contains("module gap"));
     var arenaWide = hit(false, false, 1) with { SheetRaidwide = true };
     t.True("a circle bigger than the arena is not a module gap either", arenaWide.Why.Contains("no edge to walk out of") && !arenaWide.Why.Contains("module gap"));
     t.True("a cast with a real shape the module missed is still a module gap", hit(false, false, 1).Why.Contains("module gap"));
 
-    // analyzer mined the cast + objects
     t.NotNull("analysis attached", analysis);
     t.True("analysis found the action", analysis!.ActionCount >= 1);
     t.True("analysis found objects", analysis.ObjectCount >= 1);
@@ -772,7 +705,6 @@ t.Section("Replay round-trip");
     t.True("fact sheet mentions CFC", sheet.Contains("cfc 826"));
     Console.WriteLine("\n--- fact sheet ---\n" + sheet);
 
-    // interactive-playback timeline: parse the same log into stepped, frame-timestamped ops
     var timeline = ReplayParser.ParseTimeline(new System.IO.StringReader(log));
     t.True("timeline parsed ops", timeline.Ops.Count > 5);
     t.Eq("timeline version round-trips", timeline.GameVersion, "test-ver");
@@ -789,12 +721,8 @@ t.Section("Replay round-trip");
     }
 }
 
-// ---------------------------------------------------------------------------
-// 6. Module generation: facts + shape hints -> compilable module draft
-// ---------------------------------------------------------------------------
 t.Section("Extractor: correlation, names & phases");
 {
-    // Drive a synthetic replay through the analyzer so the correlation layer is exercised end-to-end.
     var ws = new WorldState(10_000_000, "test");
     var fi = 0u;
     void Adv(float dt) => ws.Execute(new WorldState.OpFrameStart(Frame(ws, fi++, dt), TimeSpan.FromSeconds(dt)));
@@ -812,7 +740,6 @@ t.Section("Extractor: correlation, names & phases");
     ws.Execute(new ActorState.OpCreate(p2, 0x2000, 4, "P2", 0, ActorType.Player, new Vector4(30, 0, -90, 0), 0.5f, default, true, true, 0));
     ws.Execute(new ActorState.OpTargetable(boss, true)); // boss becomes targetable -> phase 1
 
-    // helper for firing a self/location cast of a given aid
     void Cast(ulong caster, uint aid, ulong target, Vector3 loc = default)
     {
         ws.Execute(new ActorState.OpCastInfo(caster, new ActorCastInfo { Action = ActionID.MakeSpell(aid), TargetID = target, TotalTime = 5f, Location = loc }));
@@ -898,24 +825,18 @@ t.Section("Extractor: correlation, names & phases");
     var result = gen.Generate(input);
     var code = result.Code;
 
-    // names from the (stub) resolver
-    // Which boss of this duty the module is for. Several bosses share one CFC -- every boss in Occult
-    // Crescent North Horn reports 1093 -- so without this the registry falls back to reading OID.Boss by
-    // name, and a draft can activate for the wrong fight or for none.
+    // Several bosses share one CFC: every boss in Occult Crescent North Horn reports 1093.
     t.True("the draft names its boss explicitly", code.Contains("PrimaryActorOID = 0x4190u"));
 
-    // ...and two bosses from one duty have to be able to coexist: same file name, same namespace or same
-    // class name and the second draft either overwrites the first or refuses to compile beside it
+    // Two drafts from one duty must not share a file, namespace or class name.
     t.True("the class is named after the boss, not the duty", code.Contains("class D826PrimePunutiy("));
     t.True("and so is the namespace", code.Contains("namespace Minerva.Generated.D826PrimePunutiy;"));
     t.True("as is the file it is written to", input.DraftFileName() == "D826PrimePunutiy.generated.cs");
 
     t.True("AID enum uses real action names", code.Contains("PunutiyPress = 100"));
     t.True("component class uses the action name", code.Contains("sealed class Hydrowave"));
-    // correlation-based classification
     t.True("big self circle -> RaidwideCast", code.Contains("Components.RaidwideCast(module, (uint)AID.PunutiyPress)"));
-    // A circle too big to escape is a raidwide wherever it is aimed. Requiring self-targeting let Arch
-    // Kelpie's 60y location-targeted Water IV through as an ordinary AOE, which forbids the whole floor.
+    // Arch Kelpie's 60y location-targeted Water IV, as an ordinary AOE, forbids the whole floor.
     t.True("a circle larger than the arena is never an avoidable AOE",
         !code.Contains("SimpleAOEs(module, (uint)AID.PunutiyPress"));
     t.True("cone -> SimpleAOEs", code.Contains("Components.SimpleAOEs(module, (uint)AID.Hydrowave, new AOEShapeCone("));
@@ -923,27 +844,18 @@ t.Section("Extractor: correlation, names & phases");
     t.True("simultaneous player casts -> SpreadFromCastTargets", code.Contains("Components.SpreadFromCastTargets(module, (uint)AID.CalamitousCry"));
     t.True("preceding tether -> BaitAwayTethers", code.Contains("Components.BaitAwayTethers(module, 17u)"));
     t.True("preceding icon -> SpreadFromIcon", code.Contains("Components.SpreadFromIcon(module, 23u"));
-    // voidzone from a lingering hazard object
     t.True("lingering object -> Voidzone", code.Contains("Components.Voidzone(module,") && code.Contains("OID.GasCloud"));
-    // marching location casts flagged as an exaflare (still drawn as SimpleAOEs, annotated for upgrade)
+    // still drawn as SimpleAOEs, annotated for upgrade
     t.True("marching location casts -> exaflare annotation", code.Contains("exaflare?") && code.Contains("(uint)AID.CeruleumVent"));
-    // player-targeted rectangle -> line stack
     t.True("player-targeted rect -> LineStack", code.Contains("Components.LineStack(module, (uint)AID.WingBlade"));
-    // party piled on the marked player -> stack (not spread)
     t.True("party clustered on target -> StackWithCastTargets", code.Contains("Components.StackWithCastTargets(module, (uint)AID.BallLightning"));
-    // self-cast with the party facing away -> gaze
     t.True("players facing away -> Gaze", code.Contains("Components.Gaze(module, (uint)AID.Petrifaction)"));
-    // party shoved radially outward -> knockback
     t.True("radial shove -> SimpleKnockbacks", code.Contains("Components.SimpleKnockbacks(module, (uint)AID.Shockwave"));
-    // same-origin rapid ground casts -> concentric bullseye annotation
     t.True("same-origin bullseye -> concentric annotation", code.Contains("concentric?"));
-    // other players' abilities are filtered out of the action list
     t.True("other players' casts are ignored", !code.Contains("88888"));
-    // tether-preceded non-player cast -> a tether-driven AOE component
     t.True("tether-preceded cast -> TetherAOEs", code.Contains("Components.TetherAOEs(module, 55u, (uint)AID.ChainLightning"));
-    // mid-fight environment object -> arena-change scaffold (commented, author fills the bounds)
+    // the scaffold is commented out: the author fills in the bounds
     t.True("environment object -> ArenaChange scaffold", code.Contains("Components.ArenaChange") && code.Contains("arena may change"));
-    // phases emitted as a real state machine with a transition condition
     t.True("state machine emits named phases", code.Contains("this.Phase(\"P1\")") && code.Contains("this.Phase(\"P2\")"));
     t.True("phase transition keys off the next boss becoming targetable", code.Contains(".TransitionOnTargetable((uint)OID.PrimePunutiy)"));
     t.True("has ModuleInfo with the CFC", code.Contains("[ModuleInfo(CFCID = 826u"));
@@ -957,22 +869,17 @@ t.Section("Extractor: correlation, names & phases");
         System.IO.File.WriteAllText(dump, code);
 }
 
-// ---------------------------------------------------------------------------
-// 7. Auto-dodge: forbidden zones -> nearest safe spot
-// ---------------------------------------------------------------------------
 t.Section("Auto-dodge pathfinding");
 {
     var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     var center = new WPos(100f, 100f);
     var hints = new AIHints { Center = center, Bounds = new ArenaBoundsSquare(20f) };
 
-    // player standing in the open, no danger -> stay put
     hints.PlayerPosition = center;
     var stay = ArenaPathfinder.Solve(hints, now);
     t.True("no danger -> no need to move", !stay.NeedToMove);
 
-    // two waves two seconds apart that together cover the whole floor inside the horizon (Alexander's Divine
-    // Arrow lines, 2026-09-06): dodge the first wave now rather than freeze on "no safe spot"
+    // Two waves two seconds apart that together cover the floor (Alexander's Divine Arrow lines): dodge the first now.
     var waves = new AIHints { Center = center, Bounds = new ArenaBoundsSquare(20f), PlayerPosition = center };
     waves.AddForbiddenZone(new AOEShapeCircle(30f), center - new WDir(15f, 0f), default, now.AddSeconds(2));
     waves.AddForbiddenZone(new AOEShapeCircle(30f), center + new WDir(15f, 0f), default, now.AddSeconds(4));
@@ -980,8 +887,7 @@ t.Section("Auto-dodge pathfinding");
     t.True("two waves covering everything: still moves", staged.NeedToMove && staged.Found);
     t.True("two waves covering everything: clears the first wave", staged.Found && (staged.Target - (center - new WDir(15f, 0f))).Length() > 30f);
 
-    // Standing in a zone that is not imminent yet: step off it now, while the step is short. Pallmagia,
-    // 2026-09-06 -- eight seconds of standing still, then a 15-yalm run with 0.7s to spare.
+    // Standing in a zone that is not imminent yet: step off it now, while the step is short (Pallmagia).
     {
         var here = new WPos(100f, 100f);
         var doomed = new AIHints { Center = here, Bounds = new ArenaBoundsSquare(20f), PlayerPosition = here };
@@ -1002,8 +908,7 @@ t.Section("Auto-dodge pathfinding");
         t.True("ground that fires in an hour is not worth moving for", !ArenaPathfinder.Solve(scenery, now, horizonSeconds: 5f, safetyMargin: 1f).NeedToMove);
     }
 
-    // Uptime never walks through a telegraph to get back to the boss. Reported 2026-09-06: "after the
-    // knock back i walked through the aoe to get back to the boss".
+    // Uptime never walks through a telegraph to get back to the boss.
     {
         var boss = new WPos(100f, 100f);
         var knocked = new WPos(100f, 124f);            // 24y out, well beyond melee range
@@ -1011,10 +916,7 @@ t.Section("Auto-dodge pathfinding");
         var target = new Actor(0x20, 32, 0, "boss", 0, ActorType.Enemy, new Vector4(boss.X, 0f, boss.Z, 0f));
         var melee = UptimeGoal.For(target, Role.Melee);
 
-        // A backline job standing on top of the boss used to satisfy uptime as well as standing at range did, so
-        // nothing walked it back out once a dodge, a knockback or another plugin had put it there -- and under the
-        // boss every centred AOE nudges it again, which is a caster casting nothing (user, 2026-09-19: "PCT is
-        // standing under the mob", "once at 0 micro adjustments cause no dps").
+        // A backline job under the boss does not satisfy uptime: every centred AOE nudges it again and it casts nothing.
         {
             var hitbox = target.HitboxRadius;
             var caster = UptimeGoal.For(target, Role.Ranged);
@@ -1043,11 +945,8 @@ t.Section("Auto-dodge pathfinding");
             t.True("a melee on the boss stays", !Walk(boss + new WDir(0.5f, 0f), melee).NeedToMove);
         }
 
-        // nothing in the way: walk back
-        // Which enemy to be on, in trash. Veyn's BossMod counts anything within three yalms as equally close and breaks
-    // the tie on "is this what you are already fighting", because otherwise the pick flips between two mobs standing
-    // together, sometimes every frame. BossmodReborn is stickier still: it keeps its current target while that target
-    // is still worth hitting.
+    // Trash target: mobs within three yalms count as equally close and the one already fought wins the tie, or the
+    // pick flips between two mobs standing together.
     {
         static Actor Mob(ulong id, float x, float z, bool combat = true)
             => new(id, 0x100u, (int)id, "mob", 0u, ActorType.Enemy, new Vector4(x, 0f, z, 0f), 1f) { InCombat = combat };
@@ -1063,8 +962,7 @@ t.Section("Auto-dodge pathfinding");
         idle.SeedPotentialTargets([Mob(4, 1f, 1f, combat: false)]);
         t.Eq("a mob out of combat is not one to pull", idle.PotentialTargets[0].Priority, AIHints.Enemy.PriorityUndesirable);
 
-        // The Decaying Gourmand, 2026-10-11: the Voracious Maw that holds whoever was eaten is a part of the boss, not
-        // an enemy of its own kind, and it has to die first.
+        // The Decaying Gourmand's Voracious Maw, holding whoever was eaten, is a part of the boss and has to die first.
         static Actor Part(ulong id, bool targetable = true)
             => new(id, 0xA81u, (int)id, "maw", 0u, ActorType.Part, new Vector4(0f, 0f, 2f, 0f), 2.85f) { InCombat = true, IsTargetable = targetable };
         var eaten = new AIHints();
@@ -1100,8 +998,7 @@ t.Section("Auto-dodge pathfinding");
         passiveOnly.SeedPotentialTargets([Mob(10, 2f, 2f, combat: false)]);
         t.True("a mob minding its own business is never walked to", passiveOnly.BestEngagedTarget(me, 0ul, 0ul) == null);
 
-        // Out in the open, in combat is not in combat with us. Rosa, Occult Crescent, 2026-10-19: with no module loaded
-        // she ran from one stranger's mob to the next. Trash asks whose the mob's target is.
+        // In the open (Occult Crescent, no module) in combat is not in combat with us: ask whose the mob's target is.
         const ulong usId = 0x1001ul, strangerId = 0x2002ul;
         var onStranger = Mob(11, 2f, 0f);
         onStranger.TargetID = strangerId;
@@ -1119,9 +1016,7 @@ t.Section("Auto-dodge pathfinding");
         t.Eq("a module fight keeps plain in-combat: a public boss is often on a stranger", inModule.PotentialTargets[0].Priority, 0);
     }
 
-    // Invincibility read off the statuses, for the fights whose module never flagged the phase. The walk back to
-    // uptime is what this protects: without it a character is marched to a boss that cannot be damaged while the
-    // rotation is busy on the add that can.
+    // Invincibility read off the statuses, so the uptime walk does not march to a boss that cannot be damaged.
     {
         static Actor Mob(ulong id, bool targetable = true)
             => new(id, 0x100u, (int)id, "mob", 0u, ActorType.Enemy, new Vector4(2f, 0f, 0f, 0f), 1f) { InCombat = true, IsTargetable = targetable };
@@ -1137,10 +1032,8 @@ t.Section("Auto-dodge pathfinding");
             t.Eq($"status {sid} means there is no uptime to walk to", marked.PotentialTargets[0].Priority, AIHints.Enemy.PriorityInvincible);
         }
 
-        // Shinryu Paradox: the body goes untargetable when the Hollow King spawns but stays in the world for
-        // another fifty-three seconds, and as the primary actor it kept winning the walk back to uptime. The seeding
-        // never admits an untargetable actor, which is why the uptime walk has to ask Forbidden() about targetability
-        // itself rather than find the actor flagged in this list.
+        // Shinryu Paradox: the body goes untargetable when the Hollow King spawns but stays the primary actor for 53s.
+        // The seeding never admits an untargetable actor, so the uptime walk asks Forbidden() itself.
         var gone = Mob(2, targetable: false);
         var left = new AIHints();
         left.SeedPotentialTargets([gone]);
@@ -1154,7 +1047,7 @@ t.Section("Auto-dodge pathfinding");
         mid.MarkInvincibleByStatus();
         t.Eq("one that stops being targetable after seeding is marked invincible", mid.PotentialTargets[0].Priority, AIHints.Enemy.PriorityInvincible);
 
-        // the exclusions are deliberate and worth pinning, because both look like invincibility from a distance
+        // deliberate exclusions: both look like invincibility
         var cutscene = Mob(3);
         cutscene.Statuses[0] = new ActorStatus(1570u, 0, soon, 2ul);   // the player-side cutscene invulnerability
         var ward = Mob(4);
@@ -1183,9 +1076,7 @@ t.Section("Auto-dodge pathfinding");
         t.Eq("a mob with nothing on it keeps the priority it had", normal.PotentialTargets[0].Priority, before);
     }
 
-    // What the walk back to uptime aims at. The rule that matters most is the new one: when the rotation retargets
-    // onto an add, the add is where uptime is, not the boss the module is keyed on. Everything around it is the
-    // order the rest of the chain falls through in, and which targets it refuses.
+    // When the rotation retargets onto an add, uptime is at the add, not at the boss the module is keyed on.
     {
         static Actor Foe(ulong id, float x = 0f, float z = 10f, float radius = 1f, bool targetable = true)
             => new(id, 0x200u, (int)id, "foe", 0u, ActorType.Enemy, new Vector4(x, 0f, z, 0f), radius) { InCombat = true, IsTargetable = targetable };
@@ -1234,8 +1125,7 @@ t.Section("Auto-dodge pathfinding");
         t.Eq("even with the setting off, because the boss is forbidden", Pick(paradox, king, body, follow: false)!.InstanceID, king.InstanceID);
         t.True("and with nothing targeted there is nothing to walk to", Pick(paradox, null, body) == null);
 
-        // the last line takes your target without asking whether it is forbidden: an invincible boss you are still
-        // targeting is walked to, as it was before the own-target rule existed
+        // the last fallback takes your target without asking whether it is forbidden
         var walled = Foe(8);
         walled.Statuses[0] = new ActorStatus(325u, 0, soon, 1ul);
         var wallFight = new AIHints();
@@ -1248,8 +1138,7 @@ t.Section("Auto-dodge pathfinding");
         t.Eq("in trash with nothing targeted, the mob already fighting you", Pick(fight, null, null, engaged: () => brawler, hasModule: false)!.InstanceID, brawler.InstanceID);
         t.True("but a boss fight never falls back to it", Pick(fight, null, null, engaged: () => brawler) == null);
 
-        // the two remembered picks must only be asked when it is their turn: each one records what it chose so that
-        // a tie next frame stays put, and asking out of turn would overwrite that memory with a pick that lost
+        // each remembered pick records its choice so a tie next frame stays put; asked out of turn it records a loser
         var askedPriority = false;
         Pick(forcedFight, add, keyed, prioritised: () => { askedPriority = true; return null; });
         t.True("the priority pick is not consulted when a target is forced", !askedPriority);
@@ -1258,8 +1147,7 @@ t.Section("Auto-dodge pathfinding");
         t.True("the engaged pick is not consulted when you have a target", !askedEngaged);
     }
 
-    // The floor test walks to the edge of the hitbox, not the centre: a boss as big as Shinryu hangs its centre over
-    // the void while its edge is well inside the arena, and testing the centre would call it unreachable.
+    // The floor test walks to the hitbox edge: Shinryu's centre hangs over the void while its edge is inside the arena.
     {
         var huge = new Actor(1, 0x400u, 1, "huge", 0u, ActorType.Enemy, new Vector4(0f, 0f, 30f, 0f), 22f);
         var hitboxEdge = UptimeTargeting.HitboxEdge(new WPos(0f, 0f), huge);
@@ -1278,9 +1166,7 @@ t.Section("Auto-dodge pathfinding");
         var held = ArenaPathfinder.Solve(blocked, now, goal: melee);
         t.True("and stands still rather than crossing one that is about to fire", !held.NeedToMove);
 
-        // Ground already live never clears, so where the module asks (AIHints.WalkBackAroundLiveGround) it is walked
-        // round, not waited out. Loosefrox, 2026-11-07 (replayed): the line back to the boss crossed a quicksand pit, and
-        // the character stood 22s behind it.
+        // Live ground never clears, so with AIHints.WalkBackAroundLiveGround it is walked round (Loosefrox's quicksand pit).
         AIHints Pit(bool around)
         {
             var h = new AIHints { Center = boss, Bounds = new ArenaBoundsSquare(30f), PlayerPosition = knocked, WalkBackAroundLiveGround = around };
@@ -1295,10 +1181,7 @@ t.Section("Auto-dodge pathfinding");
             !ArenaPathfinder.Solve(Pit(false), now, goal: melee, moveSpeed: ArenaPathfinder.DefaultMoveSpeed).NeedToMove);
     }
 
-    // The way out of an AOE must not be blocked by that same AOE. Elm Gigas, 2026-09-06: the commitment
-    // asked whether the walk was still clear, the samples nearest the character were inside the circle it
-    // was escaping, the answer came back no, and the destination was re-picked every frame for the whole
-    // dodge -- 116 target jumps over eight yalms, 75 of them straight back again.
+    // The way out of an AOE must not be blocked by that AOE: the walk's first samples are inside it (Elm Gigas).
     {
         var middle = new WPos(100f, 100f);
         var speed = ArenaPathfinder.DefaultMoveSpeed;
@@ -1315,18 +1198,15 @@ t.Section("Auto-dodge pathfinding");
         t.True("a second zone across the escape route still blocks it",
             !ambush.WalkIsClear(middle, middle + new WDir(14f, 0f), now, 1f, speed));
 
-        // and the same zone further along, which the walk never leaves, is still an objection when it is
-        // reached only after it fires
+        // the same zone further along, never left by the walk, still blocks when it is reached only after it fires
         var reaching = new AIHints { Center = middle, Bounds = new ArenaBoundsSquare(30f), PlayerPosition = middle };
         reaching.AddForbiddenZone(new AOEShapeCircle(4f), middle + new WDir(20f, 0f), default, now.AddSeconds(0.5d));
         t.True("ground that fires before the walk reaches it is not clear",
             !reaching.WalkIsClear(middle, middle + new WDir(22f, 0f), now, 1f, speed));
     }
 
-    // Two waves inside the horizon: the near one is about to land and the far one is four seconds out.
-    // Answer the near one from somewhere reachable rather than the pair from somewhere that is not.
-    // Dark Artistry, 2026-09-06: Long-dead Explorers in waves three seconds apart, the second wave armed
-    // 0.6s before the first landed, and the dodge switched to a cell sixteen yalms away and died walking.
+    // Two waves inside the horizon, one about to land and one four seconds out: answer the near one from somewhere
+    // reachable (Dark Artistry's Long-dead Explorers).
     {
         var origin = new WPos(0f, 0f);
         var standing = new WPos(7f, 0f);      // inside the near circle, two yalms from its edge
@@ -1347,9 +1227,7 @@ t.Section("Auto-dodge pathfinding");
         t.True("the twenty-yalm wave is not what this solve walked to", (answer.Target - origin).Length() < 21f);
     }
 
-    // With no module the arena is a guess, and a rectangle fitted round a real arena includes ground that
-    // is not there. Occult Crescent, 2026-09-07: a toon was steered out of a critical engagement and into
-    // its death barrier. Ground nobody has stood on is not offered.
+    // A guessed arena includes ground that is not there (an Occult Crescent death barrier): offer only ground stood on.
     {
         var middleOfFloor = new WPos(0f, 0f);
         var walked = new KnownGround();
@@ -1373,9 +1251,8 @@ t.Section("Auto-dodge pathfinding");
         t.True($"and it stays on it ({spot.Target.X:0.0},{spot.Target.Z:0.0})", walked.Near(spot.Target));
     }
 
-    // Footprints alone bent every walk in an open zone. Eureka Hydatos, 2026-12-12: Korha walked an L to an Unfound Ogre
-    // across open grass, because the straight line crossed ground nobody had stood on. Where the navmesh's reachable
-    // ground counts too, the walk is straight; and with an AOE in the way it keeps only the corners that go round it.
+    // Footprints alone bend every walk in an open zone (Eureka Hydatos: an L across open grass to an Unfound Ogre);
+    // with the navmesh's reachable ground counted too, the walk is straight.
     {
         static (float Walked, int Corners, bool Collinear) Measure(WPos from, List<WPos> path)
         {
@@ -1437,16 +1314,12 @@ t.Section("Auto-dodge pathfinding");
         t.True($"an AOE in the way takes few corners round it ({roundCorners} corner(s), {roundWalked:0.0}y)", roundCorners is >= 1 and <= 3 && roundWalked < 30f);
         t.True("and none of them on a straight line", !roundCollinear);
 
-        // and outside Eureka the mesh is not used
         t.True("the mesh stands in for footprints in Eureka only", MeshGround.UsedIn(827) && !MeshGround.UsedIn(1252));
         t.True("an answer whose arrays disagree is no answer", MeshGround.FromGrid(827, now, default, 2f, 2, 2, [0, 1], [1]) == null
             && MeshGround.FromGrid(827, now, default, 2f, 2, 2, [4], [1]) == null);
     }
 
-    // Room is scored, not merely tested. Accept No Imitators, 2026-09-07: three 90-degree cones from the
-    // arena centre leave three 30-degree wedges, and a wedge is only as wide as its radius allows. Every
-    // cell in one passed the safety margin, so the dodge took the nearest, which was the narrowest, and the
-    // tank was clipped three times threading a gap barely wider than itself.
+    // Accept No Imitators: three 90-degree cones leave 30-degree wedges, and the nearest safe cell is the narrowest.
     {
         var origin = new WPos(0f, 0f);
         var wedge = new AIHints { Center = origin, Bounds = new ArenaBoundsCircle(25f), PlayerPosition = new WPos(0f, 4f) };
@@ -1458,11 +1331,8 @@ t.Section("Auto-dodge pathfinding");
             wedge.ClearanceAt(new WPos(0f, 12f), now.AddSeconds(5d), 8f) > wedge.ClearanceAt(new WPos(0f, 4f), now.AddSeconds(5d), 8f));
         t.Near("and it is zero inside a cone", wedge.ClearanceAt(new WPos(5.2f, 3f), now.AddSeconds(5d), 8f), 0f, 0.01f);
 
-        // What clearance scoring does NOT do, recorded so nobody re-derives it. Making the dodge prefer
-        // the roomier side needs a weight around 2.9 in Accept No Imitators geometry, and Pallmagia starts
-        // losing melee range at 3.0 (the assertion further down). There is no global weight that does both,
-        // so this is a tie-break between comparable cells and never buys room with range. The rotating
-        // wedge wants the character to orbit with the gap, which is a per-mechanic behaviour.
+        // Room is only a tie-break between comparable cells: preferring the roomier side here needs a weight near 2.9,
+        // and Pallmagia loses melee range at 3.0.
         var pinch = new AIHints { Center = origin, Bounds = new ArenaBoundsSquare(25f), PlayerPosition = origin };
         pinch.AddForbiddenZone(new AOEShapeRect(40f, 1f), new WPos(0f, -20f), default, now.AddSeconds(1.5d));
         pinch.AddForbiddenZone(new AOEShapeRect(40f, 1f), new WPos(5f, -20f), default, now.AddSeconds(1.5d));
@@ -1471,8 +1341,7 @@ t.Section("Auto-dodge pathfinding");
         t.True("and a dodge off the wall underfoot is still found",
             ArenaPathfinder.Solve(pinch, now, horizonSeconds: 5f, safetyMargin: 1f, moveSpeed: ArenaPathfinder.DefaultMoveSpeed) is { NeedToMove: true, Found: true });
 
-        // but room is a tie-break, not a reason to abandon range: with a goal at the origin the walk stops
-        // at the band rather than running to the widest ground available
+        // with a goal at the origin the walk stops at the band rather than running to the widest ground
         var roomVsRange = new AIHints { Center = origin, Bounds = new ArenaBoundsCircle(25f), PlayerPosition = new WPos(0f, 4f) };
         roomVsRange.AddForbiddenZone(new AOEShapeCone(60f, 45f.Degrees()), origin, 60f.Degrees(), now.AddSeconds(2d));
         roomVsRange.AddForbiddenZone(new AOEShapeCone(60f, 45f.Degrees()), origin, (-60f).Degrees(), now.AddSeconds(2d));
@@ -1484,27 +1353,24 @@ t.Section("Auto-dodge pathfinding");
             (at - origin).Length() <= tank.Range + 1.5f);
     }
 
-    // Soaking a moving orb means standing on its path, now. The Porta Decumana, 2026-09-12: phase two's
-    // Aetheroplasm orbs were never soaked, because the soak was ported as a one-yalm box activating at
-    // DateTime.MaxValue -- never imminent, and too small to stand in at a one-yalm margin.
+    // Soaking a moving orb means standing on its path now (The Porta Decumana's Aetheroplasm orbs). The ported soak is
+    // a one-yalm box at DateTime.MaxValue: never imminent, and too small to stand in at a one-yalm margin.
     {
         var bossAt = new WPos(0f, 0f);
         var ultima = new Actor(900, 0x3900, 0, "The Ultima Weapon", 0, ActorType.Enemy, new Vector4(bossAt.X, 0f, bossAt.Z, 0f), 6f);
         var orb = new Actor(901, 0x3902, 0, "Aetheroplasm", 0, ActorType.Enemy, new Vector4(0f, 0f, -16f, 0f), 1f); // south, rolling +Z at the boss
         var standing = new WPos(7f, -8f);
 
-        // the ported form, recorded so the reason is not rediscovered
+        // the ported form
         var box = new SDIntersection([new SDInvertedRect(orb.Position + (0.5f * orb.Rotation.ToDirection()), new WDir(0f, 1f), 0.5f, 0.5f, 0.5f)]);
         var never = new AIHints { Center = bossAt, Bounds = new ArenaBoundsCircle(19.5f), PlayerPosition = standing };
         never.AddForbiddenZone(box, DateTime.MaxValue);
-        // (Since the positioning rule, a MaxValue "stand here" zone is honoured -- but this box's deepest point
-        // is half a yalm from its edge, under the 0.71 the solver's grid is guaranteed to land inside.)
+        // The box's deepest point is half a yalm from its edge, under the 0.71 the solver's grid is sure to land inside.
         t.Eq("the ported MaxValue box is recognised as a positioning instruction", never.PositioningZones.Count, 1);
         var tooSmall = new AIHints { Center = bossAt, Bounds = new ArenaBoundsCircle(19.5f), PlayerPosition = standing };
         tooSmall.AddForbiddenZone(box, now);
         t.True("and a one-yalm box has no cell clear of a one-yalm margin", !ArenaPathfinder.Solve(tooSmall, now, horizonSeconds: 5f, safetyMargin: 1f).Found);
 
-        // the intercept path
         var soak = Minerva.Components.OrbIntercept.Zone([orb], ultima);
         t.True("an orb produces a soak zone", soak != null);
         var soakHints = new AIHints { Center = bossAt, Bounds = new ArenaBoundsCircle(19.5f), PlayerPosition = standing };
@@ -1520,12 +1386,8 @@ t.Section("Auto-dodge pathfinding");
         t.True("a character already on the path stays there", !ArenaPathfinder.Solve(there, now, horizonSeconds: 5f, safetyMargin: 1f).NeedToMove);
     }
 
-    // "Stand here" instructions ported from BossmodReborn arrive as an inverted zone at DateTime.MaxValue,
-    // which BossmodReborn reads as "always, but no hurry". 46 such calls across the modules (swept
-    // 2026-09-12), every one invisible to this solver because MaxValue is past every deadline. The rule:
-    // an unbounded zone at MaxValue is a positioning instruction. It steers the dodge and the walk back to
-    // uptime, is measured without the safety margin, and is dropped before it can cost a real dodge. It is
-    // not danger: it cancels no cast, overrides no hold, and moves no cast budget.
+    // An unbounded zone at DateTime.MaxValue is BossmodReborn's "stand here, no hurry": it steers the dodge and the
+    // uptime walk, is measured without the safety margin, and is not danger (cancels no cast, moves no cast budget).
     {
         var arena = new WPos(0f, 0f);
         var spotAt = new WPos(10f, 0f);
@@ -1575,9 +1437,8 @@ t.Section("Auto-dodge pathfinding");
         t.True($"and a positioning spot under a real AOE never costs the dodge ({escape.Target.X:0.0},{escape.Target.Z:0.0})",
             escape.NeedToMove && escape.Found && (escape.Target - spotAt).Length() > 6f);
 
-        // A spot the module wants held late (AIHints.HoldPositioningLate) is kept while the walk out still makes it, lead
-        // included, rather than dropped as soon as what it stands in comes within the horizon. The Chewchum bomb push
-        // (2026-11-07): the spot behind the bomb is inside Sand Breath, and the horizon left two seconds of six to push in.
+        // With AIHints.HoldPositioningLate a spot is kept while the walk out still makes it, lead included. The Chewchum
+        // bomb push: the spot behind the bomb is inside Sand Breath.
         AIHints Late(double landsIn, bool hold)
         {
             var h = new AIHints { Center = arena, Bounds = new ArenaBoundsCircle(20f), PlayerPosition = arena, HoldPositioningLate = hold };
@@ -1597,9 +1458,8 @@ t.Section("Auto-dodge pathfinding");
             tooLate.NeedToMove && (tooLate.Target - arena).Length() > 8f);
     }
 
-    // Seven modules copied BossmodReborn's orb soak: a one-yalm box half a yalm ahead of each orb. Even read as
-    // a positioning instruction it is too small for the solver's one-yalm grid. The replacement is a circle
-    // of the orb's radius at the same centre: always standable, and anywhere in it touches the orb.
+    // BossmodReborn's one-yalm soak box is too small for the solver's one-yalm grid; a circle of the orb's radius at
+    // the same centre is always standable, and anywhere in it touches the orb.
     {
         var orbAt = new WPos(6f, 0f);
         var orbFacing = 90f.Degrees();                     // facing +X
@@ -1627,11 +1487,8 @@ t.Section("Auto-dodge pathfinding");
             went.NeedToMove && went.Found && (went.Target - orb.Position).Length() <= orb.HitboxRadius + 0.5f);
     }
 
-    // A wave that fires inside the clearance lead is still a stage. Quarried Away, 2026-09-13: two waves of
-    // three 60-degree cones from the boss, three seconds apart, covering every direction between them. At
-    // 113.8s Korha stood in a gap of the first wave (one second left) inside a cone of the second, and the
-    // dodge walked twelve yalms through a first-wave cone to escape the second; the first landed on the way.
-    // The right answer is to stay out of the wave that is about to fire, and move once it has.
+    // Quarried Away: two waves of three 60-degree cones, three seconds apart, cover every direction between them. The
+    // toon is in a gap of the first (one second left) and a cone of the second: stay until the first has fired.
     {
         var boss = new WPos(0f, 0f);
         var coneWaves = new AIHints { Center = boss, Bounds = new ArenaBoundsCircle(20f) };
@@ -1649,11 +1506,8 @@ t.Section("Auto-dodge pathfinding");
             !answer.NeedToMove);
     }
 
-    // ...but only when holding protects you. Forbidden Folios' Blot, 2026-09-14 (Saar): columns of 15-yalm circles
-    // fire two seconds apart. Saar stood clear of the next column and inside the one after it, and a gap clear of
-    // both was 14 yalms away -- 2.3s of walking with 3.2s left. The one-second lead cut the budget to 13 yalms,
-    // so the staged rung answered "you are clear of the next column, stay", and the walk out of the column after
-    // it started two seconds too late: 3.9 yalms short. Geometry from the recording, relative to the arena centre.
+    // Forbidden Folios' Blot: columns of 15-yalm circles two seconds apart. The toon is clear of the next column and
+    // inside the one after, and the gap clear of both is 2.3s of walking with 3.2s left, so staying is too late.
     {
         var folio = new AIHints { Center = new WPos(0f, 0f), Bounds = new ArenaBoundsCircle(24.5f), PlayerPosition = new WPos(13.5f, -2.3f) };
         foreach (var z in new[] { -15f, 0f, 15f })
@@ -1666,9 +1520,8 @@ t.Section("Auto-dodge pathfinding");
         t.True($"clear of the next wave and inside the one after, the dodge walks to ground clear of both (target {blot.Target.X:0.0},{blot.Target.Z:0.0}, move {blot.NeedToMove})",
             blot.NeedToMove && blot.Found && !folio.InImminentDanger(blot.Target, now.AddSeconds(5d)));
 
-        // Earlier in the same pull, 99.4s: leaving the centre column (5.5s), west was 12.5 yalms and east 17.5. West
-        // is the next column (7.5s), just past the horizon, so it looked as good, and it was a trap: once that column
-        // entered the horizon there was no way off it that did not cross the centre column first.
+        // Leaving the centre column (5.5s), west is 12.5 yalms and east 17.5; but west is the next column (7.5s, just
+        // past the horizon), with no way off it that does not cross the centre column first.
         var early = new AIHints { Center = new WPos(0f, 0f), Bounds = new ArenaBoundsCircle(24.5f), PlayerPosition = new WPos(-3.6f, -0.6f) };
         foreach (var z in new[] { -15f, 0f, 15f })
         {
@@ -1681,10 +1534,7 @@ t.Section("Auto-dodge pathfinding");
             side.Found && !early.InImminentDanger(side.Target, now.AddSeconds(8d)));
     }
 
-    // Shortening a route must not undo the detour the route was made of. Cursed Resurgence, 2026-09-13: the
-    // grid went round a standing puddle, then the simplifier -- which only asked whether a straight line hit a
-    // wall -- replaced the whole path with one straight step through the puddle, and the navmesh walked it.
-    // Twice in one pull, 2.3 and 4.9 yalms deep.
+    // The grid goes round a standing puddle; the simplifier must not straighten the path through it (Cursed Resurgence).
     {
         var floor = new WPos(0f, 0f);
         var puddleAt = new WPos(5f, 0f);
@@ -1717,11 +1567,8 @@ t.Section("Auto-dodge pathfinding");
         t.True($"open ground still simplifies to a straight walk ({walked:0.00}y for 10)", walked <= 10.2f);
     }
 
-    // A stage only counts if it protects from something. Lost on the Wind, 2026-09-14: Wind Blade from the arena edge
-    // covers everything but the band behind the boss, 35 yalms from the melee group -- not reachable in the budget.
-    // Two small wind arcs landing sooner were offered as stages; the character was in neither, and the staged answer
-    // was "clear of the arcs": a spot in the middle of the cone. The search with no budget, which would at least have
-    // headed for the band, was never reached. Geometry from the recording, relative to the arena centre.
+    // Lost on the Wind: Wind Blade covers all but the band behind the boss, 35 yalms from the melee group and out of
+    // budget. Two wind arcs land sooner but the character is in neither, so being clear of them is no stage.
     {
         var wind = new AIHints { Center = new WPos(0f, 0f), Bounds = new ArenaBoundsCircle(24f), PlayerPosition = new WPos(-1f, 15.8f) };
         wind.AddForbiddenZone(new AOEShapeCone(60f, 90f.Degrees()), new WPos(0f, -16f), default, now.AddSeconds(5.4d));   // Wind Blade, facing the centre
@@ -1734,9 +1581,7 @@ t.Section("Auto-dodge pathfinding");
             blade.Found && !wind.InImminentDanger(blade.Target, now.AddSeconds(6d)));
     }
 
-    // Outside the arena, the way back in crosses ground outside the arena. Lost on the Wind, 2026-09-14: 1.8 yalms into
-    // the death wall, every cell around the character was out of bounds and so solid to the route, nothing inside was
-    // reachable, and the dodge answered with the character's own spot.
+    // Lost on the Wind: 1.8 yalms into the death wall, every cell around the character is out of bounds.
     {
         var outside = new WPos(25.5f, 0f);
         var wallHints = new AIHints { Center = new WPos(0f, 0f), Bounds = new ArenaBoundsCircle(24f), PlayerPosition = outside };
@@ -1747,12 +1592,10 @@ t.Section("Auto-dodge pathfinding");
             back.NeedToMove && back.Found && (back.Target - new WPos(0f, 0f)).Length() < 23f);
     }
 
-    // ... but only IN. From outside, outside ground is the way back and nothing else. Appalling Behavior, 2026-09-26:
-    // Saar 0.8y past the 18y floor, a circle about to fire between him and the safe spot along the edge, and the route
-    // ran round it along the outside at 19-20.5y -- through the barrier's ring.
+    // Appalling Behavior: the toon is 0.8y past the 18y floor with a circle about to fire between it and the safe spot;
+    // the route must not run round it along the outside.
     {
-        // the recorded geometry, relative to the arena centre: an 18y floor; Saar at (4.6, -18.2); a cone from the south
-        // edge that had already gone off and was still drawn; the 30y circle from the east edge he was standing in
+        // a cone from the south edge that has gone off and is still drawn, and the 30y circle the toon stands in
         var start = new WPos(4.6f, -18.2f);
         var rim = new AIHints { Center = new WPos(0f, 0f), Bounds = new ArenaBoundsCircle(18f), PlayerPosition = start };
         rim.AddForbiddenZone(new AOEShapeCone(50f, 50f.Degrees()), new WPos(0f, -20f), 0f.Degrees(), now.AddSeconds(-5.2d));
@@ -1764,10 +1607,8 @@ t.Section("Auto-dodge pathfinding");
             rimRoute.Count > 0 && deepest <= start.ToVec2().Length() + 0.01f);
     }
 
-    // The same, while escaping something that fires before the walk is over. Claret Dragon, 2026-09-14: Rosa
-    // ran out of a breath cone through the edge of a standing haze. Every yalm of that escape is priced as
-    // lethal, so a straight line that trades cone ground for haze ground cost the simplifier nothing, and one
-    // cell of slack at the lethal price let it through. Geometry from the recording, relative to where she stood.
+    // Claret Dragon: out of a breath cone, past the edge of a standing haze. Every yalm of the escape is priced lethal,
+    // so a straight line that trades cone ground for haze ground costs the simplifier nothing.
     {
         var start = new WPos(0f, 0f);
         var hazeAt = new WPos(2.3f, -10.1f);
@@ -1788,8 +1629,7 @@ t.Section("Auto-dodge pathfinding");
         }
         t.True($"escaping lethal ground does not cut through a puddle on the way out ({escapeRoute.Count} point(s), closest {closest:0.0}y from its edge)", closest > 0f);
 
-        // and the search itself: here the shortest way out of a band that is about to fire runs through a haze
-        // inside it, and with both priced lethal at the same rate the search went that way, 2.9 yalms deep
+        // the shortest way out of a band about to fire runs through a haze inside it, both priced lethal at the same rate
         var straightOut = new AIHints { Center = start, Bounds = new ArenaBoundsSquare(30f), PlayerPosition = start };
         var hazeAhead = new WPos(0f, -5f);
         straightOut.AddForbiddenZone(new AOEShapeRect(8f, 30f, 8f), start, default, now.AddSeconds(0.2d));
@@ -1808,17 +1648,14 @@ t.Section("Auto-dodge pathfinding");
     }
 
     // A route may cross a telegraph that fires long after you are through it, and must not cross one that
-    // fires while you are still in it. Pallmagia, 2026-09-06: escaping a 30-yalm circle, the path ran
-    // straight through a cone with 0.7s left because six yalms of penalty was cheaper than going round.
+    // fires while you are still in it (Pallmagia: out of a 30-yalm circle, through a cone with 0.7s left).
     {
         var wallCentre = new WPos(100f, 100f);
         var wall = new AOEShapeRect(20f, 2f);   // a wall at x = 100, from z = 100 north
         var from = new WPos(94f, 105f);
         var to = new WPos(106f, 105f);
 
-        // Checks the legs, not just the corners. Until 2026-09-13 this looked only at the route's points, and passed
-        // a route that was one straight step 1.98 yalms through the wall: the simplifier had thrown the detour away
-        // and no point landed inside. Half a cell of tolerance, since this grid is a yalm and runs with no margin.
+        // Checks the legs too: a one-step route through the wall has no corner inside it. Half a cell of tolerance.
         var wallSd = new AOEShapeRect(20f, 2f).Distance(wallCentre, default);
         bool CrossesTheWall(List<WPos> route)
         {
@@ -1857,10 +1694,8 @@ t.Section("Auto-dodge pathfinding");
             Length(soon.Route(from, to), from) >= Length(afterwards.Route(from, to), from) - 0.01f);
     }
 
-    // The clearance lead buys margin; it does not make a telegraph the walk clears in real time the hit. Wyvern Piece,
-    // Korha 2026-10-24: the way round a Liquid Hell pool ran through a Buffet line she would have left 2.1s before it
-    // fired; under her 1.7s lead its last cells counted as walking into it, at ten times a step of pool, and the route
-    // went through the middle of the pool.
+    // Wyvern Piece: the way round a Liquid Hell pool runs through a Buffet line the toon leaves 2.1s before it fires;
+    // a 1.7s lead must not count that as walking into it and send the route through the pool.
     {
         var centre = new WPos(100f, 100f);
         var from = new WPos(96f, 100f);
@@ -1900,16 +1735,14 @@ t.Section("Auto-dodge pathfinding");
         t.True("a line that fires on the walk in real time is still the hit: the route takes the pool",
             ThroughThePool(Grid(2.5d).Route(from, to)));
 
-        // and one firing inside the lead is timed by the real clock as well, not read as a whole lead away (Abductor,
-        // replayed 2026-10-24: a walk through an Aerosnare cone 0.16s from firing passed as no hit)
+        // one firing inside the lead is timed by the real clock too (Abductor: an Aerosnare cone 0.16s from firing)
         var wallHints = new AIHints { Center = centre, Bounds = new ArenaBoundsSquare(20f), PlayerPosition = from };
         wallHints.AddForbiddenZone(new AOEShapeRect(40f, 1f), new WPos(98f, 80f), default, now.AddSeconds(0.4d));   // x 97..99, the whole floor
         var wallGrid = new RouteGrid(wallHints, now.AddSeconds(lead + 5d), from, 1f, 0f, now.AddSeconds(lead), ArenaPathfinder.DefaultMoveSpeed, now);
         t.True("a line firing inside the lead is still the hit", wallGrid.TryCellOf(to, out var wx, out var wz) && wallGrid.WalksIntoAHit(wx, wz));
     }
 
-    // the trash-mode arena estimate follows the party: a box learned in the last room is forgotten the
-    // moment the player is no longer inside it (Eureka Orthos, 2026-09-06)
+    // the trash-mode arena estimate forgets a box learned in the last room once the player is outside it (Eureka Orthos)
     var footprint = new ArenaFootprint();
     footprint.EnterZone(1);
     for (var i = 0; i < 30; ++i)
@@ -1917,8 +1750,7 @@ t.Section("Auto-dodge pathfinding");
     t.True("a wide enough footprint is an arena when the player is inside it", footprint.TryEstimate(new WPos(100f, 100f), out var fpCenter, out _) && (fpCenter - new WPos(100f, 100f)).Length() < 1f);
     t.True("the same footprint is forgotten when the player has left it", !footprint.TryEstimate(new WPos(300f, 300f), out _, out _) && footprint.Samples == 0);
 
-    // standing inside the margin band is not "settled": the margin the search used is the bar for holding too
-    // (Orthos 2026-09-06: held at 8.1-8.7y from an 8y circle with a 1.5y margin, hit at 8.5)
+    // the margin the search used is the bar for holding too (Orthos: 8.1-8.7y from an 8y circle with a 1.5y margin)
     var band = new AIHints { Center = center, Bounds = new ArenaBoundsSquare(20f), PlayerPosition = center + new WDir(8.3f, 0f) };
     band.AddForbiddenZone(new AOEShapeCircle(8f), center, default, now.AddSeconds(2));
     var bandSpot = ArenaPathfinder.Solve(band, now, horizonSeconds: 5f, safetyMargin: 1.5f);
@@ -1932,8 +1764,7 @@ t.Section("Auto-dodge pathfinding");
     t.True("the next cell over is not", !ground.Contains(new WPos(103f, 100f)));
     ground.Reset();
     t.True("a zone change forgets it", !ground.Contains(new WPos(101f, 101f)) && ground.Count == 0);
-    // full, it starts over rather than stop learning: Occult Crescent 2026-11-15, an hour into one zone the ground under
-    // every toon read as wall outside a fight
+    // full, it starts over: an hour into one zone (Occult Crescent) the ground underfoot must not read as wall
     for (var i = 0; i < KnownGround.MaxCells; ++i)
         ground.Observe(new WPos(-10000f + (2f * (i % 1000)), -10000f + (2f * (i / 1000))));
     t.True("filled to its cap", ground.Count == KnownGround.MaxCells);
@@ -1942,15 +1773,12 @@ t.Section("Auto-dodge pathfinding");
     t.True("and the old is let go", ground.Count == 1);
 
 
-    // a guessed donut's hole errs small: too large paints lethal ground safe and killed a samurai on the
-    // Orthochimera's Dragon's Voice (30y donut, real hole <= 9.9, old estimate 12), 2026-09-06
+    // too large a guessed hole paints lethal ground safe (Orthochimera's Dragon's Voice: 30y donut, real hole <= 9.9)
     t.True("a 30y donut's guessed hole stays under the real one", Minerva.Generation.CastTypeShapes.DonutInner(30f) <= 8f);
     t.True("a huge donut does not get a huge hole", Minerva.Generation.CastTypeShapes.DonutInner(40f) <= Minerva.Generation.CastTypeShapes.DonutInnerMax);
     t.True("a small donut's hole scales down", Minerva.Generation.CastTypeShapes.DonutInner(12f) <= 3f);
 
-    // A custom shape built from an injected polygon (Ruby Reflection and its kind) must draw and forbid,
-    // not merely answer Check: A Beast Unleashed, 2026-09-06 -- an empty radar, "GTFO from AOE" in text,
-    // and the dodge idle because the distance field was built from an empty shape list.
+    // A custom shape built from an injected polygon (Ruby Reflection) must draw and forbid, not merely answer Check.
     {
         var centre = new WPos(200f, 200f);
         var square = new List<WDir> { new(-5f, -5f), new(5f, -5f), new(5f, 5f), new(-5f, 5f) };
@@ -1985,8 +1813,7 @@ t.Section("Auto-dodge pathfinding");
     t.True("guesser draws a cone", Minerva.Automation.AutoHints.Draws(new Minerva.Generation.ShapeHint(Minerva.Generation.ShapeKind.Cone, Radius: 12f, HalfAngleDeg: 45f)));
     t.True("guesser skips a raidwide-sized circle", !Minerva.Automation.AutoHints.Draws(new Minerva.Generation.ShapeHint(Minerva.Generation.ShapeKind.Circle, Radius: 30f)));
 
-    // Eureka Anemos, 2026-11-16: Gardenkeeper's Neck Splinter is the sheet's CastType 5, "6" measured from the mob's
-    // edge (R2.55). Drawn as a 6y circle, the dodge stopped Korha 7.2y from it and the hit landed.
+    // Eureka Anemos: Gardenkeeper's Neck Splinter is CastType 5, its 6y measured from the mob's edge (radius 2.55).
     {
         var ek = new WorldState(qpf: 10_000_000, gameVersion: "test");
         ek.Execute(new WorldState.OpFrameStart(Frame(ek, 0), TimeSpan.Zero));
@@ -2003,9 +1830,8 @@ t.Section("Auto-dodge pathfinding");
         t.True("a plain circle of the same range does not", h.IsPositionSafe(new WPos(57.2f, 0f)) && !h.IsPositionSafe(new WPos(55.5f, 0f)));
     }
 
-    // Pilgrim's Traverse: Right-sided Shockwave's cast faces the half it hits (2026-11-22, Forgiven Riot: a cast at
-    // -53 on a mob facing -143). A zone module's corrections draw that half down the cast and, once it lands, the hit
-    // that follows on the mob's other side, from its facing, until that one lands too; the guess has no second hit.
+    // Pilgrim's Traverse: Right-sided Shockwave's cast faces the half it hits (Forgiven Riot: cast at -53, mob facing
+    // -143). The corrections draw that half, then the follow-up on the mob's other side; the guess has no second hit.
     {
         var pt = new WorldState(qpf: 10_000_000, gameVersion: "test");
         pt.Execute(new WorldState.OpFrameStart(Frame(pt, 0), TimeSpan.Zero));
@@ -2060,8 +1886,7 @@ t.Section("Auto-dodge pathfinding");
         t.Eq("a timed follow-up is gone after its seconds", more.Count, 0);
     }
 
-    // The edge tabs, ported from Daedalus's dock with its tests: which panel is out and when it closes, what a click
-    // pins, the sideways label's geometry, and the layout shared with Daedalus's and Charon's docks on one edge.
+    // The edge tabs, ported from Daedalus's dock with its tests.
     {
         var dockTabs = new[] { "main" };
         var delay = TimeSpan.FromMilliseconds(450);
@@ -2094,8 +1919,7 @@ t.Section("Auto-dodge pathfinding");
         hidden.Update(null, false, dockT0, delay, Array.Empty<string>());
         t.True("a tab no longer shown takes its panel and its pin with it", hidden.Open == null && hidden.Pinned == null);
 
-        // the radar's tab held out while a module is loaded: it stays past the delay, comes back after another tab is
-        // looked at, and goes back to its tab after the release, not under the pointer; a pin of the user's outlasts it
+        // the radar's tab is held out while a module is loaded, and a pin outlasts the hold
         var radar = new[] { "radar", "main" };
         var held = new Minerva.Ui.DockHover();
         held.Hold("radar");
@@ -2131,8 +1955,7 @@ t.Section("Auto-dodge pathfinding");
             Minerva.Ui.DockMath.TurnUpAndPlace(drawnAt, drawnAt, corner) == new Vector2(10f, 100f)
             && Minerva.Ui.DockMath.TurnUpAndPlace(drawnAt + textSize, drawnAt, corner) == new Vector2(26f, 20f));
 
-        // Where tabs go: every plugin's publish to one shared list (Daedalus's and Charon's rules, ported with their
-        // tests), each where it was put, nudged apart only when they would overlap.
+        // Every plugin publishes to one shared list (Daedalus's and Charon's rules); tabs are nudged apart only on overlap.
         const long dockNow = 100_000;
         static Minerva.Ui.DockSlot Slot(string key, float length, int order, float along = 0.5f, int edge = 0, long seen = 100_000)
             => new(key, edge, along, length, order, seen);
@@ -2200,7 +2023,6 @@ t.Section("Auto-dodge pathfinding");
     }
     t.True("guesser skips single-target and unknown", !Minerva.Automation.AutoHints.Draws(new Minerva.Generation.ShapeHint(Minerva.Generation.ShapeKind.SingleTarget)) && !Minerva.Automation.AutoHints.Draws(Minerva.Generation.ShapeHint.Unknown));
 
-    // a big circle AOE lands right on the player -> must dodge out of it
     hints.AddForbiddenZone(new AOEShapeCircle(8f), center, default, now.AddSeconds(2));
     hints.PlayerPosition = center;
     var dodge = ArenaPathfinder.Solve(hints, now);
@@ -2210,9 +2032,7 @@ t.Section("Auto-dodge pathfinding");
     t.True("safe spot is inside arena bounds", hints.Bounds.Contains(center, dodge.Target));
     t.True("dodge direction points away from center", WDir.Dot(dodge.Direction, (dodge.Target - center).Normalized()) > 0.5f);
 
-    // REGRESSION: the solve must keep moving until it is actually clear of the AOE, not stop the instant
-    // the player's centre crosses the boundary. Reported in-game as "starts to avoid but doesn't fully
-    // leave the AOE" — the early-out tested danger with no margin while target selection required one.
+    // Keep moving until clear of the AOE by the margin, not just until the centre crosses the boundary.
     var edge = new AIHints { Center = center, Bounds = new ArenaBoundsSquare(20f) };
     edge.AddForbiddenZone(new AOEShapeCircle(8f), center, default, now.AddSeconds(2));
     edge.PlayerPosition = center + new WDir(8.05f, 0f); // 0.05y outside the AOE edge
@@ -2229,15 +2049,8 @@ t.Section("Auto-dodge pathfinding");
     t.True("clear by more than the margin -> hold position",
         !ArenaPathfinder.Solve(clear, now, safetyMargin: 2.5f).NeedToMove);
 
-    // REGRESSION GUARD for the MaxCastTime clamp in AIManager.Update.
-    //
-    // These two assertions are the whole reason that clamp exists, so keep them together: with a goal in
-    // play and NOTHING dangerous anywhere, Regain still walks the character back to uptime, while the
-    // geometric MaxCastTime truthfully reports "stand here as long as you like". Both are correct on their
-    // own and together they mislead a rotation plugin, which reads MaxCastTime as the budget a hard cast
-    // has to fit inside and then cannot start one because the character is being steered. AIManager
-    // reconciles them by reporting 0 while it steers; if this pair ever stops holding, that clamp is
-    // either unnecessary or has moved, and it should not survive unexplained.
+    // Why AIManager.Update clamps MaxCastTime: with a goal and no danger, Regain still walks the character to uptime
+    // while the geometric MaxCastTime says "stand as long as you like", and a rotation plugin reads it as a cast budget.
     var regain = new AIHints { Center = center, Bounds = new ArenaBoundsSquare(20f) };
     regain.PlayerPosition = center + new WDir(18f, 0f);        // well outside melee reach of a boss at centre
     var uptime = new UptimeGoal(center, default, 2.6f);        // melee band, no positional required
@@ -2247,11 +2060,7 @@ t.Section("Auto-dodge pathfinding");
     t.True("meanwhile the geometry says we may cast forever, because the ground IS safe",
         regain.MaxCastTime(now) == float.MaxValue);
 
-    // ...which is also the escape hatch. AIManager.RequestHold lets Daedalus say "she is at that corpse on
-    // purpose", and the clamp above stands down -- but only where the ground allows, and THIS is the
-    // predicate that decides. Danger outranks a hold, because a raiser who dies mid-cast has raised nobody.
-    // The branch itself lives in AIManager, which is Dalamud-bound and out of reach from here; what is
-    // testable is that the question it asks separates the two cases, so pin that.
+    // AIManager.RequestHold lets Daedalus stand the clamp down, but only where the ground allows: danger outranks a hold.
     t.True("nothing underfoot -> a hold may be honoured and the cast may start",
         !regain.InImminentDanger(regain.PlayerPosition, now.AddSeconds(5f), 1f));
 
@@ -2267,13 +2076,9 @@ t.Section("Auto-dodge pathfinding");
     t.True("inside the uptime band -> nothing to regain",
         !ArenaPathfinder.Solve(satisfied, now, goal: new UptimeGoal(center, default, 2.6f)).NeedToMove);
 
-    // THE CAST BUDGET HAS TO AGREE WITH THE CAST CANCEL (2026-09-14, Pictomancer stutter-stepping under heavy
-    // dodging). Two clocks in AIManager answered the same question differently. MaxCastTime prices the ground:
-    // time until the AOE lands, less the walk out. The cast-cancel in the steering branch looks further ahead:
-    // it calls GameData.CancelCast() the moment this spot is InImminentDanger within horizon (5s) + clearance
-    // lead (default 1s). So an AOE landing five seconds out published a ~4.7s budget -- Daedalus started a 2.5s
-    // cast against it -- and the very next frame Minerva cancelled that cast and stepped. With AOEs arriving
-    // every few seconds that is a cast started and cancelled over and over: the stutter step.
+    // MaxCastTime prices the ground (time until the AOE lands, less the walk out), but the cast is cancelled once the
+    // spot is InImminentDanger within horizon (5s) plus lead (1s): a 2.5s cast started on a 4.7s budget is cancelled
+    // the next frame.
     {
         const float margin = 1f, dodgeLookahead = 5f + 1f;          // Configuration defaults: margin 1y, lead 1s
         const float castWindow = 2.5f + 0.5f;                       // a caster GCD plus Daedalus's own margin
@@ -2286,7 +2091,7 @@ t.Section("Auto-dodge pathfinding");
         t.True("...while the cancel rule already fires on this spot",
             stutter.InImminentDanger(stutter.PlayerPosition, now.AddSeconds(dodgeLookahead), margin));
 
-        // The fix: publish the smaller of the two. That cast is now refused before it starts.
+        // Publish the smaller of the two: that cast is refused before it starts.
         var budget = CastBudget.Reconcile(geometric,
             stutter.SecondsUntilDangerAt(stutter.PlayerPosition, now, margin), dodgeLookahead);
         t.True("reconciled, the budget no longer admits a cast the dodge would cancel", budget < castWindow);
@@ -2313,9 +2118,8 @@ t.Section("Auto-dodge pathfinding");
             CastBudget.Reconcile(9f, 4f, dodgeLookahead), 0f);
     }
 
-    // The safety margin is a configurable knob (Configuration.AutoDodgeSafetyMargin, default 1y).
-    // At 0 the dodge stops the moment it leaves the shape — geometrically safe, but with no allowance
-    // for hitbox radius or latency, which is what the UI warning is about.
+    // Configuration.AutoDodgeSafetyMargin, default 1y. At 0 the dodge stops the moment it leaves the shape, with no
+    // allowance for hitbox radius or latency.
     var zeroMargin = new AIHints { Center = center, Bounds = new ArenaBoundsSquare(20f) };
     zeroMargin.AddForbiddenZone(new AOEShapeCircle(8f), center, default, now.AddSeconds(2));
     zeroMargin.PlayerPosition = center + new WDir(8.05f, 0f); // barely outside the edge
@@ -2331,8 +2135,7 @@ t.Section("Auto-dodge pathfinding");
     t.True("bigger margin -> destination further from the AOE",
         (m4.Target - center).Length() > (m1.Target - center).Length());
 
-    // Constrained arena: a donut whose safe centre is smaller than the safety margin. The margin can
-    // never be satisfied there, so the solve must settle on the safe spot rather than twitch forever.
+    // A donut whose safe hole is smaller than the safety margin: settle on the safe spot rather than twitch forever.
     var donut = new AIHints { Center = center, Bounds = new ArenaBoundsSquare(20f) };
     donut.AddForbiddenZone(new AOEShapeDonut(3f, 30f), center, default, now.AddSeconds(2));
     donut.PlayerPosition = center; // dead centre of a 3y safe hole, margin 2.5y
@@ -2391,8 +2194,7 @@ t.Section("Auto-dodge pathfinding");
     module.Dispose();
 }
 
-// Forced march, aimed. The walk goes the way the character faces when it starts, turned by the march's own
-// direction, so the facing decides where it ends. Iambe, 2026-09-25: eight walks, all outward, two off the FATE.
+// The walk goes the way the character faces when it starts, turned by the march's own direction (Iambe).
 t.Section("Forced march aim");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -2478,9 +2280,7 @@ t.Section("Forced march aim");
     module.Dispose();
 }
 
-// Rotating sequences survive steps that arrive out of order. Imbalanced Diet's Spinning Inhale, 2026-09-26: 45 and 60
-// came in the same frame in that order, the strict match refused every step after, and the sequence's cones -- and
-// the module's "stay by the middle" hint -- stayed up for the rest of the fight.
+// Steps can arrive out of order: Imbalanced Diet's Spinning Inhale sends 45 and 60 in the same frame, in that order.
 t.Section("Rotating AOE sequences");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -2559,8 +2359,8 @@ t.Section("A barrier floor is dodged from two yalms in");
     t.Near("a floor swapped mid-fight is inset too", built.Bounds.Radius, 23f);
     walled.Dispose();
 
-    // Atlas Carbuncle, 2026-09-26, 166.6s: ten Topaz Ray circles (r4) go down, one over Saar at (+2.0, +16.6) from the
-    // centre of the 20y square. The solve took the nearest clear cell, 0.3y inside the barrier.
+    // Atlas Carbuncle: ten Topaz Ray circles (r4) go down, one over the toon at (+2.0, +16.6) from the
+    // centre of the 20y square, where the nearest clear cell is 0.3y inside the barrier.
     var now = DateTime.Now;
     var rays = new (float X, float Z)[] { (-15.0f, 9.0f), (-15.0f, -1.0f), (-5.0f, 5.0f), (15.5f, 15.5f), (-1.0f, -5.0f),
         (15.0f, -1.0f), (5.0f, 15.0f), (-14.5f, -15.5f), (1.0f, -15.0f), (-9.0f, 15.0f) };
@@ -2578,9 +2378,6 @@ t.Section("A barrier floor is dodged from two yalms in");
         kept.Found && MathF.Abs(kept.Target.X - c.X) <= 18f + 0.01f && MathF.Abs(kept.Target.Z - c.Z) <= 18f + 0.01f);
 }
 
-// ---------------------------------------------------------------------------
-// 8. Mechanic component library (spread / stack / voidzone / gaze / knockback)
-// ---------------------------------------------------------------------------
 t.Section("Component library");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -2593,15 +2390,12 @@ t.Section("Component library");
     var actorP1 = ws.Actors.Find(p1)!;
     var actorP2 = ws.Actors.Find(p2)!;
 
-    // Line of sight: a boss self-casting reports no target location, so the safe zone must still radiate
-    // from the boss. Computed from (0,0) instead, the shadows arrive as bands across the arena and point the
-    // player at cover that is not there.
+    // A boss self-casting reports no target location, so the safe zone must radiate from the boss, not from (0,0).
     {
         const ulong rock = 0x400000060;
         ws.Execute(new ActorState.OpCreate(rock, 0x3000, 0, "Rock", 0, ActorType.Enemy, new Vector4(100, 0, 110, 0), 2f, default, true, false, 0));
         var los = new TestLineOfSight(module, 600u, [ws.Actors.Find(rock)!]);
-        // ActiveCaster reads the actor's live CastInfo, so the cast has to exist on the world, not just be
-        // handed to the component. A self-cast carries no target location — that is the whole point here.
+        // ActiveCaster reads the actor's live CastInfo, so the cast has to exist on the world.
         var losCast = new ActorCastInfo { Action = ActionID.MakeSpell(600u), TargetID = boss, TotalTime = 5f };
         ws.Execute(new ActorState.OpCastInfo(boss, losCast));
         los.OnCastStarted(ws.Actors.Find(boss)!, losCast);
@@ -2616,7 +2410,6 @@ t.Section("Component library");
         t.True("open ground is not", zone.Shape.Check(exposed, zone.Origin, zone.Rotation));
     }
 
-    // Spread: cast targets P1; P2 stands 1y away (< 6y radius) -> both warned
     var spread = new Minerva.Components.SpreadFromCastTargets(module, 500u, 6f);
     spread.OnCastStarted(ws.Actors.Find(boss)!, new ActorCastInfo { Action = ActionID.MakeSpell(500u), TargetID = p1, TotalTime = 5f });
     t.True("spread registered a target", spread.IsSpreadTarget(actorP1));
@@ -2626,7 +2419,6 @@ t.Section("Component library");
     spread.OnCastFinished(ws.Actors.Find(boss)!, new ActorCastInfo { Action = ActionID.MakeSpell(500u), TargetID = p1 });
     t.True("spread cleared on finish", !spread.IsSpreadTarget(actorP1));
 
-    // Stack: cast targets P1; P2 is far -> told to stack
     ws.Execute(new ActorState.OpMove(p2, new Vector4(115, 0, 105, 0))); // far from P1
     var stack = new Minerva.Components.StackWithCastTargets(module, 501u, 6f);
     stack.OnCastStarted(ws.Actors.Find(boss)!, new ActorCastInfo { Action = ActionID.MakeSpell(501u), TargetID = p1, TotalTime = 5f });
@@ -2634,9 +2426,7 @@ t.Section("Component library");
     stack.AddHints(0, ws.Actors.Find(p2)!, st);
     t.True("stack tells a far player to stack", st.Count > 0 && st[0].text == "Stack!");
 
-    // The AI side of it: a stack on P1 pulls P2 in (everything outside P1's circle is forbidden) and sends P1
-    // toward a clean teammate. Alexander 2026-09-06: eight toons ignored every Mega Holy because this hint
-    // did not exist -- the port only kept players out of stacks they were barred from.
+    // A stack on P1 forbids P2 everything outside P1's circle and sends P1 toward a clean teammate (Alexander's Mega Holy).
     ws.Execute(new PartyState.OpModify(0, new PartyState.Member(0xA1, p1)));
     ws.Execute(new PartyState.OpModify(1, new PartyState.Member(0xA2, p2)));
     var stackHints = new AIHints { Center = module.Center, Bounds = module.Bounds, PlayerPosition = actorP2.Position };
@@ -2647,7 +2437,6 @@ t.Section("Component library");
     stack.AddAIHints(0, actorP1, PartyRolesConfig.Assignment.Unassigned, carrierHints);
     t.True("the carrier is sent toward a clean teammate", carrierHints.ForbiddenZones.Count == 1 && !carrierHints.InImminentDanger(new WPos(114f, 105f), DateTime.MaxValue) && carrierHints.InImminentDanger(new WPos(100f, 105f), DateTime.MaxValue));
 
-    // Voidzone: a puddle actor exists -> forbidden zone + hint when standing in it
     ws.Execute(new ActorState.OpCreate(puddle, 0x9999, 0, "Puddle", 0, ActorType.Enemy, new Vector4(100, 0, 100, 0), 1f, default, true, false, 0));
     var voidzone = new Minerva.Components.Voidzone(module, 6f, 0x9999u);
     var vh = new AIHints { Center = module.Center, Bounds = module.Bounds };
@@ -2667,7 +2456,6 @@ t.Section("Component library");
     t.True("the lane ahead of it is forbidden", wh.InImminentDanger(new WPos(100f, 104f), DateTime.MaxValue));
     t.True("behind it is not", !wh.InImminentDanger(new WPos(100f, 95f), DateTime.MaxValue));
 
-    // Gaze: facing check
     var gaze = new Minerva.Components.Gaze(module, 502u);
     var facing = new Actor(0xA, 10, 0, "F", 0, ActorType.Player, new Vector4(100, 0, 110, 0)); // south of boss
     // rotation 0 = facing south (+Z); boss is north (-Z) -> facing AWAY from boss
@@ -2675,9 +2463,7 @@ t.Section("Component library");
     var facingBoss = new Actor(0xB, 11, 0, "F2", 0, ActorType.Player, new Vector4(100, 0, 110, MathF.PI)); // rotation pi = facing north
     t.True("player facing the source is flagged", Minerva.Components.Gaze.FacingToward(facingBoss, new WPos(100, 100)));
 
-    // The tolerance is the game's own +/-45 degrees, not a front hemisphere. Testing dot > 0 called a
-    // source 80 degrees off "looking at it" -- so the text said look away while this component's own
-    // forbidden arc, which has always been 45, considered that facing perfectly fine.
+    // The tolerance is the game's own +/-45 degrees, not a front hemisphere: a source 80 degrees off is not looked at.
     static Actor Turned(float deg) => new(0xD, 13, 0, "T", 0, ActorType.Player, new Vector4(100, 0, 110, deg * MathF.PI / 180f));
     var source = new WPos(100, 100); // due north of the player, so facing north (180 deg) looks straight at it
     t.True("30 degrees off the source still counts as looking at it", Minerva.Components.Gaze.FacingToward(Turned(150f), source));
@@ -2686,12 +2472,10 @@ t.Section("Component library");
     t.True("nor 60 the other way", !Minerva.Components.Gaze.FacingToward(Turned(240f), source));
     t.True("and side-on is clear", !Minerva.Components.Gaze.FacingToward(Turned(90f), source));
 
-    // Knockback: predicted landing off the arena (AwayFromSource pushes east past the wall)
     var nearEdge = new Actor(0xC, 12, 0, "E", 0, ActorType.Player, new Vector4(115, 0, 100, 0)); // 15y east of center, arena half=20
     var landing = Minerva.Components.GenericKnockback.AwayFromSource(nearEdge.Position, new WPos(100, 100), 15f); // pushed to x=130 -> off (max 120)
     t.True("knockback predicts off-arena landing", !module.Bounds.Contains(module.Center, landing));
 
-    // Concentric: inner circle then outer donut -> one dangerous ring at a time, centre-safe after advance
     var concentric = new Minerva.Components.ConcentricAOEs(module, [new AOEShapeCircle(5f), new AOEShapeDonut(5f, 10f)]);
     concentric.AddSequence(new WPos(100, 100));
     var ring1 = concentric.ActiveAOEs(0, actorP1);
@@ -2704,7 +2488,6 @@ t.Section("Component library");
     concentric.AdvanceSequence(new WPos(100, 100));
     t.Eq("concentric clears after its last ring", concentric.ActiveAOEs(0, actorP1).Length, 0);
 
-    // Exaflare: first cast spawns a marching line; a matching cast steps it forward
     ws.Execute(new ActorState.OpMove(boss, new Vector4(100, 0, 100, 0))); // face south (+Z)
     var exaBoss = ws.Actors.Find(boss)!;
     var exa = new Minerva.Components.SimpleExaflare(module, radius: 4f, aidFirst: 600u, aidRest: 601u, distance: 5f, timeToMove: 1d, explosionsLeft: 3, maxShown: 2);
@@ -2716,8 +2499,7 @@ t.Section("Component library");
     exa.OnCastFinished(exaBoss, new ActorCastInfo { Action = ActionID.MakeSpell(600u), Location = new Vector3(100, 0, 100) });
     t.True("exaflare still marching after one step", exa.Active);
 
-    // LineStack: rectangle from boss through P1; off-line players must stack in, in-line players are clear.
-    // No marker AID/icon => the resolve cast is its own telegraph (the legacy cast-driven path).
+    // No marker AID or icon: the resolve cast is its own telegraph.
     var lsBoss = ws.Actors.Find(boss)!;
     var lineStack = new Minerva.Components.LineStack(module, aidMarker: default, 700u, range: 50f, halfWidth: 2f);
     lineStack.OnCastStarted(lsBoss, new ActorCastInfo { Action = ActionID.MakeSpell(700u), TargetID = p1, TotalTime = 5f });
@@ -2750,8 +2532,7 @@ t.Section("Component library");
     iconStack.OnEventCast(lsBoss, new ActorCastEvent(ActionID.MakeSpell(703u), 0xDEAD, default, default, 0)); // unrelated target
     t.Eq("counted resolve clears regardless of target", iconStack.ActiveBaits.Count, 0);
 
-    // The AI side of a line stack: off the line is forbidden, on it is not; holding the marker sends you to a teammate.
-    // Holminster's Philia, Saar 2026-10-05: Into the Light marked Alisaie's Avatar twice, Saar outside the line both times.
+    // Off the line is forbidden; holding the marker sends you to a teammate (Holminster's Philia, Into the Light).
     var intoTheLight = new Minerva.Components.LineStack(module, aidMarker: 704u, 705u, activationDelay: 5d, range: 50f, halfWidth: 2f);
     intoTheLight.OnEventCast(lsBoss, new ActorCastEvent(ActionID.MakeSpell(704u), p1, default, default, 0));
     var lineHints = new AIHints { Center = module.Center, Bounds = module.Bounds, PlayerPosition = actorP2.Position };
@@ -2764,8 +2545,7 @@ t.Section("Component library");
     t.True("the marked one is sent to a teammate", holderHints.ForbiddenZones.Count == 1
         && !holderHints.InImminentDanger(actorP2.Position, DateTime.MaxValue) && holderHints.InImminentDanger(new WPos(100f, 120f), DateTime.MaxValue));
 
-    // StayMove -> SpecialModes: a stand-still punisher must be machine-readable, not just a text hint,
-    // so the auto-dodge holds position and rotation plugins can stop casting (Minerva.MustNotAct IPC).
+    // A stand-still punisher must be machine-readable, so the dodge holds and rotation plugins stop (Minerva.MustNotAct).
     var stayMod = new TestModule(ws, ws.Actors.Find(boss)!) { Arena = new NullArena() };
     var stay = new StayMoveProbe(stayMod);
     var stayHints = new AIHints();
@@ -2791,7 +2571,6 @@ t.Section("Component library");
     t.True("a mode that has not activated yet is not in force", !stayHints.MustNotAct(nowStay));
     stayMod.Dispose();
 
-    // ArenaChange: the bounds swap when a trigger actor spawns
     var shrinking = new TestModule(ws, ws.Actors.Find(boss)!) { Arena = new NullArena() };
     var arenaChange = new Minerva.Components.ArenaChange(shrinking, new ArenaBoundsCircle(10f), triggerOID: 0xDEAD);
     t.True("arena unchanged before the trigger", shrinking.Bounds.Radius > 15f);
@@ -2800,14 +2579,13 @@ t.Section("Component library");
     t.Near("arena bounds swapped to the new shape", shrinking.Bounds.Radius, 10f);
     shrinking.Dispose();
 
-    // imminent-danger coloring: an AOE about to resolve is drawn brighter than a far-future one
     var now0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     var soon = new AOEInstance(new AOEShapeCircle(5f), new WPos(0, 0), default, now0.AddSeconds(1));
     var later = new AOEInstance(new AOEShapeCircle(5f), new WPos(0, 0), default, now0.AddSeconds(10));
     t.Eq("imminent AOE uses the bright colour", Minerva.Components.GenericAOEs.ColorFor(soon, now0), Colors.AOEImminent);
     t.Eq("far-future AOE uses the normal colour", Minerva.Components.GenericAOEs.ColorFor(later, now0), Colors.AOE);
 
-    // ShapeHint -> real AOEShape (drives the no-compile draft preview)
+    // drives the no-compile draft preview
     var coneShape = new Minerva.Generation.ShapeHint(Minerva.Generation.ShapeKind.Cone, Radius: 60f, HalfAngleDeg: 15f).ToShape();
     t.True("cone hint builds an AOEShapeCone", coneShape is AOEShapeCone { Radius: 60f });
     t.True("donut hint builds an AOEShapeDonut", new Minerva.Generation.ShapeHint(Minerva.Generation.ShapeKind.Donut, Radius: 40f, InnerRadius: 6f).ToShape() is AOEShapeDonut);
@@ -2816,9 +2594,6 @@ t.Section("Component library");
     module.Dispose();
 }
 
-// ---------------------------------------------------------------------------
-// 9. Extractor: HP-gated phase boundary (boss disengages at an HP %, then returns)
-// ---------------------------------------------------------------------------
 t.Section("Extractor: HP-gated phase");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -2855,9 +2630,6 @@ t.Section("Extractor: HP-gated phase");
     t.True("still emits two named phases", code.Contains("this.Phase(\"P1\")") && code.Contains("this.Phase(\"P2\")"));
 }
 
-// ---------------------------------------------------------------------------
-// 9b. Extractor: map-effect phase boundary (a one-shot arena change starts a phase)
-// ---------------------------------------------------------------------------
 t.Section("Extractor: map-effect phase");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -2896,9 +2668,6 @@ t.Section("Extractor: map-effect phase");
     t.True("map-effect gate -> TransitionOnMapEffect", code.Contains(".TransitionOnMapEffect((byte)5, 3u)"));
 }
 
-// ---------------------------------------------------------------------------
-// 9c. Extractor: boss = biggest casting enemy (not the spammy add) + tether-driven AOEs
-// ---------------------------------------------------------------------------
 t.Section("Extractor: boss detection + tether AOEs");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -2923,7 +2692,6 @@ t.Section("Extractor: boss detection + tether AOEs");
 
     t.Eq("boss = biggest casting enemy, not the spammy add", analysis.BuildGenerationInput().BossOID, 0x46E1u);
 
-    // TetherAOEs component: a tether drops an AOE on the target; the matching cast clears it
     var mod = new TestModule(ws, ws.Actors.Find(bossBig)!) { Arena = new NullArena() };
     var tether = new Minerva.Components.TetherAOEs(mod, 303u, 500u, new AOEShapeCircle(16f));
     ws.Execute(new ActorState.OpTether(addSmall, new ActorTetherInfo(303, bossBig))); // add tethered to the boss (target)
@@ -2935,9 +2703,6 @@ t.Section("Extractor: boss detection + tether AOEs");
     mod.Dispose();
 }
 
-// ---------------------------------------------------------------------------
-// 9c-bis. Components: CastCounter + SimpleAOEGroups (BMR-ported AOE family)
-// ---------------------------------------------------------------------------
 t.Section("Components: CastCounter + SimpleAOEGroups");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -2951,7 +2716,6 @@ t.Section("Components: CastCounter + SimpleAOEGroups");
 
     ActorCastInfo MkCast(uint aid) => new() { Action = ActionID.MakeSpell(aid), TargetID = boss, TotalTime = 3f, Location = new Vector3(10, 0, 10) };
 
-    // SimpleAOEGroups: two different action ids share one 6y circle; each caster is a distinct actor
     var grp = new Minerva.Components.SimpleAOEGroups(mod, [700u, 701u], 6f);
     grp.OnCastStarted(bossActor, MkCast(700u));
     grp.OnCastStarted(helperActor, MkCast(701u));
@@ -2961,13 +2725,11 @@ t.Section("Components: CastCounter + SimpleAOEGroups");
     grp.OnCastFinished(bossActor, MkCast(700u));
     t.Eq("finishing one caster's cast clears one AOE", grp.ActiveAOEs(0, bossActor).Length, 1);
 
-    // CastCounter only tallies resolved casts of its watched action
     var cc = new Minerva.Components.CastCounter(mod, 700u);
     cc.OnEventCast(bossActor, new ActorCastEvent(ActionID.MakeSpell(700u), boss, default, default, 0));
     cc.OnEventCast(bossActor, new ActorCastEvent(ActionID.MakeSpell(701u), boss, default, default, 0));
     t.Eq("cast counter counts only its watched action", cc.NumCasts, 1);
 
-    // CastTowers: a cast spawns a soak tower; a forbidden soaker gets a forbidden zone + GTFO hint
     var towers = new Minerva.Components.CastTowers(mod, 800u, 4f);
     towers.OnCastStarted(helperActor, new ActorCastInfo { Action = ActionID.MakeSpell(800u), TargetID = helper, TotalTime = 5f, Location = new Vector3(10, 0, 10) });
     t.Eq("cast spawns a tower", towers.Towers.Count, 1);
@@ -2982,7 +2744,6 @@ t.Section("Components: CastCounter + SimpleAOEGroups");
     towers.OnCastFinished(helperActor, new ActorCastInfo { Action = ActionID.MakeSpell(800u) });
     t.Eq("finishing the cast clears the tower", towers.Towers.Count, 0);
 
-    // BaitAwayCast: a cast marks its target as the baiter; a non-target standing in the AOE is warned
     var bait = new Minerva.Components.BaitAwayCast(mod, 810u, new AOEShapeCircle(5f), centerAtTarget: true);
     bait.OnCastStarted(bossActor, new ActorCastInfo { Action = ActionID.MakeSpell(810u), TargetID = helper, TotalTime = 5f });
     t.True("cast marks its target as a baiter", bait.IsBaitTarget(helperActor));
@@ -2993,7 +2754,6 @@ t.Section("Components: CastCounter + SimpleAOEGroups");
     bait.OnCastFinished(bossActor, new ActorCastInfo { Action = ActionID.MakeSpell(810u), TargetID = helper });
     t.Eq("finishing the cast clears the bait", bait.CurrentBaits.Count, 0);
 
-    // RaidwideCastDelay: a visual cast arms a delayed raidwide cue; the AOE event disarms it
     var rw = new Minerva.Components.RaidwideCastDelay(mod, 820u, 821u, 3d, "Raidwide incoming");
     rw.OnCastStarted(bossActor, new ActorCastInfo { Action = ActionID.MakeSpell(820u), TargetID = boss, TotalTime = 2f });
     var gh = new ModuleComponent.GlobalHints();
@@ -3004,7 +2764,6 @@ t.Section("Components: CastCounter + SimpleAOEGroups");
     rw.AddGlobalHints(gh2);
     t.True("resolved raidwide clears the hint", gh2.Count == 0);
 
-    // GenericRotatingAOE: a rotating cone sequence shows the imminent cast and steps rotation on advance
     var rot = new Minerva.Components.GenericRotatingAOE(mod);
     rot.Sequences.Add(new Minerva.Components.GenericRotatingAOE.Sequence(new AOEShapeCone(20f, 45f.Degrees()), new WPos(0, 0), 0f.Degrees(), 90f.Degrees(), ws.CurrentTime, 2d, 3, 2));
     rot.Update();
@@ -3012,7 +2771,6 @@ t.Section("Components: CastCounter + SimpleAOEGroups");
     rot.AdvanceSequence(0, ws.CurrentTime);
     t.Eq("advancing the sequence steps rotation by the increment", rot.Sequences[0].Rotation.Rad, 90f.Degrees().Rad);
 
-    // CastGaze: a cast spawns an eye; a player facing it is told to look away
     var gaze = new Minerva.Components.CastGaze(mod, 830u);
     gaze.OnCastStarted(bossActor, new ActorCastInfo { Action = ActionID.MakeSpell(830u), TargetID = boss, TotalTime = 4f, Location = new Vector3(0, 0, 10) });
     var facingEye = new Actor(0xF, 15, 0, "F", 0, ActorType.Player, new Vector4(0, 0, 0, 0)); // at origin, facing +Z (south=0) toward the eye at z=10
@@ -3020,7 +2778,6 @@ t.Section("Components: CastCounter + SimpleAOEGroups");
     gaze.AddHints(0, facingEye, gzh);
     t.True("a player facing the gaze is warned", gzh.Exists(h => h.text.Contains("Turn away")));
 
-    // CastSharedTankbuster: a cast marks a shared buster on its target
     var stb = new Minerva.Components.CastSharedTankbuster(mod, 840u, 6f);
     stb.OnCastStarted(bossActor, new ActorCastInfo { Action = ActionID.MakeSpell(840u), TargetID = helper, TotalTime = 5f });
     t.True("shared tankbuster is active after the cast", stb.Active);
@@ -3030,7 +2787,6 @@ t.Section("Components: CastCounter + SimpleAOEGroups");
     stb.OnCastFinished(bossActor, new ActorCastInfo { Action = ActionID.MakeSpell(840u), TargetID = helper });
     t.True("shared tankbuster clears when the cast finishes", !stb.Active);
 
-    // VoidzoneAtCastTarget: predicts an AOE at the cast target until the voidzone actor is present
     var vz = new Minerva.Components.VoidzoneAtCastTarget(mod, 6f, 850u, _ => System.Array.Empty<Actor>());
     vz.OnCastStarted(helperActor, new ActorCastInfo { Action = ActionID.MakeSpell(850u), TargetID = boss, TotalTime = 4f, Location = new Vector3(5, 0, 5) });
     t.Eq("voidzone predicts one AOE from the active cast", vz.ActiveAOEs(0, bossActor).Length, 1);
@@ -3039,13 +2795,9 @@ t.Section("Components: CastCounter + SimpleAOEGroups");
     mod.Dispose();
 }
 
-// ---------------------------------------------------------------------------
-// 9c-ter. Phase 3: custom mesh shapes + arenas (BMR-ported ArenaBoundsCustom / AOEShapeCustom)
-// ---------------------------------------------------------------------------
 t.Section("Extractor: cone angles from omen paths");
 {
-    // Real Omen.Path samples from the Action sheet. The filename carries the TOTAL angle; AOEShapeCone
-    // wants the half-angle, so each of these must come back halved.
+    // Real Omen.Path samples: the filename carries the total angle, AOEShapeCone wants the half.
     t.Near("gl_fan120 is a 60-degree half-cone", Minerva.Generation.OmenPath.ConeHalfAngleDeg("gl_fan120_1bf") ?? -1f, 60f);
     t.Near("gl_fan060 is a 30-degree half-cone", Minerva.Generation.OmenPath.ConeHalfAngleDeg("gl_fan060_1bf") ?? -1f, 30f);
     t.Near("er_gl_fan090 resolves through the prefix", Minerva.Generation.OmenPath.ConeHalfAngleDeg("er_gl_fan090_1bf") ?? -1f, 45f);
@@ -3053,7 +2805,7 @@ t.Section("Extractor: cone angles from omen paths");
     t.Near("gl_fan270 handles reflex angles", Minerva.Generation.OmenPath.ConeHalfAngleDeg("gl_fan270_1005af") ?? -1f, 135f);
     t.Near("a bare two-digit angle still resolves", Minerva.Generation.OmenPath.ConeHalfAngleDeg("x6r2_b3_fan54_01k1") ?? -1f, 27f);
 
-    // fan01/fan02 are bespoke omen sequence numbers, not angles — a 0.5-degree cone would be nonsense
+    // fan01 and fan02 are omen sequence numbers, not angles
     t.True("fan01 is an index, not an angle", Minerva.Generation.OmenPath.ConeHalfAngleDeg("m0532om_fan01x") == null);
     t.True("a circle omen names no angle", Minerva.Generation.OmenPath.ConeHalfAngleDeg("general_1bf") == null);
     t.True("an empty path resolves to nothing", Minerva.Generation.OmenPath.ConeHalfAngleDeg("") == null);
@@ -3062,9 +2814,7 @@ t.Section("Extractor: cone angles from omen paths");
 
 t.Section("Module enemy tracking");
 {
-    // Modules capture these lists once, in a readonly field, following BMR's idiom. A snapshot therefore
-    // freezes at activation: anything spawning later never appears. On Treno that left four of thirteen
-    // boulders casting no line-of-sight shadow, so they looked like cover the radar refused to mark safe.
+    // Modules capture these lists once, as BMR does; a snapshot would miss anything spawning later (Treno's boulders).
     var ws = new WorldState(10_000_000, "test");
     ws.Execute(new WorldState.OpFrameStart(Frame(ws, 0), TimeSpan.Zero));
     const ulong boss = 0x400000001, rock1 = 0x400000010, rock2 = 0x400000011;
@@ -3087,8 +2837,7 @@ t.Section("Module enemy tracking");
 
 t.Section("Encounter teardown");
 {
-    // A killed boss lingers as a corpse, so "destroyed" never fires promptly. Without a death check the
-    // module keeps running over a finished fight and its components keep painting stale AOEs.
+    // A killed boss lingers as a corpse, so "destroyed" never fires promptly.
     var ws = new WorldState(10_000_000, "test");
     ws.Execute(new WorldState.OpFrameStart(Frame(ws, 0), TimeSpan.Zero));
     ws.Execute(new WorldState.OpZoneChange(1, 999));
@@ -3105,7 +2854,7 @@ t.Section("Encounter teardown");
     t.True("a dead boss is still present, not destroyed", actor.IsDead && !actor.IsDestroyed);
 }
 
-// A module that says when its fight ends runs until then, not until its first actor dies (Hope on the Waves, 2026-09-28).
+// A module that says when its fight ends runs until then, not until its first actor dies (Hope on the Waves).
 t.Section("A module runs until its own end");
 {
     t.True("a module with no end of its own ends when its boss despawns", ModuleLifetime.Ended(false, false, hasOwnEnd: false, primaryDestroyed: true, primaryDeathEndsIt: false));
@@ -3116,7 +2865,7 @@ t.Section("A module runs until its own end");
     t.True("running past its boss, it gives way to another", ModuleLifetime.MayGiveWay(hasOwnEnd: true, primaryDead: true, primaryDestroyed: false));
     t.True("but not while its boss lives", !ModuleLifetime.MayGiveWay(hasOwnEnd: true, primaryDead: false, primaryDestroyed: false));
 
-    // Eureka shows a spawned notorious monster to the whole zone (Lesath, 2026-12-08: loaded from over 1000y away)
+    // Eureka shows a spawned notorious monster to the whole zone (Lesath, from over 1000y away)
     var lesathAt = new WPos(-440f, -515f);
     t.True("a notorious monster across the zone does not load its module",
         !ModuleLifetime.InReach(ModuleGroup.EurekaNM, lesathAt, new WPos(660f, -105f), ModuleLifetime.ReachYalms));
@@ -3151,8 +2900,7 @@ t.Section("A module runs until its own end");
     plain.Dispose();
 }
 
-// A module's own AI hints (CalculateModuleAIHints) reach the hints: 262 ported overrides rank targets, and nothing
-// called them until 2026-09-28 (His Forgotten Home: "need to kill adds first").
+// Ported CalculateModuleAIHints overrides rank targets (His Forgotten Home's adds).
 t.Section("A module's own AI hints are applied");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -3180,8 +2928,7 @@ t.Section("A module's own AI hints are applied");
     broken.Dispose();
 }
 
-// Trust and Duty Support NPCs are the party when the game's party list is empty, as BossmodReborn seats them (the Burn,
-// 2026-09-28: nothing party-aware saw Yugiri, Y'shtola or Alisaie).
+// When the game's party list is empty, as BossmodReborn seats them (the Burn: Yugiri, Y'shtola, Alisaie).
 t.Section("NPC party members are seated");
 {
     var empty = new PartyState.Member[PartyState.MaxSlots];
@@ -3204,7 +2951,7 @@ t.Section("NPC party members are seated");
     t.Eq("no more than the seven free slots are filled", PartyState.SeatNpcMembers(empty, many).Count(id => id != 0), PartyState.MaxSlots - 1);
 }
 
-// The baiter of a cone or line keeps it off the rest of the party (the Mist Dragon's Frost Breath, the Burn, 2026-09-28).
+// The baiter of a cone or line keeps it off the rest of the party (the Mist Dragon's Frost Breath, the Burn).
 t.Section("A cone bait is kept off the party");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -3246,9 +2993,8 @@ t.Section("A cone bait is kept off the party");
     mod.Dispose();
 }
 
-// A bait that a pet shares is kept off the player's own pet too, where the component asks for it. Under Snarl's Cover a
-// Crucible familiar takes both its own hit and the beastmaster's, so a Thunderbolt carried through it lands on it twice
-// (Daedalus research, 2026-10-26). Other players' pets and components that do not ask are left alone.
+// Under Snarl's Cover a Crucible familiar takes its own hit and the beastmaster's, so a Thunderbolt carried through
+// it lands twice. Other players' pets, and components that do not ask, are left alone.
 t.Section("A shared bait is kept off the player's own pet");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -3286,10 +3032,8 @@ t.Section("A shared bait is kept off the player's own pet");
     mod.Dispose();
 }
 
-// A chasing AOE steps 3.5 yalms toward its target each second, so the chased player has to stay a step and a radius
-// from where it last landed. The zone BossmodReborn draws for them was pushed back along their facing, which keeps them
-// ahead only while they keep running; Minerva's dodge stops once it is safe, and facing away it parked 7 yalms from the
-// last puddle while the next one, landing 3.5 closer, reached 10. Zu's Airy Pursuit, 2026-10-31: three hits and a death.
+// A chaser steps 3.5 yalms toward its target each second. BossmodReborn's zone is pushed back along the player's
+// facing, which works only while they keep running; Minerva's dodge stops once safe (Zu's Airy Pursuit).
 t.Section("A chasing AOE never catches a player the dodge moves");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -3335,11 +3079,9 @@ t.Section("A chasing AOE never catches a player the dodge moves");
     mod.Dispose();
 }
 
-// Divine Favor (Forgiven Treachery, Pilgrim's Traverse floor 30): eight explosions of radius 4, each 3.5 yalms toward the
-// target every 0.6s, which is running speed. Kept clear of the next explosion only, the chased toon cleared the first
-// puddle, stood still until the next landed, and was caught by the second and every one after: Korha twice and Saar once,
-// 2026-11-21. With a lead it is kept clear of every explosion still to come, so it runs from the first cast and stops
-// only where the chaser can no longer reach. The hit is judged on where the player was 0.3s earlier, as the server does.
+// Divine Favor (Forgiven Treachery, Pilgrim's Traverse floor 30): eight radius-4 explosions step 3.5 yalms every
+// 0.6s, which is running speed, so the toon keeps clear of every explosion still to come. The hit is judged on
+// where the player was 0.3s earlier, as the server does.
 t.Section("A chaser at running speed never catches a player who keeps a lead");
 {
     foreach (var (sx, sz, name) in new[] { (-310.0f, -302.7f, "west platform"), (-295.5f, -284.4f, "ring"), (-300.5f, -287.5f, "bridge") })
@@ -3410,15 +3152,13 @@ t.Section("A chaser at running speed never catches a player who keeps a lead");
     }
 }
 
-// The grid knows the floor at cell centres. Where a round platform meets a ring, two neighbouring centres are both floor
-// with the notch between them, and a search that steps cell to cell walked through it. Forgiven Treachery, 2026-11-21:
-// Saar's way off the west platform ran through that notch; he stood pressed into the corner for 6.6s and took the cone he
-// was leaving, and Korha did the same at the east platform. Every leg of every route is walked here in twentieths of a
-// yalm. What is left is a leg grazing a corner between the quarter-yalm samples of the straight-line test.
+// The grid knows the floor at cell centres: where a round platform meets a ring, two neighbouring centres are floor
+// with the notch between them (Forgiven Treachery's west and east platforms). Each leg is walked in twentieths of a
+// yalm; what is left is a leg grazing a corner between the straight-line test's quarter-yalm samples.
 t.Section("A route does not step between two floor cells across the floor's edge");
 {
     var floor = TreacheryFloor();
-    var starts = new List<WPos> { new(-312.25f, -303.57f), new(-287.94f, -308.12f) };   // where Saar and Korha stood
+    var starts = new List<WPos> { new(-312.25f, -303.57f), new(-287.94f, -308.12f) };   // where the toons stood
     for (var x = -330f; x <= -270f; x += 6f)
         for (var z = -330f; z <= -270f; z += 6f)
             if (floor.Contains(floor.Center, new WPos(x + 0.37f, z + 0.21f)))
@@ -3463,12 +3203,9 @@ t.Section("A route does not step between two floor cells across the floor's edge
     t.True("a square floor has none", square.BrokenSteps == null);
 }
 
-// A custom floor is answered two ways: Contains tests its pieces, and the combined polygon is what the radar masks zones
-// with and what a pulled-in floor is built from. They disagreed on 15 of the 468 ported custom floors (2026-11-21). A
-// ring's outline is its outer circle, so as a polygon it was a disc: Forgiven Treachery's floor had no hole and the
-// radar painted zones across the middle. Pieces whose outlines go round opposite ways cancelled where they overlapped.
-// A round shape's outline ends where it began, and that edge of no length came back as a piece of no area or threw in
-// the boundary index. BossmodReborn's third array, the islands put back after the holes are cut, was dropped.
+// Contains tests the pieces; the combined polygon masks the radar's zones and builds a pulled-in floor. They must
+// agree: a ring keeps its hole (Forgiven Treachery), opposite-wound pieces do not cancel, a zero-length closing edge
+// makes no piece, and BossmodReborn's third array (islands put back after the holes are cut) is kept.
 t.Section("A custom floor's polygon is the floor its pieces make");
 {
     static (int Agree, int Total) Compare(ArenaBoundsCustom floor)
@@ -3510,7 +3247,6 @@ t.Section("A custom floor's polygon is the floor its pieces make");
     t.True($"a flat-topped hexagon is indexed without throwing ({agree} of {total} points agree)", agree >= total * 0.995f);
     t.True("a circle is one piece, with no sliver where its outline closes", new ArenaBoundsCustom([new Circle(new WPos(100f, 100f), 22f)]).Polygon.Parts.Count == 1);
 
-    // an island put back in the middle of a hole
     var island = new ArenaBoundsCustom([new Circle(new WPos(100f, 100f), 20f)], [new Circle(new WPos(100f, 100f), 10f)], [new Circle(new WPos(100f, 100f), 4f)]);
     t.True("an island put back in a hole is floor", island.Contains(island.Center, new WPos(100f, 100f)) && island.Contains(island.Center, new WPos(102f, 101f)));
     t.True("the hole round it is not", !island.Contains(island.Center, new WPos(107f, 100f)));
@@ -3526,11 +3262,9 @@ t.Section("A custom floor's polygon is the floor its pieces make");
     t.True("and its inner edge has not moved", inset.Contains(inset.Center, new WPos(-300f + 10.0f, -300f + 10.0f)));
 }
 
-// BossmodReborn's hitbox flags were taken and ignored, so a floor drawn to the walls was half a yalm wider than a
-// character's centre can go. Forgiven Treachery, 2026-11-21: walkway out to 19 as written, every recorded position
-// within 18.54; platforms 7.5 as written, 7.03 recorded; bridges out to 28, 27.6 recorded. As BossmodReborn does it,
-// every edge moves, holes included, and the corners are rounded. That walkway's inner edge is the one number the
-// recording disagrees with (BossmodReborn's 14 becomes 14.5 and the toons stand at 14.0), so the module writes 13.5.
+// BossmodReborn's hitbox flags: a floor drawn to the walls is half a yalm wider than a character's centre can go.
+// Forgiven Treachery's walkway is 19 as written and 18.54 as stood; its inner edge is the exception (14 written,
+// toons at 14.0), so the module writes 13.5.
 t.Section("The hitbox flags move every edge of a custom floor half a yalm");
 {
     var floor = TreacheryFloor();
@@ -3564,10 +3298,8 @@ t.Section("The hitbox flags move every edge of a custom floor half a yalm");
     t.True("with neither flag the floor is as written", plain.Contains(plain.Center, new WPos(109.9f, 100f)) && !plain.Contains(plain.Center, new WPos(110.1f, 100f)) && plain.UnionShapes[0] is Rectangle);
 }
 
-// BossmodReborn says "stand inside this" by handing an AOE its shape's inverted distance, and reads every AOE by the
-// distance it carries. Minerva read the shape, so such a zone forbade the very ground it marked safe. Ogbunabali
-// (Pilgrim's Traverse floor 50), 2026-11-22: for the two seconds before Biting Wind the quicksand that stops the push
-// was forbidden and the rocks were not; every toon was on a rock for all seven winds recorded and was thrown.
+// BossmodReborn says "stand inside this" with an AOE carrying its shape's inverted distance. Ogbunabali (Pilgrim's
+// Traverse floor 50): the quicksand that stops Biting Wind's push is the safe ground.
 t.Section("An AOE that carries its own distance is forbidden by it");
 {
     var circle = new AOEShapeCircle(5f);
@@ -3580,8 +3312,7 @@ t.Section("An AOE that carries its own distance is forbidden by it");
     t.True("one handed its inverted distance forbids everything but its shape", inside.IsPositionSafe(new WPos(102f, 100f)) && !inside.IsPositionSafe(new WPos(108f, 100f)));
 }
 
-// A cleave swung at the player is kept off the player's own pet, where the component asks for it. Guttler swings at the
-// beastmaster about half the time, and the familiar standing beside it was cleaved too (the user, 2026-10-31).
+// Guttler swings at the beastmaster about half the time, with the familiar standing beside it.
 t.Section("A cleave at the player is kept off the player's own pet");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -3632,7 +3363,7 @@ t.Section("A cleave at the player is kept off the player's own pet");
     t.True("when the familiar holds the boss, the player stays out of the swing at it", Forbidden(hpet, 0, -5));
     t.True("and may stand off its side", !Forbidden(hpet, -5, 0));
 
-    // a cleave that gives way stands down while another component's zone is timed to land (Ymir's Tsunami, replayed)
+    // a cleave that gives way stands down while another component's zone is timed to land (Ymir's Tsunami)
     var yielding = new TestYieldingCleave(mod);
     var hm = new AIHints();
     hm.AddForbiddenZone(new AOEShapeCircle(3f), new WPos(15, 15), default, ws.FutureTime(4d));
@@ -3654,8 +3385,7 @@ t.Section("A cleave at the player is kept off the player's own pet");
     mod.Dispose();
 }
 
-// BossmodReborn's GetActor(uint) finds an actor by OID; ported modules call it 132 times. Minerva only had the
-// instance-id overload, so each call found nothing (2026-09-29).
+// BossmodReborn's GetActor(uint), which ported modules call.
 t.Section("GetActor finds an actor by OID");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -3669,8 +3399,7 @@ t.Section("GetActor finds an actor by OID");
     mod.Dispose();
 }
 
-// A quest battle's kit rotation decides what the character you play presses; Minerva publishes the role-play actions
-// and the rotation plugin presses them (the user, 2026-09-29: "full kits for all the solo fights").
+// Minerva publishes a quest battle's role-play actions and the rotation plugin presses them.
 t.Section("Role-play kit rotations");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -3704,8 +3433,7 @@ t.Section("Role-play kit rotations");
     mod.Dispose();
 }
 
-// A stage is only a plan if the character can get out of what fires right after it. The Ghimlyt Dark, 2026-09-29: clear
-// of two Ceruleum Tank bursts due in 2.05s, 2.5 yalms inside Angry Salamander due in 2.10s; the solver held there.
+// The Ghimlyt Dark: clear of two Ceruleum Tank bursts due in 2.05s, 2.5 yalms inside Angry Salamander due in 2.10s.
 t.Section("A stage does not hold you inside what fires right after it");
 {
     var now = new DateTime(2026, 9, 29, 21, 42, 30, DateTimeKind.Utc);
@@ -3725,9 +3453,8 @@ t.Section("A stage does not hold you inside what fires right after it");
     t.True("and it is a step, not a run across the arena", (spot.Target - pov).Length() < 8f);
 }
 
-// A module loads when its boss exists, often packs early; it runs the AI once its fight starts (its own CheckPull, as
-// BossmodReborn) or once the player is in its arena. The Ghimlyt Dark, 2026-09-30: "once the module loads ai wont dodge
-// trash aoes".
+// A module loads when its boss exists, often packs early; the AI runs from its CheckPull, as BossmodReborn's, or
+// once the player is in its arena. Until then trash AOEs are still dodged (The Ghimlyt Dark).
 t.Section("A module runs the AI from its pull or its arena");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -3776,8 +3503,7 @@ t.Section("A module runs the AI from its pull or its arena");
     plain.Dispose();
 }
 
-// A recording started before the player is known (a solo duty, recorded from zone-in) dropped the player as "another
-// player" for the whole of it: The Will of the Moon, 2026-09-30, no position and no cast of the character played.
+// A solo duty recorded from zone-in must not drop the player as "another player" (The Will of the Moon).
 t.Section("A recording started before the player is known still records the player");
 {
     var w = new WorldState(10_000_000, "test");
@@ -3786,7 +3512,7 @@ t.Section("A recording started before the player is known still records the play
     using (new ReplayRecorder(w, sw, excludeOtherPlayers: true, localPlayerId: 0))
     {
         w.Execute(new WorldState.OpFrameStart(Frame(w, 0), TimeSpan.Zero));
-        w.Execute(new ActorState.OpCreate(me, 0, 0, "Grakur", 0, ActorType.Player, new Vector4(1, 0, 1, 0), 0.5f, new ActorHPMP(100, 100, 0, 0, 0), true, true, 0));
+        w.Execute(new ActorState.OpCreate(me, 0, 0, "Toon", 0, ActorType.Player, new Vector4(1, 0, 1, 0), 0.5f, new ActorHPMP(100, 100, 0, 0, 0), true, true, 0));
         w.Execute(new ActorState.OpCreate(stranger, 0, 1, "Stranger", 0, ActorType.Player, new Vector4(9, 0, 9, 0), 0.5f, default, true, true, 0));
         w.Execute(new PartyState.OpModify(0, new PartyState.Member(0, me)));
         w.Execute(new ActorState.OpMove(me, new Vector4(5, 0, 6, 0)));
@@ -3806,8 +3532,7 @@ t.Section("A recording started before the player is known still records the play
 
 t.Section("Gaze facing hints");
 {
-    // A gaze is the one mechanic where position does not matter and facing is everything, so the arc has to
-    // be published or nothing but the player's own eyes can act on it.
+    // A gaze is answered by facing alone, so the arc has to be published.
     var ws = new WorldState(10_000_000, "test");
     ws.Execute(new WorldState.OpFrameStart(Frame(ws, 0), TimeSpan.Zero));
     const ulong boss = 0x400000001, p1 = 0x100000001;
@@ -3831,8 +3556,8 @@ t.Section("Gaze facing hints");
     t.Near("an inverted gaze points away from the eye", MathF.Abs(hints2.ForbiddenDirections[0].center.Deg), 180f, 0.5f);
     t.Near("an inverted gaze forbids 135 degrees either side", hints2.ForbiddenDirections[0].halfWidth.Deg, 135f, 0.5f);
 
-    // --- Eye to Eye (North Horn): the boss gazes from the centre while orbs gaze from around the arena,
-    // with each cast overlapping the next by about a second. One eye is trivial; the overlap is the mechanic.
+    // Eye to Eye (North Horn): the boss gazes from the centre and orbs from the sides, each cast overlapping the next
+    // by about a second.
     var seer = new WPos(0f, 0f);                        // EvilSeer, centre
     var orbEast = new WPos(18f, 0f);
     var orbWest = new WPos(-18f, 0f);
@@ -3855,9 +3580,8 @@ t.Section("Gaze facing hints");
 
     t.Eq("four overlapping gazes publish four arcs", overlapping.ForbiddenDirections.Count, 4);
 
-    // A turn away from a gaze has to clear it by a real margin, not by a degree: the rotation turns the
-    // character back, the turn interpolates, and the game snapshots on its own clock. Eye to Eye,
-    // 2026-09-06: a 46-degree turn off a 45-degree arc petrified the user on almost every cycle.
+    // A turn away must clear the gaze by a real margin: the rotation turns the character back, the turn interpolates,
+    // and the game snapshots on its own clock (Eye to Eye: 46 degrees off a 45-degree arc is not enough).
     {
         var one = new AIHints();
         var eyeAt = 30f.Degrees();
@@ -3866,8 +3590,7 @@ t.Section("Gaze facing hints");
         t.True("a heading is found", one.TryFindBestFacing(t0.AddSeconds(5d), eyeAt, out var away, out var hit) && hit == 0);
         var off = MathF.Abs((away - eyeAt).Normalized().Deg);
         t.True($"and it clears the arc by more than a degree (got {off:0} deg off a 45 deg arc)", off >= 45f + 20f);
-        // A facing one degree outside the arc is improved during the cast, not left to be twitched back in:
-        // Phantom Hydra, 2026-09-06, a five-second gaze and the turn began 0.7s before the snapshot.
+        // A facing one degree outside the arc is improved during the cast (Phantom Hydra's five-second gaze).
         var marginal = eyeAt + 46f.Degrees();
         one.TryFindBestFacing(t0.AddSeconds(5d), marginal, out var improved, out _);
         var clearance = MathF.Abs((improved - eyeAt).Normalized().Deg) - 45f;
@@ -3899,8 +3622,7 @@ t.Section("Gaze facing hints");
     t.True("four 90-degree arcs cover the circle, so no facing is safe",
         !boxed.TryFindSafeFacing(t0, default, out _));
 
-    // compass bearings are not the game's angles: 0 is north clockwise, the engine's 0 is south. Typing
-    // "face 90" must point east whatever the engine calls that, so the conversion gets pinned down here.
+    // compass bearings are not the game's angles: 0 is north clockwise, the engine's 0 is south
     static Angle Compass(float deg) => new((180f - deg) * (MathF.PI / 180f));
     t.True("north points at -Z", Compass(0f).ToDirection().Z < -0.99f);
     t.True("east points at +X", Compass(90f).ToDirection().X > 0.99f);
@@ -3910,8 +3632,8 @@ t.Section("Gaze facing hints");
 
 t.Section("Analytic shape distance");
 {
-    // The annular-sector distance is hand-derived, so check it against the polygon walk it replaces. The
-    // contour is a 60-segment approximation, so they agree to about a chord width, not exactly.
+    // The annular-sector distance is hand-derived, so check it against the polygon walk; the contour is a 60-segment
+    // approximation, so they agree to about a chord width.
     var seg = new DonutSegment(new WPos(0f, 0f), 6f, 30f, (-20f).Degrees(), 20f.Degrees());
     var contour = seg.ContourWorld();
     var worst = 0f;
@@ -3945,8 +3667,7 @@ t.Section("Analytic shape distance");
 
 t.Section("Auto-dodge uptime preference");
 {
-    // A cone from the boss covering the west. Both east cells are safe, but one hugs the boss and one is at
-    // the far wall — the dodge should keep melee range rather than take the first safe cell it finds.
+    // A cone from the boss covers the west. Both east cells are safe: one hugs the boss, one is at the far wall.
     var boss = new WPos(0f, 0f);
     var hints = new AIHints
     {
@@ -3965,9 +3686,7 @@ t.Section("Auto-dodge uptime preference");
         (withUptime.Target - boss).Length() <= (without.Target - boss).Length() + 0.01f);
     t.True("the uptime spot is genuinely safe", !hints.InImminentDanger(withUptime.Target, now.AddSeconds(5)));
 
-    // --- and once the danger passes, close the distance again. Solving only for safety leaves the character
-    // parked wherever the last AOE pushed them; BMR gets the walk back for free because its goal zones are
-    // never removed, only overridden.
+    // Solving only for safety leaves the character parked wherever the last AOE pushed it.
     var clear = new AIHints
     {
         Center = boss,
@@ -4011,19 +3730,16 @@ t.Section("Auto-dodge uptime preference");
     t.True("beside it counts as flank", goalFlank.Satisfied(new WPos(3f, 0f)));
     t.True("behind it does not count as flank", !goalFlank.Satisfied(new WPos(0f, 3f)));
 
-    // the set: most melee accept rear OR flank and only care about not standing in front. Boxing has no
-    // free hand for BMR's hold-to-allow-a-second-positional key, so both have to be expressible at once.
+    // Most melee accept rear or flank, and boxing has no free hand for BMR's second-positional key: a set, not one side.
     var either = new UptimeGoal(boss, facingNorth, 5f, Positional.Rear | Positional.Flank);
     t.True("rear satisfies a rear-or-flank set", either.Satisfied(new WPos(0f, 3f)));
     t.True("flank satisfies it too", either.Satisfied(new WPos(3f, 0f)));
     t.True("front still does not", !either.Satisfied(new WPos(0f, -3f)));
 
-    // The point of the margin: stand just inside the arc, not at its centre. BossmodReborn parks you dead
-    // rear, which is 45 degrees of travel from the flank; Monk has one oGCD between its flank and rear hits
-    // and cannot afford that trip, so the preferred stand is 15 degrees into the rear instead of 45.
+    // Stand just inside the arc, not at its centre: Monk has one oGCD between its flank and rear hits, so the preferred
+    // stand is 15 degrees into the rear, not BossmodReborn's 45.
     var switchable = new UptimeGoal(boss, facingNorth, 5f, Positional.Rear | Positional.Flank);
-    // borders are measured off the TARGET's facing: a north-facing boss has its rear at +Z, so the
-    // flank/rear line sits at absolute 45 degrees and dead-rear is straight south of it
+    // measured off the target's facing: a north-facing boss has its rear at +Z and the flank/rear line at 45 degrees
     var onTheLine = boss + new WDir(2.12f, 2.12f);                     // rel 135deg -- exactly on the border
     var justInsideRear = boss + new WDir(1.5f, 2.6f);                  // rel 150deg -- the 15deg margin
     var deepRear = new WPos(0f, 3f);                                   // rel 180deg -- as deep as rear goes
@@ -4031,21 +3747,14 @@ t.Section("Auto-dodge uptime preference");
     t.Near("the border itself is one margin away", switchable.DegreesFromPreferredStand(onTheLine) ?? -1f, 15f, 1.5f);
     t.Near("dead rear is twice that -- what BMR would have picked", switchable.DegreesFromPreferredStand(deepRear) ?? -1f, 30f, 1.5f);
 
-    // a single side still has a preferred stand: the margin inside its own border, so a later request for
-    // the neighbouring arc is a 15 degree turn rather than a 45 degree one
+    // a single side keeps the margin inside its own border, so a later request for the neighbouring arc is a 15-degree turn
     var rearOnly = new UptimeGoal(boss, facingNorth, 5f, Positional.Rear);
     t.Near("one side still prefers the near edge of its arc", rearOnly.DegreesFromPreferredStand(justInsideRear) ?? -1f, 0f, 1.5f);
     t.Near("and dead rear is the worse of the two", rearOnly.DegreesFromPreferredStand(deepRear) ?? -1f, 30f, 1.5f);
 
-    // The switch itself, through the solver. Asked for the OTHER side from the rear anchor, the nearest cell
-    // that merely satisfies the flank sits a step past the border -- and the boss's next turn puts you back
-    // on the rear. The regain has to land past the floor (a third of the margin), inside the band the
-    // margin bounds, on the same side of the boss it started: anywhere in that band is a positional the
-    // game will credit, and the shallower the landing the shorter the switch back.
-    // The floor is a walking distance, read back as degrees at this target's stand radius: 0.4s of
-    // running. At five yalms that is more than the whole band, so the floor IS the margin -- deep is free
-    // on a small mob. At eighteen yalms (a boss with a huge hitbox) the same walk is under eight degrees,
-    // so the floor drops to keep the switch back inside a GCD -- and never below a third of the margin.
+    // Asked for the other side, the regain must land past the floor, not a step past the border, or the boss's next
+    // turn undoes it. The floor is 0.4s of running read as degrees at the stand radius: the whole margin at five
+    // yalms, under eight degrees at eighteen, and never below a third of the margin.
     t.Near("small target: the floor rises to the margin -- the whole band is a yalm and a half", rearOnly.MinimumDepthDeg, 15f, 0.01f);
     var bigTarget = new UptimeGoal(boss, facingNorth, 18f, Positional.Rear);
     t.Near("huge hitbox: the floor drops to what 0.4s of running buys", bigTarget.MinimumDepthDeg, 7.6f, 0.2f);
@@ -4077,7 +3786,6 @@ t.Section("Auto-dodge uptime preference");
     var centred = new UptimeGoal(boss, facingNorth, 5f, Positional.Rear, 0f);
     t.Near("a zero margin puts the ideal back on the border", centred.DegreesFromPreferredStand(onTheLine) ?? -1f, 0f, 1.5f);
 
-    // no side asked for means nothing to prefer
     var noSide = new UptimeGoal(boss, facingNorth, 5f);
     t.True("no positional means no preferred stand", noSide.DegreesFromPreferredStand(deepRear) == null);
 
@@ -4093,8 +3801,7 @@ t.Section("Auto-dodge uptime preference");
 
 t.Section("Packet coordinate decoding");
 {
-    // The wire format is unsigned 16-bit fixed point spanning +/-1000 yalms. Getting this wrong would place
-    // every cast somewhere plausible-looking but wrong, which is far worse than placing it nowhere.
+    // The wire format is unsigned 16-bit fixed point spanning +/-1000 yalms.
     static Vector3 Decode(ushort x, ushort y, ushort z)
         => new((x * (2000f / 65535f)) - 1000f, (y * (2000f / 65535f)) - 1000f, (z * (2000f / 65535f)) - 1000f);
 
@@ -4107,10 +3814,8 @@ t.Section("Packet coordinate decoding");
 
 t.Section("An open-world FATE is bounded by the FATE");
 {
-    // A foray FATE has no sealed arena: you can walk out, and out means out of the encounter. So the
-    // bound is not there to say what is possible, it is there to keep the dodge in the fight.
-    // BossmodReborn does not bound its open-world modules at all, and its AI will occasionally dodge a
-    // mechanic by leaving the FATE. The game states a centre and radius; there is no need to guess.
+    // A foray FATE is not sealed, so the bound is there to keep the dodge in the fight; the game states its centre and
+    // radius. BossmodReborn does not bound its open-world modules.
     var f = new FateState(1234u, new WPos(100f, 200f), 45f);
     t.True("a stated FATE is active", f.Active);
     t.True("its centre is inside it", f.Contains(f.Center));
@@ -4121,8 +3826,7 @@ t.Section("An open-world FATE is bounded by the FATE");
     t.True("no FATE reads as inactive", !none.Active);
     t.True("and contains nothing", !none.Contains(new WPos(0f, 0f)));
 
-    // it has to survive a recording: a replay begun mid-FATE must open knowing the boundary, exactly as
-    // it must know an arena change that already happened
+    // a replay begun mid-FATE must open knowing the boundary
     var ws = new WorldState(10_000_000, "test");
     ws.Execute(new WorldState.OpActiveFate(f));
     t.Eq("the world remembers the radius", ws.ActiveFate.Radius, 45f);
@@ -4133,8 +3837,7 @@ t.Section("An open-world FATE is bounded by the FATE");
     t.Eq("and the opening snapshot carries it", replayed.ActiveFate.Radius, 45f);
     t.Eq("with the right id", replayed.ActiveFate.ID, 1234u);
 
-    // and a recording must read it back: the parser used to skip the line, so every offline check of a FATE
-    // module ran against a circle following the boss
+    // a recording must read it back, or offline checks of a FATE module run against a circle following the boss
     var fateOut = new StringWriter();
     var fateWs = new WorldState(10_000_000, "test");
     using (new ReplayRecorder(fateWs, fateOut))
@@ -4145,8 +3848,8 @@ t.Section("An open-world FATE is bounded by the FATE");
     var fateBack = ReplayParser.ParseTimeline(new StringReader(fateOut.ToString())).Ops.Select(o => o.Op).OfType<WorldState.OpActiveFate>().LastOrDefault();
     t.True("a recorded FATE parses back", fateBack?.Fate == new FateState(2079u, new WPos(-170f, -500f), 30f));
 
-    // The game reports the FATE the player stands in, so stepping out of it blanks the report -- and the
-    // module used to fall back to a circle round the boss at exactly the moment the way back was wanted.
+    // The game reports the FATE the player stands in, so stepping out blanks the report just when the way back is
+    // wanted: the module keeps the boundary.
     var owf = new WorldState(10_000_000, "test");
     owf.Execute(new WorldState.OpFrameStart(Frame(owf, 0), TimeSpan.Zero));
     owf.Execute(new ActorState.OpCreate(0x400000091, 0x1234, 0, "Boss", 0, ActorType.Enemy, new Vector4(-160f, 0, -500f, 0), 3f, default, true, false, 0));
@@ -4161,8 +3864,7 @@ t.Section("An open-world FATE is bounded by the FATE");
     t.True("stepping out of it keeps the FATE, rather than a circle round the boss", fateModule.Center == new WPos(-170f, -500f));
     t.True("at the FATE's radius", fateModule.Bounds is ArenaBoundsCircle { Radius: 30f });
 
-    // but only a FATE the boss was in: a player stood in some other FATE when the module woke says nothing
-    // about where this fight is
+    // only a FATE the boss was in: one the player stood in when the module woke says nothing about this fight
     var elsewhere = new WorldState(10_000_000, "test");
     elsewhere.Execute(new WorldState.OpFrameStart(Frame(elsewhere, 0), TimeSpan.Zero));
     elsewhere.Execute(new ActorState.OpCreate(0x400000092, 0x1234, 0, "Boss", 0, ActorType.Enemy, new Vector4(0f, 0, 0f, 0), 3f, default, true, false, 0));
@@ -4178,12 +3880,8 @@ t.Section("An open-world FATE is bounded by the FATE");
 
 t.Section("Dragged-in trash is not a voidzone");
 {
-    // A foray FATE is not sealed: players walk in and out and drag aggro with them, so trash ends up
-    // standing inside the boss's cast radius for the whole fight. Every one of those passed the voidzone
-    // test -- not the boss, never casts, plausible hitbox, present throughout, ActorType.Enemy -- and three
-    // per draft were emitted as Components.Voidzone, telling the dodge to avoid a wandering mob.
-    // A critical engagement seals its arena, so its actor list needs no such filter; the rule below is
-    // what makes one classifier safe for both.
+    // A foray FATE is not sealed: dragged-in trash stands inside the boss's cast radius all fight and passes the rest
+    // of the voidzone test (not the boss, never casts, plausible hitbox, present throughout).
     var ws = new WorldState(10_000_000, "test");
     var analysis = ReplayAnalysis.Attach(ws);
     var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -4196,7 +3894,7 @@ t.Section("Dragged-in trash is not a voidzone");
 
     // a real hazard: spawns, sits there, never casts, and has no health bar at all
     ws.Execute(new ActorState.OpCreate(0x2, 0x4D57u, 0, "Poison Cloud", 0u, ActorType.Enemy, new Vector4(5, 0, 5, 0), 1.7f, default, true, false, 0));
-    // dragged-in trash: identical in every respect the old test looked at, except it has 800k HP
+    // dragged-in trash: the same in every other respect, but with 800k HP
     ws.Execute(new ActorState.OpCreate(0x3, 0x4E13u, 0, "Crescent Opken", 0u, ActorType.Enemy, new Vector4(9, 0, 9, 0), 1.69f, default, true, false, 0));
     ws.Execute(new ActorState.OpHPMP(0x3, new ActorHPMP(779_562, 779_562, 0, 0, 0)));
 
@@ -4205,8 +3903,7 @@ t.Section("Dragged-in trash is not a voidzone");
     Tick(6);
     ws.Execute(new ActorState.OpCastInfo(0x1, null));
 
-    // both expire late in the fight: lifetime is part of the voidzone test, and an actor that is never
-    // destroyed has none, so leaving them alive would make the fixture prove nothing
+    // both expire late: lifetime is part of the voidzone test, and an actor never destroyed has none
     Tick(25);
     ws.Execute(new ActorState.OpDestroy(0x2));
     ws.Execute(new ActorState.OpDestroy(0x3));
@@ -4222,11 +3919,8 @@ t.Section("Dragged-in trash is not a voidzone");
 
 t.Section("No two modules claim the same boss");
 {
-    // Silent when it happens and total when it matters: the registry takes whichever it reaches first, so
-    // one module's mechanics are simply never drawn. Found for real when a batch port of BossmodReborn's
-    // Occult Crescent set landed AllureOfTheOccult and ARottenAffair beside hand-written modules for the
-    // same two bosses -- BMR names those after the FATE, Minerva had named them after the boss, and a
-    // search by either name missed the other.
+    // The registry takes whichever it reaches first, so one module's mechanics are never drawn. BMR names its Occult
+    // Crescent modules after the FATE (AllureOfTheOccult) and Minerva after the boss, so a search by name misses.
     var reg = ModuleRegistry.Build(typeof(ValidateProbeModule).Assembly);
     var clashes = reg.Collisions();
     if (clashes.Count != 0)
@@ -4237,9 +3931,7 @@ t.Section("No two modules claim the same boss");
 
 t.Section("Which boss the module activates on");
 {
-    // Occult Crescent puts every boss in the zone on one CFC, and its FATEs run concurrently, so several
-    // candidates can be standing around at once. Taking the first one found activated Metamorph -- idle
-    // beside the party, 115M HP, zero casts all fight -- for a recording of a Machetaur pull.
+    // Occult Crescent puts every boss on one CFC and runs its FATEs at once: Metamorph idles beside a Machetaur pull.
     var reg = ModuleRegistry.Build(typeof(ValidateProbeModule).Assembly);
     var cands = reg.ForCFC(9001u);
     t.True("the probe duty has a candidate", cands.Count == 1);
@@ -4286,16 +3978,14 @@ t.Section("Which boss the module activates on");
 
 t.Section("Line-of-sight blockers as obstacles");
 {
-    // A probe standing in for a real module's component: the shadows are the safe ground, the blockers are
-    // the objects casting them, and whether you may stand inside one is what decides whether the dodge is
-    // allowed to walk through it.
+    // The shadows are the safe ground and the blockers cast them; whether you may stand inside a blocker decides
+    // whether the dodge may walk through it.
     var origin = new WPos(0f, 0f);
     (WPos, float)[] rocks = [(new WPos(8f, 0f), 2f), (new WPos(-8f, 0f), 2f)];
 
     static AIHints Hint() => new() { Center = new WPos(0f, 0f), Bounds = new ArenaBoundsCircle(30f), PlayerPosition = new WPos(0f, 12f) };
 
-    // default: standing inside a blocker is explicitly safe, so it must NOT become an obstacle -- fencing
-    // the character out of ground the same component just called safe is worse than not knowing about it
+    // default: standing inside a blocker is safe, so it must not become an obstacle
     var standable = new LoSProbe(2001u, blockersImpassable: false, safeInsideHitbox: true);
     standable.Modify(origin, rocks);
     var h1 = Hint();
@@ -4318,12 +4008,10 @@ t.Section("Line-of-sight blockers as obstacles");
     notSafe.AddAIHints(0, null!, PartyRolesConfig.Assignment.Unassigned, h3);
     t.Eq("a blocker you cannot stand in is also an obstacle", h3.TemporaryObstacles.Count, 2);
 
-    // and the routing actually uses them
     var routed = ArenaPathfinder.Solve(h2, DateTime.Now, 5f, 1f, 0f);
     t.True("the solve respects them", !h2.InObstacle(routed.Steer));
 
-    // The whole point, in Treno's shape: the safe ground is the shadow BEHIND a rock, so the rock is
-    // between the player and where they must be. Going there means going around.
+    // Treno's shape: the safe ground is the shadow behind a rock, so the rock is between the player and it.
     var rock = new WPos(0f, 0f);
     var behind = new AIHints { Center = rock, Bounds = new ArenaBoundsCircle(30f), PlayerPosition = new WPos(0f, -10f) };
     behind.TemporaryObstacles.Add(new SDCircle(rock, 3f));
@@ -4345,11 +4033,8 @@ t.Section("Line-of-sight blockers as obstacles");
 
 t.Section("A recording opens with the world as it stands");
 {
-    // Thundergust Griffin shrinks its arena from 29.5 to 20 yalms when its first raidwide resolves, via a
-    // map effect. Map effects are events: a recording started after that one fired never learns it
-    // happened, so the replay runs the whole fight against a floor thirty percent larger than the real
-    // one -- and nothing downstream can tell. Confirmed from recordings: seven Griffin logs carry both
-    // 0x00020001 (shrink) and 0x00080004 (restore); the one begun mid-fight carries only the restore.
+    // Thundergust Griffin shrinks its arena from 29.5 to 20 yalms by map effect (0x00020001 shrinks, 0x00080004
+    // restores). A recording started after it fired never learns of it unless the world carries the state.
     var ws = new WorldState(10_000_000, "test");
     ws.Execute(new WorldState.OpZoneChange(1314, 1064));
     ws.Execute(new WorldState.OpMapEffect(0x17, 0x00020001u));
@@ -4382,9 +4067,7 @@ t.Section("Routing around obstacles");
     var now = DateTime.Now;
     var c = new WPos(0f, 0f);
 
-    // A wall between the player and the only safe ground. Straight-line scoring picks the safe cell and
-    // steers at it -- through the wall. This is the Treno shape: hide behind a boulder, where the very
-    // thing casting the safe shadow is the thing in the way.
+    // A wall between the player and the only safe ground: straight-line scoring steers through it (Treno's boulders).
     var walled = new AIHints { Center = c, Bounds = new ArenaBoundsSquare(20f), PlayerPosition = new WPos(0f, -12f) };
     walled.TemporaryObstacles.Add(new SDRect(c, new WDir(1f, 0f), 8f, 8f, 2.5f)); // a wall running east-west
     walled.AddForbiddenZone(new AOEShapeCircle(6f), new WPos(0f, -12f), default, now.AddSeconds(3));
@@ -4394,8 +4077,7 @@ t.Section("Routing around obstacles");
     t.True("the destination is not inside the wall", !walled.InObstacle(routed.Target));
     t.True("and neither is the point it steers at", !walled.InObstacle(routed.Steer));
 
-    // the steering point is what makes it go round rather than into: it must be reachable in a straight
-    // line from where the character actually is
+    // the steering point must be reachable in a straight line from where the character is
     var grid = new RouteGrid(walled, now.AddSeconds(5), walled.PlayerPosition, 1f, 0f);
     t.True("the steering point is reachable without crossing anything solid",
         grid.Walkable(walled.PlayerPosition, routed.Steer));
@@ -4421,8 +4103,7 @@ t.Section("Routing around obstacles");
     var plain = ArenaPathfinder.Solve(open, now, 5f, 1f, 0f);
     t.True("on open ground the steer point is the destination", plain.Steer.AlmostEqual(plain.Target, 0.01f));
 
-    // danger is crossable, just expensive -- otherwise a line-of-sight fight, where everything except a
-    // few shadows is forbidden, would have no legal route to the next shadow at all
+    // danger is crossable, just expensive: in a line-of-sight fight everything but a few shadows is forbidden
     var gauntlet = new AIHints { Center = c, Bounds = new ArenaBoundsSquare(20f), PlayerPosition = new WPos(0f, -14f) };
     gauntlet.AddForbiddenZone(new AOEShapeRect(4f, 20f), c, default, now.AddSeconds(4)); // a band across the middle
     var through = ArenaPathfinder.Solve(gauntlet, now, 6f, 1f, 0f);
@@ -4440,7 +4121,6 @@ t.Section("A recording ends itself when the fight does");
         d.NoteCombat(false, s);
     t.True("idling before the pull does not end anything", !d.Update(s));
 
-    // pull
     for (var i = 0; i < 5; ++i)
         d.NoteCombat(true, s);
     t.True("nor does being in combat", !d.Update(s));
@@ -4463,8 +4143,7 @@ t.Section("A recording ends itself when the fight does");
     t.True("sustained out of combat ends the recording", ended);
     t.True("and it ends exactly once", !d.Update(s));
 
-    // signalling more than once is harmless: polling the boss's HP every frame means the signal repeats
-    // for as long as it stays dead, and that must not keep pushing the grace period back
+    // polling the boss's HP every frame repeats the signal while it stays dead; that must not push the grace period back
     var poll = new RecordingCompletionDetector(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(8));
     poll.NoteCombat(true, s);
     var stopped = false;
@@ -4483,7 +4162,7 @@ t.Section("A recording ends itself when the fight does");
     t.True("the grace period still applies", !d2.Update(TimeSpan.FromSeconds(1)));
     t.True("then it stops", d2.Update(TimeSpan.FromSeconds(2)));
 
-    // and a detector built without an idle timeout behaves exactly as before
+    // and a detector built without an idle timeout has no idle rule
     var legacy = new RecordingCompletionDetector(TimeSpan.FromSeconds(2));
     legacy.NoteCombat(true, s);
     for (var i = 0; i < 600; ++i)
@@ -4495,10 +4174,8 @@ t.Section("Gaze compression: Eye to Eye at enrage");
 {
     var now = DateTime.Now;
 
-    // Real geometry, from minerva-20260819-200518-Evil-seer.log: four Accursed Orbs parked at the corners
-    // of the arena, each casting SinisterSight from where it stands. The fight adds no mechanics as it
-    // runs on -- it shortens the gaps between the same casts until they overlap -- so "how many at once"
-    // is the entire difficulty curve, and four is where it ends up.
+    // Recorded geometry (Evil Seer): four Accursed Orbs at the arena's corners, each casting SinisterSight. The fight
+    // only shortens the gaps between casts until they overlap, and four at once is where it ends up.
     var orbs = new[] { new WPos(495.9f, -15.9f), new WPos(509.9f, -50f), new WPos(509.9f, -10f), new WPos(495.9f, -44.1f) };
     var stood = new WPos(511.7f, -31f); // where the player actually was, from the same recording
 
@@ -4514,16 +4191,12 @@ t.Section("Gaze compression: Eye to Eye at enrage");
     opening.TryFindBestFacing(now.AddSeconds(1), 0f.Degrees(), out _, out var openHits);
     t.Eq("two overlapping gazes leave a clean facing", openHits, 0);
 
-    // The interesting result, and not the one worth assuming: with all four looking at once this is STILL
-    // solvable. Every orb sat west of where the player stood, so their bearings span well under 270
-    // degrees and the whole eastern arc stays open. Where you stand decides whether a gaze fight is a
-    // facing problem at all.
+    // every orb sits west of where the player stood, so the whole eastern arc stays open
     var allFour = Looking(stood, orbs, now);
     t.True("four at once is still escapable from the east edge",
         allFour.TryFindSafeFacing(now.AddSeconds(1), 0f.Degrees(), out _));
 
-    // Surrounded is the case that has no answer: four eyes at even bearings each forbid 90 degrees, and
-    // 4x90 is the circle. Constructed rather than taken from the log, because the log does not contain it.
+    // Four eyes at even bearings each forbid 90 degrees: the whole circle. Constructed, not recorded.
     var centre = new WPos(0f, 0f);
     var ring = new[] { new WPos(0f, 20f), new WPos(20f, 0f), new WPos(0f, -20f), new WPos(-20f, 0f) };
     var boxed = Looking(centre, ring, now);
@@ -4547,9 +4220,7 @@ t.Section("Gaze compression: Eye to Eye at enrage");
     dense.TryFindBestFacing(now.AddSeconds(1), 0f.Degrees(), out _, out var denseHits);
     t.True("denser gazes degrade rather than fail", denseHits is > 0 and <= 3);
 
-    // A facing looking into one gaze turns CLEAR of its edge -- not one degree past it, which is what the
-    // old 45-degree answer amounted to and what petrified the user on nearly every Eye to Eye cycle
-    // (2026-09-06) -- and still not across the arena.
+    // A facing looking into one gaze turns clear of its edge, not one degree past it (Eye to Eye), and not right round.
     var single = Looking(stood, orbs.Take(1), now);
     var into = Angle.FromDirection(orbs[0] - stood);
     single.TryFindBestFacing(now.AddSeconds(1), into, out var moved, out var oneHits);
@@ -4565,10 +4236,8 @@ t.Section("Gaze compression: Eye to Eye at enrage");
 
 t.Section("CastType maps to the right shape");
 {
-    // Reported from a generated Regnant Chimera draft: two donuts came out as AOEShapeRect(30, 0). A
-    // zero-width rectangle contains nothing, so the mechanic was drawn as literally empty. Cause was this
-    // table -- 8 and 10 were swapped, and a donut in the rect bucket takes its width from XAxisModifier,
-    // which a donut does not have. The table is copied, not derived, so it gets pinned entry by entry.
+    // The cast-type table is copied, not derived. With 8 and 10 swapped, a donut takes its width from XAxisModifier,
+    // which it does not have: Regnant Chimera's donuts as AOEShapeRect(30, 0), which contains nothing.
     static Minerva.Generation.ShapeHint R(byte castType, float range = 30f, float xmod = 8f, string? omen = null)
         => Minerva.Generation.CastTypeShapes.Resolve(castType, range, xmod, omen);
 
@@ -4581,11 +4250,10 @@ t.Section("CastType maps to the right shape");
     t.Eq("12 is a rect", R(12).Kind, Minerva.Generation.ShapeKind.Rect);
     t.Eq("11 is a cross", R(11).Kind, Minerva.Generation.ShapeKind.Cross);
 
-    // the two that were wrong
+    // the two easily swapped
     t.Eq("8 is a CHARGE, not a donut", R(8).Kind, Minerva.Generation.ShapeKind.Charge);
     t.Eq("10 is a DONUT, not a rect", R(10).Kind, Minerva.Generation.ShapeKind.Donut);
 
-    // and the consequence that made it invisible rather than merely wrong
     var donut = R(10, range: 30f, xmod: 0f);
     t.Near("a donut keeps its outer radius", donut.Radius, 30f);
     t.True("and gets a non-zero inner radius to review", donut.InnerRadius > 0f && donut.InnerRadius < donut.Radius);
@@ -4618,9 +4286,7 @@ t.Section("CastType maps to the right shape");
 
 t.Section("Auto-record only fires on the fight you are in");
 {
-    // Reported from the Occult Crescent base camp: auto-record started on a critical encounter happening
-    // across the zone. The encounter director lists every event in the zone, so "a CE is in Battle" was
-    // never evidence that this player was in one -- and that path started a recording on its own.
+    // Occult Crescent's director lists every event in the zone: a CE in Battle elsewhere must not start a recording.
     static Actor Make(ulong id, ActorType type, float x, float z, uint maxHP, bool ally, bool inCombat = true, bool targetable = true)
     {
         var a = new Actor(id, 0x1000u + (uint)id, -1, $"a{id}", 0u, type, new Vector4(x, 0f, z, 0f), 1f,
@@ -4647,8 +4313,8 @@ t.Section("Auto-record only fires on the fight you are in");
     var untargetable = Make(7, ActorType.Enemy, 20f, 10f, 5_000_000u, ally: false, targetable: false);
     t.True("an untargetable boss does not start it", EncounterTrigger.NearbyEngagedBoss(me, [untargetable]) == null);
 
-    // The Lost City of Amdapor, 2026-10-11, synced: 7,300 HP players, a boss at five times that, trash at half. The
-    // HP rule alone never saw a low-level dungeon boss; the game's own flag for the enemy does.
+    // The Lost City of Amdapor, synced: 7,300 HP players, a boss at five times that, trash at half. The
+    // HP rule alone never sees a low-level dungeon boss; the game's own flag for the enemy does.
     var synced = Make(8, ActorType.Player, 0f, 0f, 7_300u, ally: true);
     var gourmand = Make(9, ActorType.Enemy, 8f, 0f, 36_000u, ally: false);
     var sandBat = Make(10, ActorType.Enemy, 4f, 0f, 3_439u, ally: false);
@@ -4669,11 +4335,8 @@ t.Section("Auto-record only fires on the fight you are in");
 
 t.Section("Analytic shape distances agree with their own outline");
 {
-    // Every primitive now reports a real signed distance instead of the +/-1 boolean fallback. A wrong one
-    // is worse than none: it silently mis-scores every cell the dodge considers, and nothing crashes. So
-    // check each against a source that cannot share its mistake -- brute-force distance to the shape's own
-    // Contour(), signed by its own Check(). The two derivations have nothing in common but the geometry.
-    // (A sector distance hand-derived once before was out by 10.5 yalms; only this comparison caught it.)
+    // A wrong signed distance silently mis-scores every cell, so check each primitive against a source that cannot
+    // share its mistake: brute-force distance to its own Contour(), signed by its own Check().
     static float ToContour(WPos p, IReadOnlyList<WPos> poly)
     {
         var best = float.MaxValue;
@@ -4690,11 +4353,9 @@ t.Section("Analytic shape distances agree with their own outline");
         return best;
     }
 
-    // tolerance has to admit the outline's own tessellation error: an arc drawn as N chords sits inside the
-    // true arc by the sagitta, so the polygon reads slightly nearer than the analytic answer
-    // loops override the shape's own Contour for shapes whose outline is not a single closed ring: a donut
-    // is emitted as outer-then-inner in one list, and the bridge between them is a seam the real boundary
-    // does not have. Measuring to that seam would fail the shape for the outline's shortcoming.
+    // The tolerance admits the outline's tessellation error: an arc drawn as chords sits inside the true arc.
+    // loops replaces Contour for a shape that is not one closed ring: a donut's outer-then-inner list has a seam
+    // the real boundary does not.
     void Agrees(string name, AOEShape shape, WPos origin, Angle rot, float span, float tol, IReadOnlyList<WPos>[]? loops = null)
     {
         var worst = 0f;
@@ -4737,15 +4398,13 @@ t.Section("Analytic shape distances agree with their own outline");
     Agrees("donut sector", new AOEShapeDonutSector(5f, 12f, 60f.Degrees()), o, rot, 20f, 0.12f);
     Agrees("tri cone", new AOEShapeTriCone(10f, 30f.Degrees()), o, rot, 18f, 0.12f);
     Agrees("cone with a direction offset", new AOEShapeCone(9f, 40f.Degrees(), 90f.Degrees()), o, rot, 18f, 0.12f);
-    // Lost on the Wind's roaming winds: a 4y tube sweeping 30 degrees either way round an orbit centre 16y
-    // off. The counter-clockwise one is the regression: its end caps used to be drawn as fixed positive
-    // half-turns, which fold back through the body, and the folded outline filled as a wedge on the radar.
+    // Lost on the Wind's roaming winds: a 4y tube sweeping 30 degrees either way round an orbit centre 16y off. End
+    // caps drawn as fixed positive half-turns fold the counter-clockwise one back through its body.
     var orbit = o + new WDir(0f, 16f);
     Agrees("arc capsule, clockwise", new AOEShapeArcCapsule(4f, 30f.Degrees(), orbit), o, rot, 12f, 0.15f);
     Agrees("arc capsule, counter-clockwise", new AOEShapeArcCapsule(4f, -30f.Degrees(), orbit), o, rot, 12f, 0.15f);
 
-    // the corner case that the old max()-only rectangle got wrong: 3 out one way and 4 the other is 5 away,
-    // not 4. Understating it makes the dodge treat clear ground near a corner as marginal.
+    // a max()-only rectangle gets the corner wrong: 3 out one way and 4 the other is 5 away, not 4
     var rectSD = new AOEShapeRect(10f, 5f).Distance(new WPos(0f, 0f), 0f.Degrees());
     // rotation 0 faces south (+Z), so the box spans z in [0,10] and x in [-5,5]
     t.Near("past a corner the distance is the diagonal", rectSD.Distance(new WPos(8f, 14f)), 5f, 0.01f);
@@ -4762,8 +4421,7 @@ t.Section("Analytic shape distances agree with their own outline");
     var crossSD = cross.Distance(new WPos(0f, 0f), 0f.Degrees());
     t.True("inside an arm reads as inside", crossSD.Distance(new WPos(0f, 5f)) < 0f);
     t.True("the diagonal gap between arms is outside", crossSD.Distance(new WPos(6f, 6f)) > 0f);
-    // the arms run out to 10, so from (6,6) the nearest boundary is the flank of an arm, not the inner
-    // corner where they meet -- 4 yalms sideways to either
+    // the arms run out to 10, so from (6,6) the nearest boundary is an arm's flank, 4 yalms sideways, not the inner corner
     t.Near("and measures to the nearer arm's flank", crossSD.Distance(new WPos(6f, 6f)), 4f, 0.01f);
 
     // nothing should still be falling back to the boolean
@@ -4784,8 +4442,7 @@ t.Section("Cast budget and lead time");
     var now = DateTime.Now;
     var me = new WPos(0f, 0f);
 
-    // "Is this spot safe for eight seconds so I can hardcast a raise?" -- the question a healer has to
-    // answer before committing, and one a present-tense safe/unsafe flag cannot.
+    // What a healer asks before hardcasting a raise: is this spot safe for eight seconds?
     var clear = new AIHints { Center = me, Bounds = new ArenaBoundsCircle(20f), PlayerPosition = me };
     t.True("nothing pending means cast anything", clear.MaxCastTime(now) == float.MaxValue);
 
@@ -4794,8 +4451,7 @@ t.Section("Cast budget and lead time");
     elsewhere.AddForbiddenZone(new AOEShapeCircle(4f), new WPos(15f, 0f), default, now.AddSeconds(5));
     t.True("an AOE we are not standing in does not shorten the cast", elsewhere.MaxCastTime(now) == float.MaxValue);
 
-    // one landing on us does, and the walk out is charged for: 10y circle, we are dead centre, so 10y of
-    // escape at 6 y/s is 1.67s of the 6s we had
+    // the walk out is charged for: dead centre of a 10y circle, 10y at 6 y/s is 1.67s of the 6s
     var onUs = new AIHints { Center = me, Bounds = new ArenaBoundsCircle(20f), PlayerPosition = me };
     onUs.AddForbiddenZone(new AOEShapeCircle(10f), me, default, now.AddSeconds(6));
     t.Near("leaving costs time, so the budget is less than the countdown", onUs.MaxCastTime(now, 0f, 6f), 6f - (10f / 6f), 0.2f);
@@ -4837,8 +4493,7 @@ t.Section("Uptime is a band, not a point");
     var now = DateTime.Now;
     var boss = new WPos(0f, 0f);
 
-    // Roles do not share a definition of uptime. Scoring everyone against melee reach is what walks a
-    // caster into a boss's melee band to save a yard of travel on a dodge.
+    // Roles do not share a definition of uptime: scored against melee reach, a caster is walked into the melee band.
     t.True("a tank shares the melee band", RangeBand.DefaultFor(Role.Tank) == RangeBand.Melee);
     t.True("as does a melee dps", RangeBand.DefaultFor(Role.Melee) == RangeBand.Melee);
     t.True("a healer shares the backline's", RangeBand.DefaultFor(Role.Healer) == RangeBand.Ranged);
@@ -4853,9 +4508,8 @@ t.Section("Uptime is a band, not a point");
     t.Near("its floor included", UptimeGoal.For(fatBoss, Role.Ranged).MinRange, 16f);
     t.True("and the ring it walks to", UptimeGoal.For(fatBoss, Role.Ranged).Aim == (19f, 21f));
 
-    // A destination already being walked to is kept until reached -- unless it has stopped leading to uptime.
-    // Cresceregina, 2026-09-26: the rim cell Korha was given 56y out, 30y from the boss, was walked back to after he
-    // had reached the boss by hand. Recorded geometry: the boss's hitbox is 7 yalms, Korha is a tank.
+    // A destination being walked to is kept until reached, unless it no longer leads to uptime. Cresceregina (7y
+    // hitbox): a tank's rim cell committed 56y out, 30y from the boss, and the toon since brought to the boss by hand.
     {
         var regina = new Actor(2ul, 0x4D63u, -1, "Cresceregina", 0u, ActorType.Enemy, new Vector4(140.7f, 0f, -708.1f, 0f), hitboxRadius: 7f);
         var tank = UptimeGoal.For(regina, Role.Tank);
@@ -4886,12 +4540,11 @@ t.Section("Uptime is a band, not a point");
         t.True("nor with nothing named", UptimeTargeting.InteractGoal(null, soloDuty: false) == null);
     }
 
-    // How far a boss in the open is walked to.
     t.True("a boss in the open is walked to from inside the plain leash only", UptimeTargeting.LeashFor(30f, followedOpenFieldBoss: false) == 30f);
     t.True("one the toon was already on is followed twice as far (Frostmane's 26y charge)", UptimeTargeting.LeashFor(30f, followedOpenFieldBoss: true) == 60f);
 
     // A floor too big to search every frame: the route search stops a dodge's reach from the player, and goes on to the
-    // whole floor only when nothing nearer will do (Provenance Watcher, 2026-12-12: 27-40ms a frame while in danger).
+    // whole floor only when nothing nearer will do (Provenance Watcher: 27-40ms a frame while in danger).
     {
         var middle = new WPos(0f, 0f);
         AIHints Big(float zoneRadius, double firesIn)
@@ -4917,21 +4570,20 @@ t.Section("Uptime is a band, not a point");
 
     // Who walks to uptime at all. Solo, a caster only dodges; a solo duty is dodge-only for everyone.
     t.True("a caster in a group walks its band", UptimeTargeting.Walks(Role.Ranged, soloDuty: false, groupMembers: 3));
-    t.True("and so does one with a Trust or Duty Support party (The Porta Decumana, 2026-09-27)", UptimeTargeting.Walks(Role.Ranged, soloDuty: false, groupMembers: 3));
+    t.True("and so does one with a Trust or Duty Support party (The Porta Decumana)", UptimeTargeting.Walks(Role.Ranged, soloDuty: false, groupMembers: 3));
     t.True("a caster alone only dodges", !UptimeTargeting.Walks(Role.Ranged, soloDuty: false, groupMembers: 0));
     t.True("nor does a healer alone", !UptimeTargeting.Walks(Role.Healer, soloDuty: false, groupMembers: 0));
     t.True("nor anyone whose role is unknown", !UptimeTargeting.Walks(Role.None, soloDuty: false, groupMembers: 0));
     t.True("a melee alone still closes to reach", UptimeTargeting.Walks(Role.Melee, soloDuty: false, groupMembers: 0));
     t.True("and so does a tank", UptimeTargeting.Walks(Role.Tank, soloDuty: false, groupMembers: 0));
-    t.True("in a solo duty a melee or tank walks to the boss (A Requiem for Heroes, 2026-09-30)", UptimeTargeting.Walks(Role.Melee, soloDuty: true, groupMembers: 0)
+    t.True("in a solo duty a melee or tank walks to the boss (A Requiem for Heroes)", UptimeTargeting.Walks(Role.Melee, soloDuty: true, groupMembers: 0)
         && UptimeTargeting.Walks(Role.Tank, soloDuty: true, groupMembers: 0));
     t.True("a ranged one only dodges there, group or not", !UptimeTargeting.Walks(Role.Ranged, soloDuty: true, groupMembers: 3)
         && !UptimeTargeting.Walks(Role.Healer, soloDuty: true, groupMembers: 0));
     t.True("a role-play kit decides the role by its reach: Hien's is melee", UptimeTargeting.KitRole(Role.Ranged, 3f) == Role.Melee);
     t.True("Y'shtola's ranged", UptimeTargeting.KitRole(Role.Tank, 25f) == Role.Ranged);
     t.True("and with no kit the job's role stands", UptimeTargeting.KitRole(Role.Healer, 0f) == Role.Healer);
-    // positionals: a mob attacking you turns to face you, so its rear is never reachable (The Will of the Moon,
-    // 2026-09-30: a ninja circled Sadu for 28.7s)
+    // a mob attacking you turns to face you, so its rear is never reachable (The Will of the Moon: a ninja circling Sadu)
     var sadu = new Actor(0x4000000A7, 0xA7u, 0, "Sadu", 0, ActorType.Enemy, new Vector4(0, 0, 0, 0));
     sadu.TargetID = 0x100000A8;
     t.True("the mob on you: no side is worth walking to", UptimeTargeting.PositionalWorthWalking(Positional.Rear, sadu, 0x100000A8) == Positional.Any);
@@ -4977,8 +4629,7 @@ t.Section("Uptime is a band, not a point");
 
         var close = Walk(new WPos(0f, 3f), Role.Ranged, RangeBand.Ranged);
         t.True($"a caster too close walks out to preferred (stopped at {Edge(close.End):0.0}y)", Edge(close.End) >= 11f && Edge(close.End) <= 13f);
-        // straight out to within the solver's grid: the ring cell nearest the line can sit up to half a cell's diagonal
-        // off it, and the grid is not aligned to whole yalms (it starts at the arena's centre minus its radius)
+        // the ring cell nearest the line can sit half a cell's diagonal off it, and the grid is not aligned to whole yalms
         t.True($"straight out from the boss's centre (x {close.End.X:0.00} off the line)", MathF.Abs(close.End.X) <= 0.71f && close.End.Z > 0f);
 
         t.Eq("a caster inside the band but off preferred is left alone", Walk(new WPos(0f, 15f), Role.Ranged, RangeBand.Ranged).Frames, 0);
@@ -5022,10 +4673,8 @@ t.Section("Uptime is a band, not a point");
         t.True("with the walk still under way afterwards, to resume", resumed.Walking);
     }
 
-    // Casters stay with the group. A minimum measured from the boss alone ran casters away from their own party: the
-    // melee stack on the boss, the boss steps toward the group, the caster is under its minimum and walks out, and the
-    // boss follows. The user, 2026-09-25: "ranged and casters need to stay with the group, not continue to run away
-    // from the group to maintain min distance."
+    // A minimum measured from the boss alone runs casters away from their party: the boss steps toward the melee
+    // stack, the caster is under its minimum and walks out, and the boss follows.
     {
         var ranged = RangeBand.Ranged;
         t.True("with the group on the boss, the minimum comes in to meet it", ranged.FollowGroup(2f).Normalized() is { Min: 2f, Max: 15f });
@@ -5073,9 +4722,8 @@ t.Section("Uptime is a band, not a point");
             EdgeOf(drifted.End) >= withGroup.Low - 0.01f && EdgeOf(drifted.End) <= withGroup.High + 0.01f && withGroup.High < 5f);
     }
 
-    // The route grids of one solve share one measurement of which zones touch which cell (AIHints.ZoneTouches):
-    // Elm Gigas, 2026-09-26, seven grids re-measuring 32 capsules were 34ms of a 36ms solve. The risk is a stale
-    // answer, so: a zone added after a solve, and a same-sized zone list after Clear, are both measured afresh.
+    // The route grids of one solve share one measurement of which zones touch which cell (AIHints.ZoneTouches); on Elm
+    // Gigas, re-measuring cost 34ms of a 36ms solve. The risk is a stale answer after a zone is added or after Clear.
     {
         var h = new AIHints { Center = new WPos(0f, 0f), Bounds = new ArenaBoundsCircle(30f), PlayerPosition = new WPos(0f, 0f) };
         h.AddForbiddenZone(new AOEShapeCircle(6f), new WPos(0f, 0f), default, now.AddSeconds(3d));
@@ -5097,10 +4745,8 @@ t.Section("Uptime is a band, not a point");
         t.True($"and after Clear, a new list of the same size is measured afresh ({fresh.Target.ToVec2().Length():0.0}y out of a 12y circle)",
             fresh.Found && fresh.Target.ToVec2().Length() >= 12f);
 
-        // ... and after Clear with nothing left at all. The cached zone list was emptied but not the per-cell answers,
-        // so zero zones "matched" zero and the old answers came back, pointing at zones that no longer existed. With
-        // no zones the grid is built only for a character off the floor -- knocked out, or in a barrier margin -- so
-        // it threw ArgumentOutOfRangeException every frame someone stood there (the roommate's box, 2026-09-27).
+        // after Clear with nothing left, zero zones must not match zero and bring the old per-cell answers back; with
+        // no zones the grid is built only for a character off the floor
         var outside = new WPos(0f, 32f);
         h.Clear();
         h.PlayerPosition = outside;
@@ -5121,9 +4767,7 @@ t.Section("Uptime is a band, not a point");
         t.True("and after Clear with no zones left, a character off the floor is walked back in instead of throwing", !threw && quiet.Found);
     }
 
-    // Never walk into a hit to escape a later one. Alabaster Blade, 2026-09-26: four Occult Aero lines boxed Korha
-    // into a 10x10 pocket, firing in 0.7s; a tornado landed on the pocket, firing in 4.7s; and the dodge walked
-    // thirteen yalms across a line to get clear of the tornado and was mid-line when it fired.
+    // Alabaster Blade: four Occult Aero lines firing in 0.7s box the toon into a 10x10 pocket a tornado hits at 4.7s.
     {
         var h = new AIHints { Center = new WPos(0f, 0f), Bounds = new ArenaBoundsCircle(30f), PlayerPosition = new WPos(0f, 0f) };
         var linesFire = now.AddSeconds(0.6d);
@@ -5152,8 +4796,7 @@ t.Section("Uptime is a band, not a point");
         t.True($"and a circle about to go off underfoot is still escaped ({escape.Target.ToVec2().Length():0.0}y out)",
             escape.NeedToMove && escape.Found && escape.Target.ToVec2().Length() >= 4f);
 
-        // ground already live is crossed at a price, not refused: a puddle ringing the character is stepped over to escape
-        // a circle about to fire underfoot, rather than holding inside the circle
+        // live ground is crossed at a price: a puddle ringing the character is stepped over to escape a circle underfoot
         h.Clear();
         h.PlayerPosition = new WPos(0f, 0f);
         h.AddForbiddenZone(new AOEShapeCircle(6f), new WPos(0f, 0f), default, now.AddSeconds(3d));
@@ -5170,10 +4813,8 @@ t.Section("Uptime is a band, not a point");
         t.True("holding uptime is per frame: Clear lets go of it", !held.UptimeHeld);
     }
 
-    // Stand near a point: every healer dead and a Phoenix Down that reaches fifteen yalms. The request becomes the
-    // uptime goal -- a point, no hitbox, no band -- so the character walks into range of the corpse and stays there
-    // instead of being pulled back to the boss. Appalling Behavior, 2026-09-25: the one toon able to Phoenix Down
-    // was out of range, and the corpse lay there for three and a half minutes.
+    // Every healer dead and a Phoenix Down that reaches fifteen yalms: the request becomes the uptime goal (a point,
+    // no hitbox, no band), so the character walks into range of the corpse and stays there.
     {
         var corpse = new WPos(0f, 20f);
         var near = new UptimeGoal(corpse, default, 12f);
@@ -5198,21 +4839,20 @@ t.Section("Uptime is a band, not a point");
             walked.Frames > 0 && (walked.End - corpse).Length() <= 12.01f && (walked.End - corpse).Length() >= 10f);
         t.Eq("one already in range stays where it is", WalkTo(new WPos(3f, 12f)).Frames, 0);
 
-        // danger still wins: with a puddle about to go off across the way, the walk waits for it rather than cutting
-        // through -- the same rule as any walk back to uptime, and it resumes the frame the ground clears
+        // danger still wins: the walk waits for a puddle about to go off across the way and resumes when the ground clears
         var burning = WalkTo(new WPos(0f, -8f), h => h.AddForbiddenZone(new AOEShapeCircle(8f), new WPos(0f, 9f), default, now.AddSeconds(3d)));
         t.True("and a telegraph across the way is waited out, not walked through", burning.Frames == 0 && burning.End == new WPos(0f, -8f));
     }
 
-    // inside the band every cell is equally good for uptime, so the dodge spends its budget on safety. This goal is
-    // built by hand and so has no floor; the one UptimeGoal.For gives a backline job does (see the caster tests).
+    // Inside the band every cell is equally good for uptime. This hand-built goal has no floor; the one
+    // UptimeGoal.For gives a backline job does.
     var caster = new UptimeGoal(boss, default, 15f);
     t.Near("with no floor, dead on the boss is inside a caster's band", caster.ExcessRange(boss), 0f);
     t.Near("so is 14 yalms out", caster.ExcessRange(new WPos(0f, 14f)), 0f);
     t.Near("the band edge is still inside it", caster.ExcessRange(new WPos(0f, 15f)), 0f);
     t.Near("and 20 yalms is five outside", caster.ExcessRange(new WPos(0f, 20f)), 5f);
 
-    // the point of the change: a caster dodging a small AOE must not be dragged to the boss to do it
+    // a caster dodging a small AOE must not be dragged to the boss to do it
     var hints = new AIHints { Center = boss, Bounds = new ArenaBoundsCircle(30f), PlayerPosition = new WPos(0f, 12f) };
     hints.AddForbiddenZone(new AOEShapeCircle(3f), new WPos(0f, 12f), default, now.AddSeconds(2));
     var dodged = ArenaPathfinder.Solve(hints, now, 5f, 1f, 0f, caster);
@@ -5238,9 +4878,8 @@ t.Section("Uptime is a band, not a point");
 
 t.Section("Arena footprint (no-module fallback bounds)");
 {
-    // The reported failure: with no boss module the dodge gets a fixed box centred on the player -- BMR a
-    // 60x60 square, Minerva a 30y circle. Standing at a platform edge, half that box hangs over the drop,
-    // so the far side of an edge-hugging AOE looks like clear ground and the character is steered off.
+    // With no boss module the dodge gets a fixed box centred on the player (BMR a 60x60 square, Minerva a 30y
+    // circle); at a platform edge half of it hangs over the drop and reads as clear ground.
     var fp = new ArenaFootprint();
     t.True("nothing observed yet means no estimate", !fp.TryEstimate(out _, out _));
 
@@ -5263,9 +4902,7 @@ t.Section("Arena footprint (no-module fallback bounds)");
     // 18y of spread each way plus the 2y margin -- Radius is the circumradius, so check the extent itself
     t.Near("extent tracks the observed spread plus a small margin", ((ArenaBoundsRect)bounds).HalfWidth, 20f, 0.5f);
 
-    // The whole point. Standing at the east edge, a dodge 12y further east is over the drop. The estimate
-    // knows where the platform ends because nobody has ever stood out there; the player-centred fallback
-    // has no idea and calls it clear ground.
+    // At the east edge, a dodge 12y further east is over the drop: nobody has ever stood out there.
     var atEdge = new WPos(118f, 100f);
     var overTheDrop = new WPos(130f, 100f);
     t.True("standing at the edge is still inside the estimate", bounds.Contains(center, atEdge));
@@ -5289,8 +4926,7 @@ t.Section("Arena footprint (no-module fallback bounds)");
 
 t.Section("Line-of-sight safe zones");
 {
-    // Treno's mechanic in miniature: a boss at the centre, boulders around it, each casting a shadow you can
-    // hide in. Check() has always known about all of them; the drawing only ever showed the first.
+    // Treno in miniature: a boss at the centre and boulders around it, each casting a shadow you can hide in.
     var origin = new WPos(84f, 370f);
     Shape[] shadows =
     [
@@ -5328,7 +4964,6 @@ t.Section("Line-of-sight safe zones");
 
 t.Section("Custom shapes + arenas");
 {
-    // Shape containment: a rotated-agnostic square, a regular polygon, and a cross
     var square = new Square(new WPos(0, 0), 10f);
     t.True("square contains an interior point", square.Contains(new WPos(5, -5)));
     t.True("square excludes an exterior point", !square.Contains(new WPos(11, 0)));
@@ -5353,7 +4988,6 @@ t.Section("Custom shapes + arenas");
     var inverted = new AOEShapeCustom([new Circle(new WPos(0, 0), 6f)], invertForbiddenZone: true);
     t.True("inverted custom AOE is safe inside, dangerous outside", inverted.Check(new WPos(50, 50), default, default) && !inverted.Check(new WPos(0, 0), default, default));
 
-    // more operand shapes: ellipse, donut segment, capsule
     var ellipse = new Ellipse(new WPos(0, 0), 10f, 4f, 24);
     t.True("ellipse contains a point along its long axis", ellipse.Contains(new WPos(9, 0)));
     t.True("ellipse excludes a point along its short axis past the radius", !ellipse.Contains(new WPos(0, 5)));
@@ -5366,9 +5000,6 @@ t.Section("Custom shapes + arenas");
     t.True("capsule excludes a point beyond its rounded end", !capsule.Contains(new WPos(0, 13)));
 }
 
-// ---------------------------------------------------------------------------
-// 9c-quater. GameSync data spine: party slots + class/role (drives Raid.* + role logic)
-// ---------------------------------------------------------------------------
 t.Section("Party + class/role sync");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -5391,7 +5022,6 @@ t.Section("Party + class/role sync");
     ws.Party.PlayerInstanceID = tank;
     t.Eq("party Player() resolves the POV", (long)ws.Party.Player()!.InstanceID, (long)tank);
 
-    // model-state + action-timeline ops raise their events (which ModuleBase fans out to component hooks)
     byte gotModel = 0;
     ushort gotTimeline = 0;
     ws.Actors.ModelStateChanged.Subscribe((a, s) => gotModel = s);
@@ -5404,7 +5034,6 @@ t.Section("Party + class/role sync");
     t.Eq("model-state op fires its event", gotModel, (byte)7);
     t.Eq("action-timeline op fires its event", gotTimeline, (ushort)0x123);
 
-    // event-object / renderflags / event-state ops fire their events and persist where applicable
     byte gotEventState = 0;
     ushort gotEState = 0;
     uint gotEAnim = 0;
@@ -5425,9 +5054,6 @@ t.Section("Party + class/role sync");
     t.Eq("renderflags event carries the value", gotRender, 0x40);
 }
 
-// ---------------------------------------------------------------------------
-// 9d. Replay validation: does the module cover the fight? (drawn / hinted / uncovered)
-// ---------------------------------------------------------------------------
 t.Section("Replay validation");
 {
     var reg = ModuleRegistry.Build(typeof(RegisteredTestModule).Assembly);
@@ -5461,9 +5087,6 @@ t.Section("Replay validation");
     Console.WriteLine("\n--- validation ---\n" + result.Render());
 
 
-// ---------------------------------------------------------------------------
-// 9e. Recording retention: what a purge may and may not delete
-// ---------------------------------------------------------------------------
 t.Section("Recording retention");
 {
     var now = new DateTime(2026, 9, 18, 12, 0, 0, DateTimeKind.Utc);
@@ -5489,7 +5112,6 @@ t.Section("Recording retention");
     t.Eq("by size, oldest go until it fits", bySize.Count, 2);
     t.True("the cap is the reason", bySize[0].Reason.Contains("250 MB"));
 
-    // the guards
     t.True("the newest recording is never deleted",
         ReplayRetention.Plan(folder, 1, 1, now).All(d => d.Path != "newest.log"));
     var everythingIsOld = new List<ReplayRetention.Entry> { Rec("only.log", 400, 900) };
@@ -5502,8 +5124,7 @@ t.Section("Recording retention");
     t.Eq("no recording is deleted twice", both.Select(d => d.Path).Distinct().Count(), both.Count);
     t.Eq("size describes the folder", ReplayRetention.Describe(2, 3 * ReplayRetention.BytesPerMB), "2 recordings, 3 MB");
 
-    // The rule that matches how the pile really goes stale: a recording made before the recorder captured what it
-    // captures today cannot answer what a new one can, whatever its age.
+    // A recording made before the recorder captured what it captures today cannot answer what a new one can.
     ReplayRetention.Entry Stamped(string name, int daysOld, int mb, int revision)
         => new(name, mb * ReplayRetention.BytesPerMB, now.AddDays(-daysOld), revision);
     var mixed = new List<ReplayRetention.Entry>
@@ -5530,9 +5151,7 @@ t.Section("Recording retention");
     t.Eq("and something that is not a replay is not one", ReplayParser.RevisionOf("hello"), 0);
 }
 
-    // A raidwide cannot hit the dead, and "everyone" meant every party member seen. Ultima the High Seraph,
-    // 2026-09-15: Ultimate Illusion ticked 38 times on 16 players at once with one party member dead, and every
-    // tick was reported as a module gap.
+    // A raidwide cannot hit the dead (Ultima the High Seraph's Ultimate Illusion, with one party member dead).
     {
         const ulong pov = 0x10000AA1, mate = 0x10000AA2, corpse = 0x10000AA3;
         var raid = new List<(long, WorldState.Operation)>();
@@ -5555,8 +5174,7 @@ t.Section("Recording retention");
         wide.Targets.Add(new ActorCastEvent.Target(mate, damage));
         Raid(new ActorState.OpCastEvent(boss, wide));
 
-        // An allied NPC healing you is not a hit. The Bozja Incident, 2026-09-15: the Scions' Succor and Helios
-        // accounted for 20 of Varis yae Galvus's 44 "hits".
+        // An allied NPC healing you is not a hit (The Bozja Incident: the Scions' Succor and Helios).
         var friend = 0x40000C99UL;
         Raid(new ActorState.OpCreate(friend, 0x2D7A, 9, "Alphinaud", 0, ActorType.Enemy, new Vector4(0, 0, 0, 0), 0.5f, default, true, true, 0));
         var heal = new ActorCastEvent(ActionID.MakeSpell(104u), pov, default, default, 8u);
@@ -5570,9 +5188,6 @@ t.Section("Recording retention");
     }
 }
 
-// ---------------------------------------------------------------------------
-// 10. Recording lifecycle: only positive completion can stop a recording
-// ---------------------------------------------------------------------------
 t.Section("Recording auto-stop");
 {
     var detector = new RecordingCompletionDetector(TimeSpan.FromSeconds(2));
@@ -5593,9 +5208,6 @@ t.Section("Recording auto-stop");
     t.True("manual stop/reset clears a pending completion", !detector.CompletionPending && !detector.Update(TimeSpan.FromMinutes(10)));
 }
 
-// ---------------------------------------------------------------------------
-// 11. Phase machine: transitions advance phases, swapping components on enter/exit
-// ---------------------------------------------------------------------------
 t.Section("Phase machine");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -5605,16 +5217,13 @@ t.Section("Phase machine");
     var module = new PhaseTestModule(ws, ws.Actors.Find(boss)!) { Arena = new NullArena() };
     module.BuildStates();
 
-    // enters phase 0 on build: P1's component is on, P2's is not
     t.Eq("starts in phase 0", module.CurrentPhase, 0);
     t.NotNull("phase 0 component active on enter", module.FindComponent<PhaseAComp>());
     t.True("phase 1 component not yet active", module.FindComponent<PhaseBComp>() == null);
 
-    // trigger absent -> Update holds the phase
     module.Update();
     t.Eq("no transition without the trigger", module.CurrentPhase, 0);
 
-    // the phase-2 boss form appears (targetable) -> next Update advances and swaps components
     const ulong boss2 = 0x400000202;
     ws.Execute(new ActorState.OpCreate(boss2, 0xBEEF, 1, "Boss2", 0, ActorType.Enemy, new Vector4(0, 0, 0, 0), 8f, default, true, false, 0));
     module.Update();
@@ -5622,7 +5231,7 @@ t.Section("Phase machine");
     t.NotNull("phase 1 component active after transition", module.FindComponent<PhaseBComp>());
     t.True("phase 0 component deactivated on exit", module.FindComponent<PhaseAComp>() == null);
 
-    // map-effect observation (what TransitionOnMapEffect polls): records seen (index,state) pairs
+    // what TransitionOnMapEffect polls
     ws.Execute(new WorldState.OpMapEffect(7, 2));
     t.True("module records a seen map effect", module.SawMapEffect(7, 2));
     t.True("an unseen map effect is not reported", !module.SawMapEffect(7, 9));
@@ -5630,10 +5239,7 @@ t.Section("Phase machine");
     module.Dispose();
 }
 
-// ---------------------------------------------------------------------------
-// 13. Offline validation round trip: recorder -> parser -> validator
-//     This is the path `minerva-validate` (and /mine -> Replay -> Validate) runs on, with no game.
-// ---------------------------------------------------------------------------
+// The path minerva-validate (and /mine, Replay, Validate) runs on, with no game.
 t.Section("Offline validation round trip");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -5669,10 +5275,8 @@ t.Section("Offline validation round trip");
         Tick(20);
     }
 
-    // a ground-targeted cast's landing spot must survive record -> parse. Without it a replay can only fall
-    // back to the caster's position, so a puddle placed by a helper parked at the arena centre replays at the
-    // centre instead of where it hit — and every location-derived signal (exaflare spread, concentric rings,
-    // the arena estimate) reads zero movement.
+    // A ground-targeted cast's landing spot must survive record and parse, or a puddle placed by a helper parked at
+    // the arena centre replays at the centre.
     {
         var locWs = new WorldState(10_000_000, "test");
         var locOut = new StringWriter();
@@ -5704,8 +5308,7 @@ t.Section("Offline validation round trip");
         t.True("legacy cast has no landing spot", legacyLoc == default);
     }
 
-    // the game's interruptible flag must survive record -> parse, so a recording can confirm or refute a module that
-    // calls a cast interruptible. Both values, so a parser that always read true would fail too.
+    // the game's interruptible flag must survive record and parse; both values, so a parser that always read true fails
     {
         var intWs = new WorldState(10_000_000, "test");
         var intOut = new StringWriter();
@@ -5731,8 +5334,7 @@ t.Section("Offline validation round trip");
         t.True("and reads its cast as not interruptible", preFlagCast?.Value?.Interruptible == false);
     }
 
-    // cast events carry the per-target effect list the game sends; it must survive record -> parse.
-    // Older recordings have no target section at all, so the parser must still accept those.
+    // cast events carry the per-target effect list the game sends; older recordings have no target section
     {
         var evWs = new WorldState(10_000_000, "test");
         var evOut = new StringWriter();
@@ -5773,9 +5375,7 @@ t.Section("Offline validation round trip");
 
     var result = ReplayValidator.Validate(timeline, registry);
     t.Eq("validator picked the right module", result.ModuleName, "ValidateProbeModule");
-    // Duty Support NPCs run full job rotations. Counting their casts as enemy actions put 21 of them into
-    // one Treno report's uncovered list, against 2 real ones -- and this report is the module loop's
-    // pass/fail signal, so noise in it is not cosmetic.
+    // Duty Support NPCs run full job rotations, and their casts are not enemy actions.
     t.Eq("validator saw both enemy casts and neither ally cast", result.EnemyActions, 2);
     t.True("a Duty Support cast is not an uncovered mechanic",
         !result.UncoveredMechanics.Contains(3333u) && !result.UncoveredVisuals.Contains(3333u));
@@ -5785,9 +5385,6 @@ t.Section("Offline validation round trip");
     t.True("render produces a report", result.Render().Length > 0);
 }
 
-// ---------------------------------------------------------------------------
-// Party roles from an external roster
-// ---------------------------------------------------------------------------
 t.Section("Party roles");
 {
     const string full = """
@@ -5813,8 +5410,7 @@ t.Section("Party roles");
     t.Eq("unplaceable member is skipped", partial.Count, 1);
     t.Eq("the placed one still resolves", partial[1], PartyRolesConfig.Assignment.MT);
 
-    // Two members claiming one slot means the sides disagree; sending both to one tower is worse
-    // than sending nobody, so the slot is dropped entirely.
+    // Two members claiming one slot: sending both to one tower is worse than sending nobody, so the slot is dropped.
     var clash = PartyRoleRoster.Parse("""[{"contentId":1,"role":"H1"},{"contentId":2,"role":"H1"},{"contentId":3,"role":"MT"}]""");
     t.True("a duplicated slot is dropped from both", !clash.ContainsKey(1) && !clash.ContainsKey(2));
     t.Eq("unaffected slots survive the clash", clash[3], PartyRolesConfig.Assignment.MT);
@@ -5832,13 +5428,8 @@ t.Section("Party roles");
 }
 
 
-// ---------------------------------------------------------------------------
-// Encounter config: group assignments and persistence
-//
-// These decide which half of the party a raid module sends where, so a wrong answer is not a cosmetic
-// bug -- it walks four people into the mechanic. The validation rules are the part worth pinning: each
-// flavour must reject an arrangement it cannot resolve rather than resolve it half way.
-// ---------------------------------------------------------------------------
+// These decide which half of the party a raid module sends where: each flavour must reject an arrangement it
+// cannot resolve rather than resolve it half way.
 t.Section("Encounter config");
 {
     // Unique: all eight spots taken exactly once
@@ -5909,12 +5500,7 @@ t.Section("Encounter config");
 }
 
 
-// ---------------------------------------------------------------------------
-// Positioning primitives added for the Ultimates
-//
-// These decide where the auto-dodge sends you, so the sign convention is the whole game: negative means
-// forbidden. An inverted shape that got its sign backwards forbids exactly the safe spot.
-// ---------------------------------------------------------------------------
+// Negative means forbidden: an inverted shape with its sign backwards forbids exactly the safe spot.
 t.Section("Ultimate positioning primitives");
 {
     var c = new WPos(100f, 100f);
@@ -5953,14 +5539,11 @@ t.Section("Ultimate positioning primitives");
     t.Near("ClosestInRange snaps up to the near edge", 10f.Degrees().ClosestInRange(min, max).Deg, 30f);
     t.Near("ClosestInRange leaves an angle already inside alone", 45f.Degrees().ClosestInRange(min, max).Deg, 45f);
 
-    // Ray/circle intersection, used for arena-edge and melee-ring spot picking. It returns the distance to
-    // where the ray LEAVES the circle (the far root), not where it enters -- that is what a bounds cast
-    // wants: "how far can I travel this way before I am clear".
+    // Ray/circle intersection returns the distance to where the ray leaves the circle (the far root), not where it enters.
     var hit = Intersect.RayCircle(c - new WDir(10f, 0f), new WDir(1f, 0f), c, 3f);
     t.Near("ray/circle returns the exit distance, not the entry", hit, 13f, 0.05f);
     t.True("ray pointing away misses", Intersect.RayCircle(c - new WDir(10f, 0f), new WDir(-1f, 0f), c, 3f) == float.MaxValue);
 
-    // Enmity ordering is a guess, and the guess has to put the tank first
     t.Eq("BitMask folds with a shift", (new BitMask(0b1010_0000) >> 4).Raw, 0b1010ul);
     t.True("BitMask.Any is false when empty", !default(BitMask).Any());
 
@@ -5975,14 +5558,9 @@ t.Section("Ultimate positioning primitives");
 }
 
 
-// ---------------------------------------------------------------------------
-// Counter-rotating rings (Occult Crescent necromancer)
-//
-// Two concentric bands of ground AOE with a few openings, turning in opposite directions. They stop, and
-// anything not in an opening dies outright. The property under test is that the component answers about
-// the moment it RESOLVES, not the moment you are looking at it: an opening drawn where it is now walks you
-// into a wall, and on an instant kill that is fatal advice.
-// ---------------------------------------------------------------------------
+// Occult Crescent necromancer: two concentric bands of ground AOE with a few openings, turning opposite ways; when
+// they stop, anything not in an opening dies. The component answers for the moment it resolves, not for where an
+// opening is now.
 t.Section("Counter-rotating rings");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -6016,18 +5594,14 @@ t.Section("Counter-rotating rings");
         return false;
     }
 
-    // Where the inner opening STARTED (due north, 5y out) is a wall by the time it stops -- this is the
-    // whole point of the component.
+    // Where the inner opening started (due north, 5y out) is a wall by the time it stops.
     t.True("the spot that looks safe now is lethal at resolve", Forbidden(center + new WDir(0f, 5f)));
 
-    // Where it will BE is safe.
     t.True("the projected inner opening is safe", !Forbidden(center + (90f.Degrees().ToDirection() * 5f)));
 
-    // ...and the outer band's opening has gone the other way, so the same bearing is lethal further out.
     t.True("counter-rotation puts the outer wall at the inner opening's bearing", Forbidden(center + (90f.Degrees().ToDirection() * 15f)));
     t.True("the projected outer opening is safe", !Forbidden(center + ((-90f).Degrees().ToDirection() * 15f)));
 
-    // Outside every band is untouched: the rings do not claim ground they do not cover
     t.True("beyond the outer radius is not forbidden", !Forbidden(center + new WDir(0f, 30f)));
 
     // Nothing is claimed before the module says when it lands
@@ -6045,11 +5619,8 @@ t.Section("Counter-rotating rings");
     open.Update();
     t.Eq("fully-open band forbids nothing", open.ActiveAOEs(0, null!).Length, 0);
 
-    // ---- the centre is always lethal, and that is a trap for UPTIME, not for dodging ----
-    //
-    // The boss stands in the middle, so melee range is inside the kill circle. BossmodReborn's stick-to-
-    // target range walks people in. Minerva must not: the core is published with no activation time, which
-    // makes it forbidden *now* rather than when the rings stop, and the uptime pass skips forbidden cells.
+    // The boss stands in the middle, so melee range is inside the kill circle. The core is published with no
+    // activation time, which forbids it now rather than when the rings stop, and the uptime pass skips forbidden cells.
     {
         var lethal = new CounterRotatingRings(new TestRingModule(ws, center));
         lethal.Center = center;
@@ -6076,18 +5647,13 @@ t.Section("Counter-rotating rings");
         var solved = ArenaPathfinder.Solve(hints, ws.CurrentTime, goal: goal);
         var destination = solved.NeedToMove ? solved.Target : hints.PlayerPosition;
         t.True("uptime never walks into the lethal core", (destination - center).Length() > lethal.LethalCore);
-        // It may now step off ground the rings are going to sweep (the leave-early rule, 2026-09-06), but
-        // it must never do so by closing on the boss: melee range here is entirely inside the kill circle.
+        // It may step off ground the rings will sweep, but never by closing on the boss.
         t.True("uptime never closes on a boss standing in a lethal core",
             (destination - center).Length() >= (hints.PlayerPosition - center).Length() - 0.01f);
     }
 
-    // ---- Pallmagia's Roulette, with the real numbers off a recording ----
-    //
-    // CE204 Appalling Behavior. The boss sits 0.03y from the arena centre at every Roulette, its hitbox is
-    // 3.504, and the melee band reaches 3 past it -- so a melee uptime goal covers 0-6.5y from centre while the
-    // kill circle is 5y. Three quarters of melee range is instant death. BossmodReborn declares that circle
-    // dangerous only 18.3s ahead, which is why its AI holds position in it.
+    // Pallmagia's Roulette (CE204 Appalling Behavior), with the recorded numbers: hitbox 3.504 and a 3y melee band put
+    // uptime at 0-6.5y from centre, and the kill circle is 5y. BossmodReborn declares that circle only 18.3s ahead.
     {
         const float hitbox = 3.504f, killCircle = 5f;
         var arena = new WPos(807f, -562f);
@@ -6101,7 +5667,7 @@ t.Section("Counter-rotating rings");
         var hints = new AIHints { Center = arena, Bounds = new ArenaBoundsCircle(20f) };
         hints.PlayerPosition = arena + new WDir(0f, 2f);        // parked on the boss, inside the core
 
-        // The core as the module now publishes it: no activation, i.e. dangerous for the whole window.
+        // The core as the module publishes it: no activation, i.e. dangerous for the whole window.
         var core = new AOEShapeCircle(killCircle);
         hints.AddForbiddenZone(core.Distance(arena, default), default);
 
@@ -6118,11 +5684,8 @@ t.Section("Counter-rotating rings");
             !bmrStyle.InImminentDanger(bmrStyle.PlayerPosition, ws.CurrentTime.AddSeconds(3d)));
     }
 
-    // ---- Roulette's gaps really are the complement of its wedges ----
-    //
-    // The module derives the safe arcs from the danger wedges instead of listing them separately, so the two
-    // cannot drift apart. This checks the derivation against the shapes themselves: a point in a drawn gap
-    // must miss both wedges, and a point just outside it must be caught.
+    // The module derives Roulette's safe arcs from the danger wedges: a point in a drawn gap must miss both wedges,
+    // and a point just outside it must be caught.
     {
         foreach (var (innerR, outerR, halfAngleDeg, offsetDeg) in
                  new[] { (12f, 20f, 67.5f, 22.5f), (5f, 12f, 60f, -60f) })
@@ -6150,15 +5713,9 @@ t.Section("Counter-rotating rings");
         }
     }
 
-    // ---- EAnim state byte order ----
-    //
-    // The game sends an event-object animation as two 16-bit halves. BossmodReborn combines them
-    // (p1 << 16) | p2, and every ported module's state constant is written against that; Minerva's sync had
-    // them the other way round, so 48 modules compared against values that could never occur. Nothing
-    // errors when the halves are swapped -- the mechanic just never draws.
-    //
-    // These are the real values off a Pallmagia recording: the Roulette rings report p1=0x0004 with
-    // p2=0x0010 (counter-clockwise) or 0x0020 (clockwise), and CE204 tests for 0x00040010 / 0x00040020.
+    // The game sends an event-object animation as two 16-bit halves; BossmodReborn combines them (p1 << 16) | p2 and
+    // ported state constants are written against that. Pallmagia's Roulette rings report p1=0x0004 with p2=0x0010
+    // (counter-clockwise) or 0x0020 (clockwise).
     {
         const uint recordedCCW = 0x00100004u, recordedCW = 0x00200004u;   // as a v1 log stored them
         uint Repair(uint s) => ((s & 0xFFFFu) << 16) | (s >> 16);
@@ -6178,17 +5735,8 @@ t.Section("Counter-rotating rings");
 }
 
 
-// ---------------------------------------------------------------------------
-// The dodge should give up as little range as safety allows
-//
-// Reported from play: dodging an AOE walked the character away from the boss and left them there. The cost
-// is travel^2 + excess^2 * UptimeWeight, and at the old 0.6 a yard outside melee was worth less than a yard
-// of walking, so the nearest safe cell won essentially always -- the uptime term only ever broke ties.
-//
-// That was over-cautious for a reason that does not hold: cells the character cannot reach before the AOE
-// lands are already discarded by the time budget before anything is scored. Among cells that are both safe
-// and reachable, travel is tidiness, not safety.
-// ---------------------------------------------------------------------------
+// The cost is travel^2 + excess^2 * UptimeWeight. Cells the character cannot reach in time are discarded before
+// scoring, so among the rest travel is tidiness, not safety.
 t.Section("Dodge keeps uptime");
 {
     var c = new WPos(100f, 100f);
@@ -6204,8 +5752,7 @@ t.Section("Dodge keeps uptime");
         return ArenaPathfinder.Solve(h, DateTime.Now, goal: goal);
     }
 
-    // Out of melee already, with the direct approach blocked: it must not drift further out. Before the
-    // weight was raised this went from 10.0y to 11.0y, walking 1.4y -- away from the boss.
+    // Out of melee already, with the direct approach blocked: it must not drift further out.
     var start = new WPos(100f, 110f);
     var away = Dodge(start, new WPos(100f, 106f), 5f);
     var before = (start - boss.Position).Length();
@@ -6236,12 +5783,7 @@ t.Section("Dodge keeps uptime");
 }
 
 
-// ---------------------------------------------------------------------------
-// Hint lines do not repeat
-//
-// Each component warns independently, so four overlapping AOEs produced four identical "GTFO from AOE!"
-// lines above the arena. Seen in play; the same instruction four times crowds out everything else.
-// ---------------------------------------------------------------------------
+// Each component warns independently, so four overlapping AOEs would print "GTFO from AOE!" four times.
 t.Section("Hints");
 {
     var hints = new ModuleComponent.TextHints();
@@ -6258,18 +5800,8 @@ t.Section("Hints");
     t.True("and the first, more urgent one is what survives", hints[0].risk);
 }
 
-// ---------------------------------------------------------------------------
-// Module logic survives with no renderer
-//
-// Arena is the radar's drawing surface: the renderer assigns it during UiBuilder.Draw, and it is null
-// on every game tick before that -- which, now the radar is detached and usually closed, is most of
-// them. Everything below runs on the tick, so none of it may route through Arena.
-//
-// This is not hypothetical. A live NullReferenceException came out of a module assigning Arena.Bounds
-// from OnMapEffect; the same fault was then found in 45 more places reaching InBounds through the
-// renderer, in AddHints, CheckPull and the dodge path. Both now go through the module, and the
-// geometry is identical either way -- the renderer only ever held a per-frame copy of it.
-// ---------------------------------------------------------------------------
+// Arena is the radar's drawing surface, assigned during UiBuilder.Draw and null on every game tick before that.
+// Nothing that runs on the tick may route through it: bounds and InBounds go through the module.
 t.Section("No renderer attached");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -6288,7 +5820,7 @@ t.Section("No renderer attached");
     t.True("clamping pulls an outside point back in", module.InBounds(module.ClampToBounds(new WPos(100f, 200f))));
     t.True("and leaves an inside point alone", module.ClampToBounds(new WPos(100f, 105f)) == new WPos(100f, 105f));
 
-    // the crash itself: a mid-fight arena swap arriving on a tick the radar is not drawing
+    // a mid-fight arena swap arriving on a tick the radar is not drawing
     var before = module.Bounds;
     module.Bounds = new ArenaBoundsCircle(15f);
     t.True("an arena change lands on the module, not the renderer", !ReferenceEquals(module.Bounds, before));
@@ -6305,14 +5837,8 @@ t.Section("No renderer attached");
     module.Dispose();
 }
 
-// ---------------------------------------------------------------------------
-// Clearance lead
-//
-// Being clear exactly AS a mechanic resolves is not being safe. Measured in Double Trouble: the one
-// charge that connected was left 0.39s before it landed, and the tightest survivor was 0.53s -- the
-// boundary sat under half a second, inside server latency. The lead solves against a clock shifted
-// forward, so a zone counts as imminent sooner and the budget to escape it shrinks by the same amount.
-// ---------------------------------------------------------------------------
+// Being clear exactly as a mechanic resolves is not safe (Double Trouble: the boundary sat under half a second,
+// inside server latency). The lead solves against a clock shifted forward.
 t.Section("Clearance lead");
 {
     var c = new WPos(100f, 100f);
@@ -6336,7 +5862,7 @@ t.Section("Clearance lead");
     var tight = ArenaPathfinder.Solve(Zone(c, now.AddSeconds(2)), now, horizonSeconds: 5f, clearanceLead: 1.9f);
     t.True("with almost no budget left the solve still commits to moving", tight.NeedToMove);
 
-    // a lead of zero is exactly the old behaviour
+    // a lead of zero changes nothing
     var plain = ArenaPathfinder.Solve(Zone(c, now.AddSeconds(2)), now, horizonSeconds: 5f);
     var zero = ArenaPathfinder.Solve(Zone(c, now.AddSeconds(2)), now, horizonSeconds: 5f, clearanceLead: 0f);
     t.True("lead 0 changes nothing", plain.NeedToMove == zero.NeedToMove && plain.Target == zero.Target);
@@ -6346,17 +5872,8 @@ t.Section("Clearance lead");
     t.True("the spot it picks is outside the AOE", !led.Found || (led.Target - c).Length() > 8f);
 }
 
-// ---------------------------------------------------------------------------
-// The route, not just the destination
-//
-// A navmesh follower walks the points it is handed and does no pathfinding of its own. Handing it only
-// the destination makes it take the straight chord -- through whatever the dodge was bending around.
-// Seen in Dark Artistry: the player was clear at 8.79y from an 8y circle and was walked inward to 7.26y
-// at full run speed, still inside when it resolved.
-//
-// The setup boxes the player in: standing in danger, ringed by more of it, with one gap. Escaping means
-// going through the gap, so the straight line to safety is guaranteed to be unsafe.
-// ---------------------------------------------------------------------------
+// A navmesh follower walks the points it is handed; given only the destination it takes the straight chord
+// through whatever the dodge bends round (Dark Artistry). The setup rings the player with danger, with one gap.
 t.Section("Dodge route");
 {
     var c = new WPos(100f, 100f);
@@ -6399,23 +5916,14 @@ t.Section("Dodge route");
                 clear = false;
         t.True("no later leg of the route passes back through danger", clear);
         t.True("the route ends at the chosen destination", route[^1].AlmostEqual(spot.Target, 1f));
-        // without this the rest proves nothing: the destination has to be somewhere the old
-        // single-point handoff would have walked straight through danger to reach
+        // without this the rest proves nothing: a single-point handoff must have to cross danger to reach it
         t.True("and the straight line to it would NOT have been safe", CrossesDanger(hints, c, spot.Target));
     }
 }
 
-// ---------------------------------------------------------------------------
-// Pending effects
-//
-// The server announces a resolved action before the client applies it. In that window a healer can
-// already know a raidwide has landed and for how much — which is the whole value, since acting on it
-// after the HP bar moves is acting late.
-//
-// Pruned by expiry rather than by confirmation: some effects never confirm at all (overkill damage, a
-// heal into a full bar, a reapplied buff), so a list waiting for confirmation would leak instead of
-// settling.
-// ---------------------------------------------------------------------------
+// The server announces a resolved action before the client applies it, so a healer can know a raidwide has landed
+// and for how much. Pruned by expiry, not confirmation: overkill damage, a heal into a full bar and a reapplied
+// buff never confirm.
 t.Section("Pending effects");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -6444,7 +5952,6 @@ t.Section("Pending effects");
     ws.Execute(new ActorState.OpCastEvent(boss, ev2));
     t.True("two hits stack into a lethal total", pc.PendingDead);
 
-    // a status application
     var status = (ulong)ActionEffectType.ApplyStatusEffectTarget | ((ulong)1234 << 48);
     var ev3 = new ActorCastEvent(ActionID.MakeSpell(1002u), player, default, default, 44u);
     ev3.Targets.Add(new ActorCastEvent.Target(player, [status, 0, 0, 0, 0, 0, 0, 0]));
@@ -6459,11 +5966,8 @@ t.Section("Pending effects");
 }
 
 
-// ---- Timeline: NextTransitionWithFlag ----
-//
-// Built from the module author's DECLARED durations, from the state the machine is in. BossmodReborn does the same,
-// so a ported component gets the answer it was written against -- including DateTime.MaxValue for "I cannot say",
-// which is part of the contract rather than a stub: a fight that has gone off-script must not invent a time.
+// NextTransitionWithFlag is built from the declared durations, from the state the machine is in, as BossmodReborn's.
+// DateTime.MaxValue means "cannot say": a fight gone off-script must not invent a time.
 {
     var tlWs = new WorldState(1000UL, "test");
     const ulong tlBossId = 0x1000UL;
@@ -6510,9 +6014,7 @@ t.Section("Pending effects");
         tlM.StateMachine.NextTransitionWithFlag(StateMachine.StateHint.Raidwide) < tlWide);
 }
 
-// ---- A push along a facing must land inside the floor and clear of the AOEs ----
-// Abductor, 2026-10-19: Buffet pushes 24 yalms along the wind's facing, and its landing guard projected the push away
-// from the wind instead.
+// Abductor: Buffet pushes 24 yalms along the wind's facing, not away from the wind.
 {
     var kbCenter = new WPos(0f, 0f);
     var north = new WDir(0f, 24f);
@@ -6523,10 +6025,8 @@ t.Section("Pending effects");
     t.True("landing in the tornado is forbidden too", sd.Distance(new WPos(10f, -8f)) <= 0f);
 }
 
-// ---- A yes/no knockback guard holds no margin: read as a distance, the default margin of 1 forbade the whole floor ----
-// Durga's Thermobaric Charge: a 40y push away from where it drops, guarded at 39y on a 40-by-40 floor. Safe ground
-// answers 1, and 1 is within a margin of 1.0 (Saar's, the roommate's, the default), so every point read as touching
-// (2026-11-03; Korha's 0.9 hid it).
+// A yes/no knockback guard answers 1 for safe ground; read as a distance, that is within the default margin of 1.0
+// and the whole floor reads as touching. Durga's Thermobaric Charge: a 40y push guarded at 39y on a 40-by-40 floor.
 {
     var ygNow = new DateTime(2026, 11, 3, 22, 0, 0);
     var ygCenter = new WPos(120f, 0f);
@@ -6552,9 +6052,8 @@ t.Section("Pending effects");
     t.True("and its fatal ground is", ygSquareHints.DangerAt(ygWall, ygNow.AddSeconds(5), ygNow, 1f).Risky);
 }
 
-// ---- A zone's bounding circle holds the whole shape, and nothing outside it is nearer than the circle ----
-// Elm Gigas, 2026-10-19: the solver measured 36 zones against every cell of its grid, most of them small capsules a
-// long way off. The circle lets it skip those, which is only sound if both of these hold for every shape that names one.
+// Elm Gigas: the solver measures 36 zones against every grid cell, most of them small capsules far off. A bounding
+// circle lets it skip those, if it holds the whole shape and nothing outside it is nearer than the circle.
 {
     var bndOrigin = new WPos(3f, -2f);
     (string Name, ShapeDistance Shape)[] bndShapes =
@@ -6611,10 +6110,8 @@ t.Section("Pending effects");
         new SDTri(bndOrigin, new RelTriangle(new WDir(0f, 0f), new WDir(5f, 0f), new WDir(0f, 5f))).Bounds() == null);
 }
 
-// ---- The solver answers the same whether or not the zones name their circles ----
-// The circles, the touch tables kept per margin and the grids shared within a solve are all meant to change only the
-// cost. A floor full of rolling capsules, lines and a cone, solved with the shapes as they are and again with every one
-// hiding its circle, must come out the same at the margin and at none.
+// The circles, the per-margin touch tables and the grids shared within a solve must change only the cost: the same
+// floor solved with every shape hiding its circle must come out the same.
 {
     var bndNow = new DateTime(2026, 10, 19, 18, 23, 0, DateTimeKind.Utc);
     AIHints Scene(bool hideBounds, WPos player)
@@ -6655,8 +6152,8 @@ t.Section("Pending effects");
     }
     t.True($"the same answers with the circles as without, at margin 1 and 0 ({differ} of {cases} starts differ)", cases > 40 && differ == 0);
 
-    // A grid kept for one solve is not the next one's: the dodge adds an obstacle over a floorless target and solves
-    // again (AIManager's floor probe), and that second solve must route round it.
+    // A grid kept for one solve is not the next one's: AIManager's floor probe adds an obstacle over a floorless
+    // target and solves again, and that solve must route round it.
     var probe = Scene(false, new WPos(0f, 18f));
     var before = ArenaPathfinder.Solve(probe, bndNow, horizonSeconds: 5f, safetyMargin: 1f, clearanceLead: 1f);
     probe.TemporaryObstacles.Add(new SDCircle(before.Target, 2f));
@@ -6665,7 +6162,6 @@ t.Section("Pending effects");
         before.Found && after.Found && (after.Target - before.Target).Length() >= 2f);
 }
 
-// ---- The frame cost line ----
 {
     var cost = new FrameCost();
     t.True("nothing timed, nothing to say", cost.Summarise() == null);
@@ -6684,7 +6180,6 @@ t.Section("Pending effects");
     t.True("and starts afresh for the next fight", cost.Summarise() == null && cost.Frames == 0);
 }
 
-// ---- Frame drops, and what they were made of ----
 // A frame's length is known one tick late, so a drop is charged with the update and drawing of the tick before.
 {
     var cost = new FrameCost();
@@ -6735,9 +6230,8 @@ t.Section("Pending effects");
     t.True("and a recording with PERF lines still parses", ReplayParser.ParseTimeline(perfReader) != null);
 }
 
-// ---- A walk that starts beside a zone is not leaving it ----
-// Elm Gigas, 2026-10-19, Saar: 0.5y outside an Ancient Aero line, inside the safety margin, the last-resort door was 8.2y
-// across the line, which fired in a second. Counted as leaving the line, the walk passed; it is crossing it.
+// Elm Gigas: 0.5y outside an Ancient Aero line, inside the safety margin, the last-resort door is 8.2y across the
+// line, which fires in a second. That walk is crossing the line, not leaving it.
 {
     var walkNow = new DateTime(2026, 10, 19, 21, 15, 10, DateTimeKind.Utc);
     var beside = new AIHints { Center = new WPos(0f, 0f), Bounds = new ArenaBoundsCircle(30f) };
@@ -6749,9 +6243,8 @@ t.Section("Pending effects");
     t.True("and one that starts inside it is still leaving it", beside.WalkIsClear(new WPos(0f, 2.5f), new WPos(0f, 9f), walkNow, 1f, 6f, leavingMargin: 0f));
 }
 
-// ---- Exaflare: the steps behind the next one are danger too ----
-// Moko the Restless, 2026-10-18: Spearman's Orders lines step 3.5y every 0.6s. With only the next step forbidden the
-// dodge stepped forward along the lane and was caught by the step after.
+// Moko the Restless: Spearman's Orders lines step 3.5y every 0.6s. With only the next step forbidden the dodge
+// steps forward along the lane, into the step after.
 {
     var exWs = new WorldState(1000UL, "test");
     exWs.Execute(new WorldState.OpFrameStart(Frame(exWs, 0), TimeSpan.Zero));
@@ -6770,11 +6263,8 @@ t.Section("Pending effects");
     exM.Dispose();
 }
 
-// ---- State machine: states switch components on and off, phases clear them ----
-//
-// Another Mount Rokkon against Splatoon's presets, 2026-10-17: everything a state activated used to be on for the
-// whole phase and nothing was switched off, so components that remember (Gorai's cross, Moko's Oni's Claw, Unnatural
-// Wail's targets) drew stale danger all fight. Now the states run as BossmodReborn runs them.
+// States switch components on and off, as BossmodReborn runs them. Left on all phase, components that remember
+// (Another Mount Rokkon: Gorai's cross) draw stale danger all fight.
 {
     var smWs = new WorldState(1000UL, "test");
     const ulong smBossId = 0x1100UL;
@@ -6835,11 +6325,7 @@ t.Section("Pending effects");
     fk.Dispose();
 }
 
-// ---------------------------------------------------------------------------
-// Arena clipping: the radar cuts AOE fills off at the field edge by geometry (cone contour, intersected
-// with the field polygon, triangulated). This is the exact sequence ImGuiArena.FillClipped runs, minus
-// the draw calls -- so what is asserted here is what the radar paints.
-// ---------------------------------------------------------------------------
+// The radar cuts AOE fills off at the field edge by geometry: the sequence ImGuiArena.FillClipped runs, minus the draws.
 t.Section("Arena clipping");
 {
     var center = new WPos(100, 100);
@@ -6881,9 +6367,8 @@ t.Section("Arena clipping");
     t.True("nothing reaches past the ring", Reach(coneTris) <= 25.05f);
     t.Near("clipped cone is a quarter of the ring", Area(coneTris), MathF.PI * 25f * 25f / 4f, 12f);
 
-    // Lost on the Wind's Tendon Ripper: a 60y plus, 8 wide, on a 24y ring -- the first concave shape to go
-    // through the clip-and-triangulate path. A wedge-shaped fill on the radar means the triangulator bridged
-    // the notches, so beyond area and reach every triangle's centre must itself lie inside the cross.
+    // Lost on the Wind's Tendon Ripper: a 60y plus, 8 wide, on a 24y ring. A triangulator that bridges the notches
+    // fills a wedge, so every triangle's centre must itself lie inside the cross.
     static float GridArea(Func<WPos, bool> inside, WPos center, float half)
     {
         const float step = 0.25f;
@@ -6929,8 +6414,7 @@ t.Section("Arena clipping");
     t.Near("donut hole survives the clip", Area(donutTris), MathF.PI * ((20f * 20f) - (10f * 10f)), 30f);
 }
 
-// A quest battle script plays a solo duty: walk, click, fight, in order, each step ended by what happens in the world.
-// The 97 BossmodReborn scripts were ported 2026-10-01 so a duty Odysseus hands to Minerva gets finished.
+// Each step ends on what happens in the world. Ported from BossmodReborn, so a duty Odysseus hands over gets finished.
 t.Section("Quest battle scripts walk, click and fight in order");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -7025,14 +6509,13 @@ t.Section("What a quest script asks for reaches the rotation plugin");
     t.Eq("a kit's duty action is a request", Minerva.QuestBattle.RoleplayRequests.From(q, kitDutyActions: duty).Length, 2);
 }
 
-// Slings and Arrows, Saar 2026-10-05: Quimperain went from 98% to dead in 34 seconds while Saar, on Astrologian, cast
-// Malefic; the duty fails when he dies. Daedalus heals the party, and solo that is the player alone.
+// Slings and Arrows: the duty fails when Quimperain dies. Daedalus heals the party, and solo that is the player alone.
 t.Section("A healer in a scripted solo duty heals the allied NPCs");
 {
     var ws = new WorldState(10_000_000, "test");
     ws.Execute(new WorldState.OpFrameStart(Frame(ws, 0), TimeSpan.Zero));
     const ulong me = 0x10000F01, quimperain = 0x40000F02, leveva = 0x40000F03, captain = 0x40000F04, far = 0x40000F05;
-    ws.Execute(new ActorState.OpCreate(me, 0u, 0, "Saar", 0, ActorType.Player, new Vector4(0, 0, 0, 0), 0.5f, new ActorHPMP(2063, 2063, 0, 0, 0), true, true, 0));
+    ws.Execute(new ActorState.OpCreate(me, 0u, 0, "Toon", 0, ActorType.Player, new Vector4(0, 0, 0, 0), 0.5f, new ActorHPMP(2063, 2063, 0, 0, 0), true, true, 0));
     ws.Execute(new PartyState.OpModify(0, new PartyState.Member(0xC0FFEE, me)));
     ws.Execute(new ActorState.OpClassChange(me, Class.AST));
     ws.Execute(new ActorState.OpCreate(quimperain, 0x129Eu, 1, "Quimperain", 0, ActorType.Enemy, new Vector4(5, 0, 5, 0), 0.5f, new ActorHPMP(1197, 3282, 0, 0, 0), true, true, 0));
@@ -7074,8 +6557,6 @@ t.Section("Solo duty scripts: who walks, who pulls");
 }
 
 
-// A solo duty played once by hand becomes a script draft: the user, 2026-10-01, wants "something that would write it
-// out into a script file", with the targets they picked and the allies they healed.
 t.Section("A hand-played solo duty becomes a quest script draft");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -7123,10 +6604,8 @@ t.Section("A hand-played solo duty becomes a quest script draft");
 }
 
 
-// Elm Gigas, Korha 2026-10-11: a step outside an Ancient Aero line due in half a second, with another on top of him due
-// in two and a half, the way out of the second ran across the first, and he was in the middle of it when it fired.
-// Standing beside a telegraph is not standing in it: the cell holds every zone within the margin, and "leaving" a zone
-// was allowed to mean walking its whole width.
+// Elm Gigas: a step outside an Ancient Aero line due in half a second, with another on top of the toon due in two
+// and a half; the way out of the second runs across the first.
 t.Section("Beside a line about to fire, the way out does not cross it");
 {
     var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -7151,15 +6630,14 @@ t.Section("Beside a line about to fire, the way out does not cross it");
             crosses |= line.Check(beside + ((spot.Target - beside) * (i / 20f)), firstFrom, firstRot);
     t.True("the answer does not walk through the line about to fire", spot.Found && !crosses);
 
-    // actually standing in it is different: crossing it is the way out, as before
+    // actually standing in it is different: crossing it is the way out
     var within = new WPos(-411.5f, 688.7f);
     var leave = ArenaPathfinder.Solve(Lines(within), now, horizonSeconds: 5f, safetyMargin: 1f, moveSpeed: 6f, clearanceLead: 1f);
     t.True("standing in the line, the dodge still leaves it", leave.NeedToMove && leave.Found && !line.Check(leave.Target, firstFrom, firstRot));
 }
 
 
-// Elm Gigas, Saar 2026-10-11: sent to a cell in a 0.8y gap, the follower stopped half a yalm short of it, 0.1y inside a
-// cross arm, and he stood there for 3.8s with the dodge asking for a move the follower would not make.
+// Elm Gigas: sent to a cell in a 0.8y gap, the follower stops half a yalm short of it, 0.1y inside a cross arm.
 t.Section("A walk is finished, not stopped half a yalm short");
 {
     var target = new WPos(-401.5f, 684.5f);
@@ -7172,9 +6650,8 @@ t.Section("A walk is finished, not stopped half a yalm short");
 }
 
 
-// Accept No Imitators, Korha and Saar 2026-10-11: four wind spheres and a Cyclone Crossing leave wedges about 1.3y across.
-// The cell Korha was sent to had 0.10y of room and a point half a yalm from it 0.66y; he stopped 0.3y short of the cell,
-// 0.14y inside a sphere, and took three Made Magic in a row.
+// Accept No Imitators: four wind spheres and a Cyclone Crossing leave wedges about 1.3y across.
+// The grid's cell has 0.10y of room and a point half a yalm from it 0.66y.
 t.Section("In a gap thinner than the grid, the dodge stands in the middle of it");
 {
     var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -7189,7 +6666,7 @@ t.Section("In a gap thinner than the grid, the dodge stands in the middle of it"
     }
     float RoomAt(WPos p) => Metamorph(p).ClearanceAt(p, now.AddSeconds(30), 4f);
 
-    var stood = new WPos(496.96f, -287.32f);   // where Korha stood
+    var stood = new WPos(496.96f, -287.32f);   // where the toon stood
     t.True("the grid cell he was sent to has a tenth of a yalm around it", RoomAt(new WPos(497f, -287f)) is > 0f and < 0.2f);
     var spot = ArenaPathfinder.Solve(Metamorph(stood), now, horizonSeconds: 5f, safetyMargin: 1f, moveSpeed: 6f, clearanceLead: 1f);
     t.True("the dodge now aims at a point with half a yalm or more", spot.NeedToMove && spot.Found && RoomAt(spot.Target) >= 0.5f);
@@ -7200,8 +6677,7 @@ t.Section("In a gap thinner than the grid, the dodge stands in the middle of it"
 }
 
 
-// The user, 2026-10-11: "can we add a landing variance for dodging? so we all dont just huddle and move to same spot as
-// our other bots". Characters standing together all took the cheapest safe cell, which is the same cell.
+// Landing variance: characters standing together all take the cheapest safe cell, which is the same cell.
 t.Section("Characters that dodge together land apart");
 {
     var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -7241,8 +6717,7 @@ t.Section("Characters that dodge together land apart");
 }
 
 
-// The Oracle of Light, newtoon1 and newtoon2, 2026-10-04: the script planned its route and stood still, because the walk
-// asked "more than the hold to go before a gaze?" and the countdown is NaN when no gaze is coming.
+// The Oracle of Light: the countdown the walk compares with its hold is NaN when no gaze is coming.
 t.Section("No gaze coming holds no walk");
 {
     t.False("no gaze anywhere: walk", GazeHold.Holds(float.NaN));
@@ -7251,8 +6726,7 @@ t.Section("No gaze coming holds no walk");
 }
 
 
-// The Oracle of Light, newtoon2, 2026-10-04: the script clicked the Bindings without targeting them, so the recording
-// shows no target change, only her cast bar on the object; the draft came out with no click at all.
+// The Oracle of Light: the Bindings are clicked without being targeted, so the recording shows only the cast bar.
 t.Section("A cast bar on an object is a click in the draft");
 {
     var ws = new WorldState(10_000_000, "test");
@@ -7283,15 +6757,14 @@ t.Section("A cast bar on an object is a click in the draft");
 }
 
 
-// The Oracle of Light, newtoon2 2026-10-04: clear of every Burn, Unbridled Wrath threw her 11.8y to the wall and into one
-// that went off a second later. The arrow showed where she would land; nothing told the dodge.
+// The Oracle of Light: Unbridled Wrath throws the toon 11.8y to the wall, into a Burn that goes off a second later.
 t.Section("A knockback forbids ground that lands you in a zone going off just after");
 {
     var ws = new WorldState(10_000_000, "test");
     ws.Execute(new WorldState.OpFrameStart(Frame(ws, 0), TimeSpan.Zero));
     const ulong boss = 0x400000E01, pc = 0x10000E02, early = 0x400000E03, late = 0x400000E04, burn = 0x400000E05;
     ws.Execute(new ActorState.OpCreate(boss, 0xE01u, 0, "Ran'jit", 0, ActorType.Enemy, new Vector4(0, 0, 0, 0), 2f, new ActorHPMP(1000, 1000, 0, 0, 0), true, false, 0));
-    ws.Execute(new ActorState.OpCreate(pc, 0u, 1, "Grakur", 0, ActorType.Player, new Vector4(0, 0, -10, 0), 0.5f, new ActorHPMP(1000, 1000, 0, 0, 0), true, true, 0));
+    ws.Execute(new ActorState.OpCreate(pc, 0u, 1, "Toon", 0, ActorType.Player, new Vector4(0, 0, -10, 0), 0.5f, new ActorHPMP(1000, 1000, 0, 0, 0), true, true, 0));
     foreach (var h in new[] { early, late, burn })
         ws.Execute(new ActorState.OpCreate(h, 0x233Cu, 2, "", 0, ActorType.Helper, new Vector4(0, 0, 14, 0), 0.5f, default, true, false, 0));
     ws.Execute(new PartyState.OpModify(0, new PartyState.Member(0xC0FFEE, pc)));
@@ -7331,8 +6804,8 @@ t.Section("A knockback forbids ground that lands you in a zone going off just af
 }
 
 
-// Ariadne has one follower and no owner. Holminster Switch, 2026-10-02: Theseus sent a walk to the next pack, Minerva's
-// uptime steer replaced it every tick, and the tank stood on the first pack for 22 seconds.
+// Ariadne has one follower and no owner: Theseus sends a walk to the next pack, and Minerva's uptime steer must not
+// replace it every tick (Holminster Switch).
 t.Section("A duty runner's route owns the feet; only danger takes them back");
 {
     t.True("our steer is ours while the follower steers", FollowerOwnership.Owns(Mover.NavSteer, true, true, 0, 0));
@@ -7346,28 +6819,27 @@ t.Section("A duty runner's route owns the feet; only danger takes them back");
     t.False("Minerva's own steer is not", FollowerOwnership.Foreign(true, FollowerOwnership.Owns(Mover.NavSteer, true, true, 0, 0)));
     t.False("nothing running, nothing to yield to", FollowerOwnership.Foreign(false, false));
 
-    // Saar, Eureka Pyros 2026-12-07 (Flauros, Wild Charge): two corners handed over to walk west out of the lane, and
-    // Charon's two-waypoint walk to the party leader replaced them. Two is no more than two, so it counted as ours.
-    var saar = new Vector3(431.4f, 724.7f, 433.3f);
+    // Eureka Pyros (Flauros, Wild Charge): two corners handed over to walk west out of the lane, and Charon's
+    // two-waypoint walk to the party leader replaces them. Two is no more than two, so the count alone calls it ours.
+    var toonB = new Vector3(431.4f, 724.7f, 433.3f);
     List<Vector3> west = [new(431.9f, 724.7f, 436.5f), new(432.4f, 724.7f, 439.5f)];
     List<Vector3> toLeader = [new(432.7f, 725.0f, 432.5f), new(437.9f, 725.1f, 436.1f)];
-    var ownLeft = FollowerOwnership.Remaining(saar, west, 2);
-    var theirs = FollowerOwnership.Remaining(saar, toLeader, 2);
+    var ownLeft = FollowerOwnership.Remaining(toonB, west, 2);
+    var theirs = FollowerOwnership.Remaining(toonB, toLeader, 2);
     t.True("the path handed over is ours while the follower's length left is its length", FollowerOwnership.Owns(Mover.NavPath, true, false, 2, 2, ownLeft, ownLeft));
     t.False("a path of the same size that runs somewhere else is not", FollowerOwnership.Owns(Mover.NavPath, true, false, 2, 2, theirs, ownLeft));
     t.True("and it is a runner's route", FollowerOwnership.Foreign(true, FollowerOwnership.Owns(Mover.NavPath, true, false, 2, 2, theirs, ownLeft)));
-    t.False("nor is a shorter one", FollowerOwnership.Owns(Mover.NavTravel, true, false, 1, 2, 9f, FollowerOwnership.Remaining(saar, west, 1)));
+    t.False("nor is a shorter one", FollowerOwnership.Owns(Mover.NavTravel, true, false, 1, 2, 9f, FollowerOwnership.Remaining(toonB, west, 1)));
     t.True("with a corner passed, the length left is from the next one", MathF.Abs(FollowerOwnership.Remaining(west[0], west, 1)!.Value - (west[1] - west[0]).Length()) < 0.001f);
     t.True("an idle follower says nothing about length: the count decides", FollowerOwnership.Owns(Mover.NavPath, true, false, 0, 2, -1f, null));
     t.True("a follower that cannot say how far is left keeps the count's answer", FollowerOwnership.Owns(Mover.NavPath, true, false, 2, 2, null, ownLeft));
-    t.True("no length for a follower holding nothing", FollowerOwnership.Remaining(saar, west, 0) == null);
-    t.True("or more than was handed over", FollowerOwnership.Remaining(saar, west, 3) == null);
+    t.True("no length for a follower holding nothing", FollowerOwnership.Remaining(toonB, west, 0) == null);
+    t.True("or more than was handed over", FollowerOwnership.Remaining(toonB, west, 3) == null);
     t.True("a steer has no path to measure", FollowerOwnership.Owns(Mover.NavSteer, true, true, 0, 0, 4f, null));
 }
 
 
-// A rotating sequence shows every step from its opening cast, so the step casts add nothing new on screen; the
-// validator called them uncovered (Philia's Cat o' Nine Tails, 2026-10-02, though Minerva drew and dodged every one).
+// A rotating sequence shows every step from its opening cast, so the step casts add nothing (Philia's Cat o' Nine Tails).
 t.Section("The validator counts a step of a sequence already on screen as drawn");
 {
     var t0 = new DateTime(2026, 10, 2, 21, 40, 0, DateTimeKind.Utc);
@@ -7403,28 +6875,27 @@ t.Section("The validator counts a step of a sequence already on screen as drawn"
 }
 
 
-// Pallmagia's Occult Missile, 2026-10-03: Xia at the edge of the 18y arena, four 6y missiles boxing her in, 3.7s out.
-// The clear ground was 11.5y away across one of them; under her box's lead no route was clean, the dodge said "no
-// safe spot" and she stood for all 3.7s. Rosa took the same two missiles. Standing still is the one certain hit.
+// Pallmagia's Occult Missile: the toon at the edge of the 18y arena, four 6y missiles boxing it in, 3.7s out.
+// The clear ground is 11.5y away across one of them, and no route is clean.
 t.Section("Boxed in with no clean route, the dodge still heads for clear ground; Sprint when walking cannot make it");
 {
     var now = new DateTime(2026, 10, 3, 20, 59, 0, DateTimeKind.Utc);
     var center = new WPos(807f, -562f);
-    var xia = new WPos(798.3f, -577.2f);
-    var h = new AIHints { Center = center, Bounds = new ArenaBoundsCircle(18f), PlayerPosition = xia };
+    var toonC = new WPos(798.3f, -577.2f);
+    var h = new AIHints { Center = center, Bounds = new ArenaBoundsCircle(18f), PlayerPosition = toonC };
     foreach (var (x, z) in new[] { (800.7f, -577.1f), (795.6f, -568.2f), (798.4f, -577.6f), (805.4f, -573.9f) })
         h.AddForbiddenZone(new AOEShapeCircle(6f), new WPos(x, z), default, now.AddSeconds(3.6));
     var spot = ArenaPathfinder.Solve(h, now, horizonSeconds: 5f, safetyMargin: 1.5f, moveSpeed: 6f, clearanceLead: 3f);
-    t.True("it moves rather than standing in the missiles", spot.NeedToMove && spot.Found && (spot.Target - xia).Length() > 1f);
+    t.True("it moves rather than standing in the missiles", spot.NeedToMove && spot.Found && (spot.Target - toonC).Length() > 1f);
     t.True("to ground clear of every missile and inside the arena",
         !h.InImminentDanger(spot.Target, now.AddSeconds(10), 0f) && h.Bounds.Contains(center, spot.Target));
-    var escape = DodgeSprint.EscapeDistance(xia, spot);
+    var escape = DodgeSprint.EscapeDistance(toonC, spot);
     t.False($"that walk ({escape:0.0}y in 3.6s) fits without Sprint", DodgeSprint.Wanted(escape, 3.6f, 6f));
-    t.True("Rosa's 18.4y out of Arresting Gaze with 2.9s left asks for Sprint", DodgeSprint.Wanted(18.4f, 2.9f, 6f));
+    t.True("18.4y out of Arresting Gaze with 2.9s left asks for Sprint", DodgeSprint.Wanted(18.4f, 2.9f, 6f));
     t.False("nor one whose ground fires well beyond the horizon", DodgeSprint.Wanted(30f, 9f, 6f));
 }
 
-// Eale's Arresting Gaze, 2026-10-03: Rosa stood on the cone's axis 24y in front of Eale, in line with the tank.
+// Eale's Arresting Gaze: a backline toon on the cone's axis 24y in front of Eale, in line with the tank.
 t.Section("Backline toons keep out of the boss's front");
 {
     t.Eq("a caster stands flank or rear", UptimeTargeting.SideFor(Role.Ranged, Positional.Any, boss: true), Positional.Flank | Positional.Rear);
@@ -7439,16 +6910,15 @@ t.Section("Backline toons keep out of the boss's front");
 }
 
 
-// Tiny Terror, 2026-10-03: Xia stood 0.6y past the 18y floor (the Occult Crescent barrier margin) on a cell touching the
-// floor only diagonally, and nothing was reachable: "no safe spot" for 30 seconds while two AOEs landed on her.
+// Tiny Terror: 0.6y past the 18y floor (Occult Crescent's barrier margin), on a cell touching the floor only diagonally.
 t.Section("Just past the edge of the floor, the way back in is always open");
 {
     var now = new DateTime(2026, 10, 3, 21, 11, 0, DateTimeKind.Utc);
     var center = new WPos(152f, 716f);
-    var xia = new WPos(141.2f, 700.8f);
-    var h = new AIHints { Center = center, Bounds = new ArenaBoundsCircle(18f), PlayerPosition = xia };
+    var toonC = new WPos(141.2f, 700.8f);
+    var h = new AIHints { Center = center, Bounds = new ArenaBoundsCircle(18f), PlayerPosition = toonC };
     var spot = ArenaPathfinder.Solve(h, now, horizonSeconds: 5f, safetyMargin: 1f, moveSpeed: 6f, clearanceLead: 1f);
-    t.True("Xia's spot steps back onto the floor", spot.NeedToMove && spot.Found && h.Bounds.Contains(center, spot.Target) && (spot.Target - xia).Length() < 3f);
+    t.True("the toon's spot steps back onto the floor", spot.NeedToMove && spot.Found && h.Bounds.Contains(center, spot.Target) && (spot.Target - toonC).Length() < 3f);
 
     // every point in the 2y band past the edge, round and square, at a quarter-yalm spacing
     var stranded = 0;
@@ -7480,14 +6950,14 @@ t.Section("Just past the edge of the floor, the way back in is always open");
     t.Eq($"no point just past the edge is stranded ({tried} tried)", stranded, 0);
 }
 
-// Page 16 (Forbidden Folios), 2026-10-03: Blot in columns of 15y circles two seconds apart. Xia waited out the first
-// column 2.7y past its edge, inside the second, and after it fired was hit 0.3y short of getting out.
+// Page 16 (Forbidden Folios): Blot in columns of 15y circles two seconds apart. The toon waits out the first
+// column 2.7y past its edge, inside the second.
 t.Section("Waiting out a wave inside the next, wait at the door you will run through");
 {
     var now = new DateTime(2026, 10, 3, 22, 48, 13, DateTimeKind.Utc);
     var center = new WPos(659f, 659f);
-    var xia = new WPos(680f, 651.5f);
-    var h = new AIHints { Center = center, Bounds = new ArenaBoundsCircle(22.5f), PlayerPosition = xia };
+    var toonC = new WPos(680f, 651.5f);
+    var h = new AIHints { Center = center, Bounds = new ArenaBoundsCircle(22.5f), PlayerPosition = toonC };
     foreach (var z in new[] { 644f, 659f, 674f })
     {
         h.AddForbiddenZone(new AOEShapeCircle(15f), new WPos(659f, z), default, now.AddSeconds(2.0));
@@ -7504,11 +6974,10 @@ t.Section("Waiting out a wave inside the next, wait at the door you will run thr
     }
     t.True($"it walks to the first column's edge ({spot.Target.X:0.0},{spot.Target.Z:0.0})", spot.NeedToMove && spot.Found && spot.Target.X < 675f);
     t.True("clear of the first column when it fires", !h.ForbiddenZones.Any(z => z.Activation <= now.AddSeconds(2.0) && z.Contains(spot.Target)));
-    t.True($"and the run after it is shorter: {Escape(spot.Target):0.0}y against {Escape(xia):0.0}y", Escape(spot.Target) + 4f < Escape(xia));
+    t.True($"and the run after it is shorter: {Escape(spot.Target):0.0}y against {Escape(toonC):0.0}y", Escape(spot.Target) + 4f < Escape(toonC));
 }
 
-// Soaking Wet, 2026-10-04: 54 seconds at one spot while Minerva walked her for uptime and the navmesh said it was walking;
-// steering zeroed her cast budget and she cast nothing.
+// The navmesh reports walking while the character stays put: steering zeroes the cast budget, so nothing is cast.
 t.Section("A walk that does not move the character stands down");
 {
     var t0 = new DateTime(2026, 10, 4, 19, 20, 11, DateTimeKind.Utc);
@@ -7536,8 +7005,8 @@ t.Section("A walk that does not move the character stands down");
     t.True("and that way is timed afresh", !resumed.Observe(true, here, t0.AddSeconds(2.5)) && resumed.Observe(true, here, t0.AddSeconds(3.2)));
 }
 
-// Korha, Pilgrim's Traverse floor 91, 2026-11-24: ran 13.6y from Endless Nightmare (an 18y circle at about (-349.8,237.0)),
-// stopped at (-367.2,239.5) against the room's wall with the dodge steering at (-368.8,239.0), and stood 1.6s. Hit at 17.6y.
+// Pilgrim's Traverse floor 91: a 13.6y run from Endless Nightmare (an 18y circle at about (-349.8,237.0)) stops at
+// (-367.2,239.5) against the room's wall, 17.6y out, with the dodge steering at (-368.8,239.0).
 t.Section("A dodge that stops at a wall blocks that heading and finds another way");
 {
     var t0 = new DateTime(2026, 11, 24, 21, 23, 20, DateTimeKind.Utc);
@@ -7545,10 +7014,14 @@ t.Section("A dodge that stops at a wall blocks that heading and finds another wa
     var target = new WPos(-368.764f, 238.964f);
     var s = new StuckDodge();
     var fired = false;
+    var everStalled = false;
     // the run to the wall: 30 frames a second, 6y/s
     for (var i = 0; i < 60; ++i)
+    {
         fired |= s.Observe(true, wall + new WDir(0.2f * (60 - i), 0f), target, t0.AddSeconds(i / 30d));
-    t.True("a dodge that is moving blocks nothing", !fired && s.Count == 0);
+        everStalled |= s.Stalled;
+    }
+    t.True("a dodge that is moving blocks nothing, and is never stalled", !fired && !everStalled && s.Count == 0);
     var firedAt = -1d;
     for (var i = 0; i < 30 && firedAt < 0; ++i)
         if (s.Observe(true, wall, target, t0.AddSeconds(2d + i / 30d)))
@@ -7578,30 +7051,17 @@ t.Section("A dodge that stops at a wall blocks that heading and finds another wa
 
     var held = new StuckDodge();
     var heldFired = false;
+    var stalls = new List<int>();
     for (var i = 0; i < 90; ++i)
+    {
         heldFired |= held.Observe(true, wall, target, t0.AddSeconds(i / 30d));
+        if (held.Stalled)
+            stalls.Add(i);
+    }
     t.True("a character that never moved on this dodge is held by something else: no block", !heldFired && held.Count == 0);
-
-    // Grakur beside Ovni, 2026-12-20: left against a rock by an uptime walk, then steered into it by the dodge.
-    var pressed = new StuckDodge();
-    var stalledAt = -1;
-    for (var i = 0; i < 90 && stalledAt < 0; ++i)
-    {
-        pressed.Observe(true, wall, target, t0.AddSeconds(i / 30d));
-        if (pressed.Stalled)
-            stalledAt = i;
-    }
-    t.True($"but it is reported as stalled after half a second (frame {stalledAt})", stalledAt is >= 15 and <= 17 && pressed.Count == 0);
-    pressed.Observe(true, wall, target, t0.AddSeconds((stalledAt + 1) / 30d));
-    t.True("for that one frame", !pressed.Stalled);
-    var walking = new StuckDodge();
-    var everStalled = false;
-    for (var i = 0; i < 60; ++i)
-    {
-        walking.Observe(true, wall + new WDir(0.2f * (60 - i), 0f), target, t0.AddSeconds(i / 30d));
-        everStalled |= walking.Stalled;
-    }
-    t.True("a dodge that is moving is never stalled", !everStalled);
+    // Ovni: left against a rock by an uptime walk, then steered into it by the dodge.
+    t.True($"but it is reported as stalled, for one frame each half second (frames {string.Join(",", stalls)})",
+        stalls.Count >= 5 && stalls[0] is >= 15 and <= 17 && stalls[1] - stalls[0] is >= 15 and <= 17);
 
     var near = new StuckDodge();
     var nearFired = false;
@@ -7617,12 +7077,12 @@ t.Section("A dodge that stops at a wall blocks that heading and finds another wa
     t.True("one long frame is not a wall", !hitch.Observe(true, wall, target, t0.AddSeconds(1.0)) && !hitch.Observe(true, wall, target, t0.AddSeconds(2.2)));
 }
 
-// Korha, Eureka Anemos 2026-11-17: uptime walks to (25.9,-407.1) and (23.8,-412.3) from the south side of rock
-// z3fa_t1_rck01 ran straight into its south face. The route is the one Mnemosyne's findpath gives for the first walk.
+// Eureka Anemos: uptime walks to (25.9,-407.1) and (23.8,-412.3) from the south side of rock
+// z3fa_t1_rck01, whose south face is in the way. The route is the one Mnemosyne's findpath gives for the first walk.
 t.Section("A walk that is not a dodge goes round a wall the way the navmesh does");
 {
     var t0 = new DateTime(2026, 11, 17, 19, 31, 0, DateTimeKind.Utc);
-    var korha = new Vector3(20.6f, 30.3f, -415.7f);
+    var toonA = new Vector3(20.6f, 30.3f, -415.7f);
     var dest = new WPos(25.9f, -407.1f);
     List<Vector3> east = [new(20.6f, 31f, -415.9f), new(21.1f, 31f, -417f), new(22.9f, 31f, -416.7f), new(26.1f, 31f, -414.2f),
         new(26.7f, 31f, -413.4f), new(27f, 31f, -411.1f), new(25.9f, 31f, -407.1f)];
@@ -7632,11 +7092,11 @@ t.Section("A walk that is not a dodge goes round a wall the way the navmesh does
     Task<List<Vector3>>? Ask(Vector3 from, Vector3 to) { ++asked; askedTo = to; return answer.Task; }
 
     var w = new MeshWalk();
-    t.True("while the mesh is thinking, the walk steers the chord", w.Route(korha, dest, t0, Ask) == null && !w.Walking && asked == 1);
+    t.True("while the mesh is thinking, the walk steers the chord", w.Route(toonA, dest, t0, Ask) == null && !w.Walking && asked == 1);
     t.True("asked at the character's height, for the mesh to put on its floor", askedTo == new Vector3(25.9f, 30.3f, -407.1f));
-    t.True("and is asked once, not every frame", w.Route(korha, dest, t0.AddSeconds(0.1), Ask) == null && asked == 1);
+    t.True("and is asked once, not every frame", w.Route(toonA, dest, t0.AddSeconds(0.1), Ask) == null && asked == 1);
     answer.SetResult(east);
-    var route = w.Route(korha, dest, t0.AddSeconds(0.2), Ask);
+    var route = w.Route(toonA, dest, t0.AddSeconds(0.2), Ask);
     t.True($"then walks the mesh's way east round the rock ({route?.Count} points)", route is { Count: 7 } && route[3] == east[3] && w.Walking);
     t.True("with its heights", route![^1].Y == 31f);
 
@@ -7646,10 +7106,10 @@ t.Section("A walk that is not a dodge goes round a wall the way the navmesh does
     t.True("round the corner, the rest is the chord and the steer takes it", w.Route(new Vector3(27f, 31f, -410.8f), dest, t0.AddSeconds(2.5), Ask) == null);
     t.True("nothing was asked again along the way", asked == 1);
 
-    w.Route(korha, dest + new WDir(1f, 0f), t0.AddSeconds(3), Ask);
+    w.Route(toonA, dest + new WDir(1f, 0f), t0.AddSeconds(3), Ask);
     t.True("a destination that moves a yalm keeps its route", asked == 1);
     answer = new TaskCompletionSource<List<Vector3>>();
-    var moved = w.Route(korha, dest + new WDir(4f, 0f), t0.AddSeconds(3.1), Ask);
+    var moved = w.Route(toonA, dest + new WDir(4f, 0f), t0.AddSeconds(3.1), Ask);
     t.True("one that moves four is asked again, and the old route is walked meanwhile", asked == 2 && moved is { Count: 7 });
     t.True("a character a long way off the route is not walked back to it", w.Route(new Vector3(10f, 31f, -430f), dest + new WDir(4f, 0f), t0.AddSeconds(3.2), Ask) == null);
 
@@ -7657,30 +7117,30 @@ t.Section("A walk that is not a dodge goes round a wall the way the navmesh does
     var s = new MeshWalk();
     var straightAsks = 0;
     Task<List<Vector3>>? Straight(Vector3 from, Vector3 to) { ++straightAsks; return Task.FromResult(new List<Vector3> { from, (from + to) / 2, to }); }
-    s.Route(korha, dest, t0, Straight);
-    t.True("a mesh route along the chord leaves the walk to the steer", s.Route(korha, dest, t0.AddSeconds(0.1), Straight) == null);
+    s.Route(toonA, dest, t0, Straight);
+    t.True("a mesh route along the chord leaves the walk to the steer", s.Route(toonA, dest, t0.AddSeconds(0.1), Straight) == null);
     var near = new WPos(21.6f, -414.7f);
     var n = new MeshWalk();
-    n.Route(korha, near, t0, Straight);
-    t.True("so does a walk under two yalms", n.Route(korha, near, t0.AddSeconds(0.1), Straight) == null);
-    t.True("a walk that stuck asks again at once", n.Replan() && n.Route(korha, near, t0.AddSeconds(0.2), Straight) is { Count: 2 } && n.Walking);
+    n.Route(toonA, near, t0, Straight);
+    t.True("so does a walk under two yalms", n.Route(toonA, near, t0.AddSeconds(0.1), Straight) == null);
+    t.True("a walk that stuck asks again at once", n.Replan() && n.Route(toonA, near, t0.AddSeconds(0.2), Straight) is { Count: 2 } && n.Walking);
     t.True("but only once for the same destination: a second stick stands down", !n.Replan());
-    n.Route(korha, near + new WDir(5f, 0f), t0.AddSeconds(2), Straight);
+    n.Route(toonA, near + new WDir(5f, 0f), t0.AddSeconds(2), Straight);
     t.True("a new destination is a new walk", n.Replan());
 
     var none = new MeshWalk();
     var noneAsks = 0;
     Task<List<Vector3>>? NoMesh(Vector3 from, Vector3 to) { ++noneAsks; return null; }
-    t.True("with no mesh to ask, the chord", none.Route(korha, dest, t0, NoMesh) == null && none.Route(korha, dest, t0.AddSeconds(0.5), NoMesh) == null && noneAsks == 1);
-    none.Route(korha, dest, t0.AddSeconds(1.1), NoMesh);
+    t.True("with no mesh to ask, the chord", none.Route(toonA, dest, t0, NoMesh) == null && none.Route(toonA, dest, t0.AddSeconds(0.5), NoMesh) == null && noneAsks == 1);
+    none.Route(toonA, dest, t0.AddSeconds(1.1), NoMesh);
     t.True("and it is asked again a second later, in case the mesh was still loading", noneAsks == 2);
 
     // safety: the mesh knows walls, not AOEs or the arena; known ground is the one floor stand-in it overrules
     var h = new AIHints { Center = new WPos(20f, -411f), Bounds = new ArenaBoundsCircle(30f) };
     var stood = new KnownGround();
-    stood.Observe(new WPos(korha.X, korha.Z));
+    stood.Observe(new WPos(toonA.X, toonA.Z));
     h.WalkableGround = stood;
-    var from2 = new WPos(korha.X, korha.Z);
+    var from2 = new WPos(toonA.X, toonA.Z);
     t.True("ground nobody has stood on does not stop a mesh route", MeshWalk.Clear(h, from2, east, t0, 0.5f, 6f) && h.WalkableGround == stood);
     h.AddForbiddenZone(new SDCircle(new WPos(26.5f, -413.8f), 2f), t0.AddSeconds(1));
     t.True("an AOE on the corner when the walk gets there does", !MeshWalk.Clear(h, from2, east, t0, 0.5f, 6f));
@@ -7688,9 +7148,8 @@ t.Section("A walk that is not a dodge goes round a wall the way the navmesh does
     t.True("and so does leaving the arena", !MeshWalk.Clear(far, from2, east, t0, 0.5f, 6f));
 }
 
-// Pilgrim's Traverse 91-94, 2026-11-26: toons ran from an 18y circle into dead ends. A made-up room: the toon 10y east
-// of the caster, a wall to the east (the way round is long), an alcove to the north that ends inside the circle, open
-// floor to the south.
+// Pilgrim's Traverse 91-94: a run from an 18y circle must not end in a dead end. A made-up room: a wall to the
+// east (the way round is long), an alcove to the north that ends inside the circle, open floor to the south.
 t.Section("A dodge with no boss module asks the navmesh for the way out");
 {
     var t0 = new DateTime(2026, 11, 26, 18, 0, 0, DateTimeKind.Utc);
@@ -7746,8 +7205,8 @@ t.Section("A dodge with no boss module asks the navmesh for the way out");
     open.Route(Room(), toon, east, t0.AddSeconds(3), deadline, 0.5f, 6f, Open);
     t.True("the next dodge asks afresh", asks == 13);
 
-    // Grakur beside Ovni, 2026-12-20: a rock's corner makes an 11y walk of the 9.5y line to the solve's spot -- short
-    // enough to count as direct, so the solve steered, straight into the rock.
+    // Ovni: a rock's corner makes an 11y walk of the 9.5y line to the solve's spot, short enough to count as direct,
+    // and steering it goes straight into the rock.
     Task<List<Vector3>>? Rock(Vector3 from, Vector3 to)
         => Task.FromResult(to.X > 14f && MathF.Abs(to.Z) < 6f ? new List<Vector3> { from, new(14.75f, 5f, -3f), to } : new List<Vector3> { from, to });
     var rock = new MeshEscape();
@@ -7780,9 +7239,8 @@ t.Section("A dodge with no boss module asks the navmesh for the way out");
     t.True("a route that ends on another floor is not a way out", level != null && level[^1].Y == 5f && level[^1].Z >= -10f);
 }
 
-// Saar, Occult Crescent 2026-11-19 (Demi-Medusa): a walk to a flank spot, then on to the rear spot 3.6y away -- inside
-// ReplanYalms, so the flank walk's route was kept. Its end, the flank spot, lay behind once the walk was past it, read as a
-// bend, and walked the character back to it: back and forth on the spot for 17 seconds, out of melee for the second half.
+// Demi-Medusa (Occult Crescent): a walk to a flank spot, then on to the rear spot 3.6y away, inside ReplanYalms,
+// so the flank walk's route is kept. Its end lies behind once the walk is past it, and must not read as a bend.
 t.Section("A kept mesh route ends at the walk's new destination, not the old one");
 {
     var t0 = new DateTime(2026, 11, 20, 2, 5, 0, DateTimeKind.Utc);
@@ -7813,8 +7271,7 @@ t.Section("A kept mesh route ends at the walk's new destination, not the old one
     t.True("and ends at the moved destination, at the route's height", bent![^1].X == moved.X && bent[^1].Z == moved.Z && bent[^1].Y == 87f);
 }
 
-// 2026-10-04: Minerva asked for Sprint dozens of times and Daedalus pressed it twice. The ask was a threshold the walk
-// crosses back over, so it stood for one frame, and a caster mid-cast let that frame pass.
+// An ask that is a threshold the walk crosses back over stands for one frame, and a caster mid-cast lets it pass.
 t.Section("An ask for Sprint stands while the dodge is under way");
 {
     var t0 = new DateTime(2026, 10, 4, 18, 45, 24, DateTimeKind.Utc);
@@ -7828,8 +7285,8 @@ t.Section("An ask for Sprint stands while the dodge is under way");
         && !DodgeSprint.Holds(false, true, t0.AddSeconds(3.2), ref until));
 }
 
-// Holminster, Philia, newtoon2, 2026-10-04: a new line of Fierce Beating started 3.6y from the character, its first circle
-// 0.6s out. Clear ground lay 7.8y north-east through that circle; 0.4y west was out of it.
+// Holminster, Philia: a new line of Fierce Beating starts 3.6y from the character, its first circle
+// 0.6s out. Clear ground lies 7.8y north-east through that circle; 0.4y west is out of it.
 t.Section("When the clear ground lies through what is about to fire, step out of that first");
 {
     var now = new DateTime(2026, 10, 4, 16, 25, 28, DateTimeKind.Utc);
@@ -7847,27 +7304,27 @@ t.Section("When the clear ground lies through what is about to fire, step out of
         spot.NeedToMove && (spot.Target - first).Length() > 4f && (spot.Target - pov).Length() <= 6f * 0.6f);
 }
 
-// Elm Gigas, 2026-10-04: rolling puddles publish a step of ground every second or so. A hold before the next step passed
-// the escape check because that step was elsewhere, and Saar stood in two Inspirited Cyclones landing 0.1s after it.
+// Elm Gigas: rolling puddles publish a step of ground every second or so. A hold before the next step must not pass
+// the escape check because that step is elsewhere, with two Inspirited Cyclones landing here 0.1s after it.
 t.Section("A hold is judged by the first wave that lands on it, not the next to land anywhere");
 {
     var now = new DateTime(2026, 10, 4, 13, 13, 42, DateTimeKind.Utc);
     var center = new WPos(-390f, 700f);
-    var saar = new WPos(-388.6f, 697.1f);
-    var h = new AIHints { Center = center, Bounds = new ArenaBoundsCircle(27.5f), PlayerPosition = saar };
+    var toonB = new WPos(-388.6f, 697.1f);
+    var h = new AIHints { Center = center, Bounds = new ArenaBoundsCircle(27.5f), PlayerPosition = toonB };
     h.AddForbiddenZone(new AOEShapeCircle(4.2f), new WPos(-370f, 690f), default, now.AddSeconds(1.5));
     h.AddForbiddenZone(new AOEShapeCircle(4.2f), new WPos(-372f, 694f), default, now.AddSeconds(2.3));
     h.AddForbiddenZone(new AOEShapeCircle(12f), new WPos(-394.6f, 691f), default, now.AddSeconds(2.42));
     h.AddForbiddenZone(new AOEShapeCircle(12f), new WPos(-381.2f, 695.2f), default, now.AddSeconds(2.42));
     // and the sweeps after: nothing in reach is clear of everything, so the stages decide
-    h.AddForbiddenZone(new AOEShapeDonut(7f, 60f), saar, default, now.AddSeconds(3.5));
+    h.AddForbiddenZone(new AOEShapeDonut(7f, 60f), toonB, default, now.AddSeconds(3.5));
     var spot = ArenaPathfinder.Solve(h, now, horizonSeconds: 5f, safetyMargin: 1f, moveSpeed: 6f, clearanceLead: 1f);
     t.True($"it leaves the two circles ({spot.Target.X:0.0},{spot.Target.Z:0.0})", spot.NeedToMove && spot.Found
         && !h.ForbiddenZones.Any(z => z.Activation == now.AddSeconds(2.42) && z.Contains(spot.Target)));
 }
 
-// Page 16 (Forbidden Folios), 2026-10-03: towers for three to five. Each client went to the first tower in its own cast
-// order with room; one tower ended with five, another with two, and Big Burst gave all fourteen players a stack.
+// Page 16 (Forbidden Folios): towers for three to five. Each client going to the first tower in its own cast
+// order with room leaves one tower with five and another with two.
 t.Section("Open-world towers: fill the short one, and stay in the one you are in");
 {
     (int Goal, bool Held) Pick(WPos[] towerAt, WPos[] players, int pov, double secondsLeft = 7.8)
@@ -7908,16 +7365,16 @@ t.Section("Open-world towers: fill the short one, and stay in the one you are in
         Pick(at, [new(97f, 99f), new(115f, 85f), .. three0, .. three2], 0, secondsLeft: 2).Goal, 2);
 }
 
-// Metamorph, 2026-10-03: four 17.5y Wind Spheres and Cyclone Crossing left clear ground only past 23.2y of a 25y floor,
-// and the dodge keeps 2y off the barrier. All four toons stood at 22.5y and took the cross, twice.
+// Metamorph: four 17.5y Wind Spheres and Cyclone Crossing leave clear ground only past 23.2y of a 25y floor,
+// and the dodge keeps 2y off the barrier.
 t.Section("When nothing inside the barrier margin is clear, half of it is used");
 {
     var now = new DateTime(2026, 10, 3, 22, 34, 0, DateTimeKind.Utc);
     var center = new WPos(500f, -310f);
-    var saar = new WPos(516f, -326f);
+    var toonB = new WPos(516f, -326f);
     AIHints Hints(bool spare)
     {
-        var h = new AIHints { Center = center, Bounds = new ArenaBoundsCircle(23f), PlayerPosition = saar, SpareBounds = spare ? new ArenaBoundsCircle(24f) : null };
+        var h = new AIHints { Center = center, Bounds = new ArenaBoundsCircle(23f), PlayerPosition = toonB, SpareBounds = spare ? new ArenaBoundsCircle(24f) : null };
         foreach (var d in new[] { new WDir(0f, 7.8f), new WDir(7.8f, 0f), new WDir(0f, -7.8f), new WDir(-7.8f, 0f) })
             h.AddForbiddenZone(new AOEShapeCircle(17.5f), center + d, default, now);
         h.AddForbiddenZone(new AOEShapeCross(60f, 8f), center, new Angle(122f * Angle.DegToRad), now.AddSeconds(5));
@@ -7928,19 +7385,18 @@ t.Section("When nothing inside the barrier margin is clear, half of it is used")
     var h = Hints(true);
     var spot = ArenaPathfinder.Solve(h, now, horizonSeconds: 5f, safetyMargin: 1f, moveSpeed: 6f, clearanceLead: 1f);
     var r = (spot.Target - center).Length();
-    t.True($"with half of it, a spot past 23y and within 24y ({r:0.0}y, {(spot.Target - saar).Length():0.0}y away)", spot.Found && r > 23f && r <= 24f);
+    t.True($"with half of it, a spot past 23y and within 24y ({r:0.0}y, {(spot.Target - toonB).Length():0.0}y away)", spot.Found && r > 23f && r <= 24f);
     t.True("clear of the cross and every sphere", !h.ForbiddenZones.Any(z => z.Contains(spot.Target)));
     t.True("and the floor the dodge keeps to is put back", h.Bounds is ArenaBoundsCircle { Radius: 23f });
 }
 
-// Quarried Away, 2026-10-03: Korha and Saar were outside the 27y join circle when the screen faded and were put outside
-// the wall. A critical engagement is the fight of those who stood on its floor, not of those who can pass its pull test.
+// Quarried Away: toons outside the 27y join circle when the screen fades are put outside the wall.
 t.Section("A critical engagement is only the fight of someone who stood on its floor");
 {
     var ws = new WorldState(10_000_000, "test");
     ws.Execute(new WorldState.OpFrameStart(Frame(ws, 0), TimeSpan.Zero));
     ws.Execute(new ActorState.OpCreate(0x4000000C1, 0xCE0u, 0, "Alabaster Blade", 0, ActorType.Enemy, new Vector4(0, 0, 0, 0), 4f, default, true, false, 0));
-    ws.Execute(new ActorState.OpCreate(0x100000C2, 0u, 1, "Saar", 0, ActorType.Player, new Vector4(0, 0, 27.6f, 0), 0.5f, default, true, false, 0));
+    ws.Execute(new ActorState.OpCreate(0x100000C2, 0u, 1, "Toon", 0, ActorType.Player, new Vector4(0, 0, 27.6f, 0), 0.5f, default, true, false, 0));
     ws.Execute(new PartyState.OpModify(0, new PartyState.Member(0, 0x100000C2)));
     ws.Party.PlayerInstanceID = 0x100000C2;
     var pc = ws.Actors.Find(0x100000C2)!;
@@ -7965,14 +7421,13 @@ t.Section("A critical engagement is only the fight of someone who stood on its f
     ce.Dispose();
 }
 
-// Lesath, 2026-12-08: pulled by others with the toons 1186y away, its module took them over and the dodge walked them
-// toward its 30y circle; two died on the way.
+// Lesath: pulled by others with the toons 1186y away, its module must not walk them toward its 30y circle.
 t.Section("A boss out in the open is nobody's fight until it is pulled, and then only of someone on its floor");
 {
     var ws = new WorldState(10_000_000, "test");
     ws.Execute(new WorldState.OpFrameStart(Frame(ws, 0), TimeSpan.Zero));
     ws.Execute(new ActorState.OpCreate(0x4000000D1, 0x2483u, 0, "Lesath", 0, ActorType.Enemy, new Vector4(0, 0, 0, 0), 3.6f, default, true, false, 0));
-    ws.Execute(new ActorState.OpCreate(0x100000D2, 0u, 1, "Korha", 0, ActorType.Player, new Vector4(0, 0, 60f, 0), 0.5f, default, true, false, 0));
+    ws.Execute(new ActorState.OpCreate(0x100000D2, 0u, 1, "Toon", 0, ActorType.Player, new Vector4(0, 0, 60f, 0), 0.5f, default, true, false, 0));
     ws.Execute(new PartyState.OpModify(0, new PartyState.Member(0, 0x100000D2)));
     ws.Party.PlayerInstanceID = 0x100000D2;
     var pc = ws.Actors.Find(0x100000D2)!;
@@ -8063,8 +7518,7 @@ t.Section("Hunt marks and world FATEs load outside any duty");
     t.True("it ends on changing zone, or on entering a duty", ModuleLifetime.LeftDuty(0u, 957u, 0u, 958u) && ModuleLifetime.LeftDuty(0u, 957u, 598u, 795u));
 }
 
-// Saar, Quarried Away 152s: shut out, the dodge picked a spot inside the arena and she slid along the wall for it. From
-// outside, the wall stood at 27.6y from the centre: the 27y join circle and her half-yalm.
+// Quarried Away: from outside, the wall stands 27.6y from the centre, the 27y join circle plus the toon's half-yalm.
 t.Section("Shut out of a critical engagement, its floor is a wall");
 {
     var now = new DateTime(2026, 10, 3, 21, 35, 13, DateTimeKind.Utc);
@@ -8073,11 +7527,11 @@ t.Section("Shut out of a critical engagement, its floor is a wall");
     var center = new WPos(-519f, -641f);
     ws.Execute(new ActorState.OpCreate(0x4000000C3, 0xCE1u, 0, "Alabaster Blade", 0, ActorType.Enemy, new Vector4(center.X, 0, center.Z, 0), 4f, default, true, false, 0));
     var quarried = new QuarriedProbeModule(ws, ws.Actors.Find(0x4000000C3)!);
-    var saar = center + new WDir(0f, 27.7f);
+    var toonB = center + new WDir(0f, 27.7f);
     AIHints Hints()
     {
-        var h = new AIHints { Center = saar, Bounds = new ArenaBoundsCircle(30f), PlayerPosition = saar };
-        h.AddForbiddenZone(new AOEShapeCircle(6f), saar, default, now.AddSeconds(4));
+        var h = new AIHints { Center = toonB, Bounds = new ArenaBoundsCircle(30f), PlayerPosition = toonB };
+        h.AddForbiddenZone(new AOEShapeCircle(6f), toonB, default, now.AddSeconds(4));
         h.AddForbiddenZone(new AOEShapeRect(20f, 30f), center + new WDir(0f, 26f), Angle.FromDirection(new WDir(0f, 1f)), now.AddSeconds(4));
         return h;
     }
@@ -8088,7 +7542,7 @@ t.Section("Shut out of a critical engagement, its floor is a wall");
     walled.TemporaryObstacles.Add(CriticalEncounterGround.KeepOut(quarried));
     var spot = ArenaPathfinder.Solve(walled, now, horizonSeconds: 5f, safetyMargin: 1f, moveSpeed: 6f, clearanceLead: 1f);
     t.True($"with the wall, it stays where a character can stand outside it ({(spot.Target - center).Length():0.0}y out)", spot.Found && (spot.Target - center).Length() > 27.5f);
-    t.True("the wall is the join circle and a half-yalm, and Saar against it is outside it", !walled.InObstacle(saar) && walled.InObstacle(center + new WDir(0f, 27.4f)));
+    t.True("the wall is the join circle and a half-yalm, and a toon against it is outside it", !walled.InObstacle(toonB) && walled.InObstacle(center + new WDir(0f, 27.4f)));
 
     // an encounter whose circle is not known: its floor and two yalms
     ws.Execute(new ActorState.OpCreate(0x4000000C4, 0xCE0u, 0, "Probe", 0, ActorType.Enemy, new Vector4(0, 0, 0, 0), 4f, default, true, false, 0));
@@ -8097,15 +7551,15 @@ t.Section("Shut out of a critical engagement, its floor is a wall");
     quarried.Dispose();
 }
 
-// Quarried Away, before the fade: a dodge or a chase carried Korha and Saar 5y out, to just past the 27y join circle.
+// Quarried Away, before the fade: a dodge or a chase must not carry a toon 5y out, to just past the 27y join circle.
 t.Section("Waiting to join a critical engagement, the dodge stays in its circle");
 {
     var now = new DateTime(2026, 10, 3, 21, 32, 38, DateTimeKind.Utc);
     var center = new WPos(-519f, -641f);
-    var korha = center + new WDir(0f, 22f);
+    var toonA = center + new WDir(0f, 22f);
     AIHints Hints()
     {
-        var h = new AIHints { Center = korha, Bounds = new ArenaBoundsCircle(30f), PlayerPosition = korha };
+        var h = new AIHints { Center = toonA, Bounds = new ArenaBoundsCircle(30f), PlayerPosition = toonA };
         h.AddForbiddenZone(new AOEShapeCircle(12f), center + new WDir(0f, 14f), default, now.AddSeconds(4));
         return h;
     }
@@ -8114,7 +7568,7 @@ t.Section("Waiting to join a critical engagement, the dodge stays in its circle"
 
     var join = CriticalEncounterGround.JoinCircle(51u, default);
     t.True("Quarried Away's join circle is known: 27y round its centre", join is { } j && j.Center == center && j.Radius == 27f);
-    var keepIn = CriticalEncounterGround.KeepIn(center, 27f, korha);
+    var keepIn = CriticalEncounterGround.KeepIn(center, 27f, toonA);
     t.NotNull("standing well inside, the circle holds", keepIn);
     var held = Hints();
     held.TemporaryObstacles.Add(keepIn!);
@@ -8132,8 +7586,8 @@ t.Section("The backline's bands: one per role, boss fights only");
     var caster = RangeBand.Caster;
     var ranged = RangeBand.PhysRanged;
 
-    // the user, 2026-10-06: healers close (party in heal range), casters further out (line of sight on a dashing boss),
-    // physical ranged barely moved -- and a yalm of floor for all, so nobody hugs the hitbox
+    // healers close (party in heal range), casters further out (line of sight on a dashing boss), and a yalm of
+    // floor for all, so nobody hugs the hitbox
     t.True("healers keep 1 / 8 / 12", healer == new RangeBand(1f, 8f, 12f));
     t.True("casters keep 5 / 12 / 18", caster == new RangeBand(5f, 12f, 18f));
     t.True("physical ranged keep 1 / 12 / 20", ranged == new RangeBand(1f, 12f, 20f));
@@ -8169,8 +7623,7 @@ t.Section("A dashing boss: walk once it lands, not on every leg");
 t.Section("Radar zone meshes: the fast paths fill what Clipper2 does");
 {
     // ZoneMeshes cuts zones to the field with Sutherland-Hodgman on convex fields and triangulates each shape its own
-    // way; the radar used to send everything through Clipper2. Every fast path is held against that, by area, over
-    // every field kind, shape and placement here.
+    // way. Every fast path is held against Clipper2, by area, over every field kind, shape and placement here.
     var c = new WPos(100f, 100f);
     (string Name, ArenaBounds Bounds, bool Convex)[] fields =
     [
@@ -8298,9 +7751,8 @@ t.Section("Radar zone meshes: outlines, clipping off, the frame cache");
 
 t.Section("A kept route must stay on the floor from where a knockback left you");
 {
-    // Lauda, 2026-11-04 16:44: the route into the lower east nub was planned from the north end, where the straight line
-    // is clean; Unseen Force pushed Korha 40y to the south end, the line was kept, and from there it crossed the fire in
-    // the notch between the east nubs (Burns).
+    // Lauda: the route into the lower east nub is planned from the north end, where the straight line is clean; Unseen
+    // Force pushes the toon 40y to the south end, where the kept line crosses the fire in the notch (Burns).
     var floor = new ArenaBoundsCustom([
         new Rectangle(new(520f, -420f), 10f, 20f),
         new Rectangle(new(520f, -397.5f), 2.5f, 2.5f), new Rectangle(new(520f, -442.5f), 2.5f, 2.5f),
@@ -8333,7 +7785,7 @@ t.Section("Lauda's fire edge: a yalm in from it, and no walk or route corner cro
     t.True("and from the rectangle's edge between two nubs", inset.Contains(c, new WPos(528.6f, -422.5f)) && !inset.Contains(c, new WPos(529.4f, -422.5f)));
     t.True("and off the corner of the notch between the west nubs", !inset.Contains(c, new WPos(510.5f, -420.5f)));
 
-    // 07:40, 216.86: from the south-west nub, the walk back into melee went straight at a spot past the notch.
+    // from the south-west nub, the walk back into melee goes straight at a spot past the notch
     var from = new WPos(507f, -412f);
     var uh = new AIHints { Center = c, Bounds = floor, PlayerPosition = from };
     var back = ArenaPathfinder.Solve(uh, new DateTime(2026, 11, 5), goal: new UptimeGoal(new WPos(512f, -427f), default, 3f));
@@ -8341,7 +7793,7 @@ t.Section("Lauda's fire edge: a yalm in from it, and no walk or route corner cro
     t.True("where the straight line there crosses the notch", !ArenaPathfinder.RouteStaysOnFloor(uh, from, [back.Target]));
     t.True("so it is routed round, on the floor", back.Route is { Count: > 1 } r && ArenaPathfinder.RouteStaysOnFloor(uh, from, r));
 
-    // 10:35, 249.23: from the north-west nub to the south-west one, a leg passed 0.06y from the notch's corner.
+    // from the north-west nub to the south-west one, a leg passes 0.06y from the notch's corner
     var nw = new WPos(508.53f, -421.25f);
     var rh = new AIHints { Center = c, Bounds = floor, PlayerPosition = nw };
     var route = new RouteGrid(rh, new DateTime(2026, 11, 5), nw, 1f, 0f).Route(nw, new WPos(507.875f, -413.875f));
@@ -8350,9 +7802,8 @@ t.Section("Lauda's fire edge: a yalm in from it, and no walk or route corner cro
 
 t.Section("Radar border and mask follow a custom floor's every piece");
 {
-    // Lauda the Spellcleaver's floor: a 20x40 rectangle with six 5y nubs. The radar outlined only the rectangle (a
-    // custom arena's Contour is its largest piece), and its mask pushed each edge out from the centre, which on this
-    // floor covers part of a nub (2026-11-04).
+    // Lauda the Spellcleaver's floor: a 20x40 rectangle with six 5y nubs. A custom arena's Contour is its largest
+    // piece, the rectangle alone, and a mask pushing each edge out from the centre covers part of a nub.
     var lauda = new ArenaBoundsCustom([
         new Rectangle(new(520f, -420f), 10f, 20f),
         new Rectangle(new(520f, -397.5f), 2.5f, 2.5f), new Rectangle(new(520f, -442.5f), 2.5f, 2.5f),
@@ -8395,9 +7846,8 @@ t.Section("Radar border and mask follow a custom floor's every piece");
     t.True("asking for a shorter reach keeps the mesh", ReferenceEquals(mask, meshes.OutsideField(50f)));
 }
 
-// Pilgrim's Traverse 81-90, 2026-11-24: an Invoked Baal in the next room cast Incinerating Lahar, 16s over 46 yalms. Three
-// toons 24-40y off died; the fourth, 34y off behind a wall, was not hit. The cast is its circle less what a wall hides
-// from the caster, so the dodge takes the nearer of cover and out of reach.
+// Pilgrim's Traverse 81-90: an Invoked Baal in the next room casts Incinerating Lahar, 16s over 46 yalms, and a
+// toon 34y off behind a wall is not hit: the cast is its circle less what a wall hides from the caster.
 t.Section("A cast a wall stops: ground hidden from the caster is clear of it");
 {
     var now = new DateTime(2026, 11, 24, 21, 0, 0, DateTimeKind.Utc);
@@ -8478,9 +7928,7 @@ t.Section("A cast a wall stops: ground hidden from the caster is clear of it");
 
 return t.Report();
 
-// Build a FrameState whose timestamp advances by dtSeconds from the world's current time.
-// Forgiven Treachery's floor as the module builds it: a ring, two round platforms and two bridges drawn to the walls,
-// with the hitbox flag.
+// Forgiven Treachery's floor as the module builds it, with the hitbox flag.
 static ArenaBoundsCustom TreacheryFloor()
     => new([new DonutV(new WPos(-300f, -300f), 13.5f, 19f, 128), new Polygon(new(-283.51849f, -300f), 7.5f, 64), new Polygon(new(-316.48102f, -300f), 7.5f, 64),
         new Rectangle(new(-300f, -281.5f), 5f, 9.5f), new Rectangle(new(-300f, -318.5f), 5f, 9.5f)], AdjustForHitboxInwards: true);
@@ -8492,9 +7940,8 @@ static FrameState Frame(WorldState ws, uint index, float dtSeconds = 0f)
     return new FrameState(ts, qpc: index * 10_000_000UL, index, dtSeconds, dtSeconds, 1f);
 }
 
-// --- test doubles for the module-framework section ---
 
-// headless Arena: draw calls are no-ops (we only exercise geometry + hints here)
+// headless Arena: draw calls are no-ops
 
 sealed class NullArena : Arena
 {
@@ -8503,7 +7950,8 @@ sealed class NullArena : Arena
     public override void AddCircle(WPos center, float radius, uint color, float thickness = 1f) { }
     public override void AddCircleFilled(WPos center, float radius, uint color) { }
     public override void AddLine(WPos a, WPos b, uint color, float thickness = 1f) { }
-    public override void ActorMarker(WPos pos, Angle rotation, float radius, uint color) { }
+    public readonly List<WPos> Markers = [];
+    public override void ActorMarker(WPos pos, Angle rotation, float radius, uint color) => this.Markers.Add(pos);
     public override void DrawBoundary() { }
 }
 
@@ -8638,8 +8086,8 @@ public sealed class WalledProbeModule(WorldState ws, Actor primary) : ModuleBase
     protected override bool CheckPull() => base.CheckPull() && Raid.Player()!.Position.InCircle(Center, 30f);
 }
 
-// bosses out in the open as BossmodReborn ports them -- a hunt mark, an Eureka NM, a world FATE's -- and the same
-// 30y circle round a boss in a duty's room
+// bosses out in the open as BossmodReborn ports them (a hunt mark, an Eureka NM, a world FATE's), and the same 30y
+// circle round a boss in a duty's room
 [ModuleInfo(Group = ModuleGroup.Hunt, CFCID = 0u, PrimaryActorOID = 0xF1E1Du, NameID = 2u)]
 public sealed class OpenFieldProbeModule(WorldState ws, Actor primary) : SimpleBossModule(ws, primary);
 
@@ -8698,7 +8146,6 @@ sealed class CageMarch(ModuleBase module) : Minerva.Components.GenericForcedMarc
     public override bool DestinationUnsafe(int slot, Actor actor, WPos pos) => true;
 }
 
-// exposes StayMove's protected SetState so the test can drive a requirement directly
 // a registrable module for the offline-validation round trip (CFC 9001, boss OID 0xBEEF)
 [ModuleInfo(CFCID = 9001u, PrimaryActorOID = 0xBEEFu, NameID = 1u)]
 public sealed class ValidateProbeModule(WorldState ws, Actor primary)
@@ -8732,8 +8179,7 @@ sealed class StayMoveProbe(ModuleBase module) : Minerva.Components.StayMove(modu
     public void Set(int slot, Requirement req, DateTime activation) => this.SetState(slot, new PlayerState(req, activation));
 }
 
-// paired states builder discovered by ModuleBase.BuildStates() via the "<Module>States" convention
-// ranks the add above the boss from the module itself, as 262 ported modules do
+// ranks the add above the boss from the module itself, as ported modules do
 sealed class AddsFirstModule(WorldState ws, Actor primary) : ModuleBase(ws, primary, new WPos(0f, 0f), new ArenaBoundsCircle(30f))
 {
     protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
@@ -8778,7 +8224,7 @@ sealed class TestModuleStates : StateMachineBuilder
 sealed class RegisteredTestModule(WorldState ws, Actor primary)
     : ModuleBase(ws, primary, new WPos(0f, 0f), new ArenaBoundsCircle(20f));
 
-// --- test doubles for the phase-machine section: two phases, one component each ---
+// phase-machine doubles: two phases, one component each
 sealed class PhaseAComp(ModuleBase module) : Minerva.Components.SimpleAOEs(module, 900u, new AOEShapeCircle(3f));
 sealed class PhaseBComp(ModuleBase module) : Minerva.Components.SimpleAOEs(module, 901u, new AOEShapeCircle(3f));
 
@@ -8803,7 +8249,6 @@ sealed class RegisteredTestModuleStates : StateMachineBuilder
         => this.TrivialPhase().ActivateOnEnter<TestCircleAOE>();
 }
 
-// stub resolvers for the extractor test
 sealed class TestGaze(ModuleBase module, WPos eye, bool inverted) : Minerva.Components.GenericGaze(module)
 {
     private readonly Eye[] eyes = [new(eye, default, default, 10000f, inverted)];
@@ -8816,8 +8261,7 @@ sealed class TestLineOfSight(ModuleBase module, uint aid, Actor[] blockers) : Mi
     public override ReadOnlySpan<Actor> BlockerActors() => this.blockers;
 }
 
-/// <summary>Minimal concrete line-of-sight component, so the base class's obstacle rule can be tested
-/// without standing up a whole boss module.</summary>
+/// <summary>Minimal line-of-sight component, for testing the base class's obstacle rule without a boss module.</summary>
 sealed class LoSProbe(uint aid, bool blockersImpassable, bool safeInsideHitbox)
     : Minerva.Components.GenericLineOfSightAOE(null!, aid, 30f, blockersImpassable, false, safeInsideHitbox);
 

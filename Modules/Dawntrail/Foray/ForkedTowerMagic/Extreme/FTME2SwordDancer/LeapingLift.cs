@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -119,10 +118,7 @@ sealed class Steelsbreath(ModuleBase module) : Components.GenericKnockback(modul
         private readonly float innerRadius = InnerRadius;
         private readonly float outerRadius = OuterRadius;
 
-        // Minerva's ShapeDistance has ONE abstract member, Distance(WPos), and derives Contains from its
-        // sign; BossmodReborn splits them and adds RowIntersectsShape. Ported to Minerva's shape: negative
-        // is forbidden, so the BMR "Contains == forbidden" result maps to -1f, not to BMR's 0f -- 0 would
-        // read as forbidden EVERYWHERE and quietly rule out the whole arena.
+        // Negative is forbidden in Minerva's ShapeDistance, so BossmodReborn's "contains" maps to -1f, not its 0f.
         public override float Distance(WPos p)
         {
             var landing = p + (distance * (p - origin).Normalized());

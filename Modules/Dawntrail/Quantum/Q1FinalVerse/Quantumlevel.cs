@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,8 +14,7 @@ sealed class Quantumlevel(ModuleBase module) : ModuleComponent(module)
     private readonly Q1FinalVerse bossmod = (Q1FinalVerse)module;
 
     // Spinelash, then two sets of lashes 36s and 61s after it, each need one of the tank's long cooldowns and each
-    // is announced: the rotation is told to keep them for the calls (2026-11-28 17:15, the tank dead to the second
-    // set with only Rampart left).
+    // is announced: the rotation is told to keep them for the calls.
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
         => hints.TankCooldownsOnCall = true;
 

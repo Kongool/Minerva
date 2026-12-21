@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,9 +8,7 @@ using Minerva;
 
 namespace Minerva.Stormblood.Quest.MSQ.ARequiemForHeroes;
 
-// Hien, whom you play against Zenos, ported from BossmodReborn's AutoHien: the Kyokufu > Gofu > Yagetsu combo, Ajisai
-// kept on the target, Second Wind low, Hissatsu: Gyoten on cooldown. Stripped in the port; restored 2026-09-30 ("the hien
-// fight daedalus didnt do any rotations").
+// Hien's kit, ported from BossmodReborn's AutoHien.
 class AutoHien(WorldState ws) : QuestBattle.UnmanagedRotation(ws, 3f)
 {
     protected override void Exec(Actor? primaryTarget)
@@ -49,8 +46,7 @@ class AutoHien(WorldState ws) : QuestBattle.UnmanagedRotation(ws, 3f)
 
 class HienAI(ModuleBase module) : QuestBattle.RotationModule<AutoHien>(module);
 
-// P1's own mechanics. Its ids differ from P2's throughout, so the P2 components borrowed here answered to none of them:
-// nothing was drawn or dodged while you played Hien (2026-09-30, "hien fight no ai dodging").
+// P1's own mechanics. Its ids differ from P2's throughout, so the P2 components borrowed here answer to none of them.
 class VeinSplitterP1(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.VeinSplitterP1, 10f);
 class ThunderousForce(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.ThunderousForce, 8f);
 class UnmovingTroikaP1Second(ModuleBase module) : UnmovingTroika(module, (uint)AID.UnmovingTroikaP1Second);
@@ -77,8 +73,7 @@ public class ZenosP1States : StateMachineBuilder
 {
     public ZenosP1States(ModuleBase module) : base(module)
     {
-        // BossmodReborn's P1 carries only the kit; its mechanics are P2's components, which answer to their own casts,
-        // so they are safe here and draw what P1 casts (2026-09-30: Lightless Spark's cone went undrawn and undodged).
+        // BossmodReborn's P1 has only the kit; P2's components are kept for the casts P1 shares (Lightless Spark).
         TrivialPhase()
             .ActivateOnEnter<FloodOfDarkness>()
             .ActivateOnEnter<VeinSplitter>()

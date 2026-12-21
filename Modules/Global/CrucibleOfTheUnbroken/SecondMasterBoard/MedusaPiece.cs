@@ -1,7 +1,5 @@
-// Medusa Piece, Second Master Board (piece 7). Not in BossmodReborn yet, so written from Korha's 2026-11-01 19:55 pull
-// (minerva-20261101-195542-Medusa Piece.log) and the Action sheet. Every shape below was held against who that pull hit
-// and who it missed (cone_fit.py): the Petrifying cones reach 22.5 degrees each side plus the target's hitbox, Shockwave
-// hit Korha 7-9 degrees off its line and missed her at 35, the Ringing Blade donut hit her 7 yalms out.
+// Medusa Piece, Second Master Board (piece 7). Hand-written from one recorded pull and the Action sheet, with every
+// shape checked against who that pull hit and missed.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -68,10 +66,8 @@ public enum IconID : uint
 }
 
 sealed class PetrifyingRegard(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.PetrifyingRegard, new AOEShapeCone(60f, 22.5f.Degrees()));
-// 15 degrees a side until 2026-11-24, from one pull (hit 7-9 degrees off the line, missed at 35). Over all 55 Medusa
-// recordings since, three of the five hits landed 20-22 degrees off the line, 7.6-8.9y out, which a 15-degree cone
-// cannot reach even with the toon's own half yalm; Nagumo's KodakkuAssist script draws 22.5 a side. The misses are no
-// guide to the edge here: a covered toon is missed inside the cone.
+// 22.5 degrees a side: hits landed 20-22 degrees off the line, which a 15-degree cone cannot reach. The misses are
+// no guide to the edge, since a covered toon is missed inside the cone.
 sealed class Shockwave(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Shockwave, new AOEShapeCone(60f, 22.5f.Degrees()));
 // Ringing Blade's omen (gl_sircle_6005at1) is the one BossmodReborn draws as 5-60 for Wind Sickle, Brutal Crown and Winding Wildwinds.
 sealed class RingingBlade(ModuleBase module) : Components.SimpleAOEGroups(module, [(uint)AID.RingingBladeFirst, (uint)AID.RingingBladeSecond], new AOEShapeDonut(5f, 60f));
@@ -82,17 +78,14 @@ sealed class Glower(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID
 
 /// <summary>
 /// Petrifying Passion: a 45-degree cone at the tethered player with a cast bar, then four more with none, each 30
-/// degrees on round from the last. The icon on Medusa says which way. Korha died to the repeats twice in one pull
-/// (132.27s and 181.76s): with nothing drawing them, the dodge stepped out of the first cone the way the sweep went,
-/// and the walk back for uptime did the rest. All five are drawn from the moment the cast starts, so the way out is
-/// against the sweep or behind her.
+/// degrees on round from the last. All five are drawn from the moment the cast starts.
 /// </summary>
 sealed class PetrifyingPassion(ModuleBase module) : Components.GenericAOEs(module)
 {
     private static readonly AOEShapeCone cone = new(60f, 22.5f.Degrees());
     private static readonly Angle stepAngle = 30f.Degrees();
     private const int Repeats = 4;
-    // Measured 1.68-1.87s between cones, 1.77 on average. Predicting a little early only means leaving a little early.
+    // Measured 1.68-1.87s between cones; predicting early only means leaving early.
     private const double StepSeconds = 1.7d;
 
     private readonly List<AOEInstance> aoes = [];
@@ -173,9 +166,8 @@ sealed class PetrifyingPassion(ModuleBase module) : Components.GenericAOEs(modul
 }
 
 /// <summary>
-/// A Lamia leaps onto the player with no cast bar and starts Terrorizing Miasma (6y) where it lands two seconds later.
-/// The leap's landing spot is the circle's centre, so it is drawn from the leap: six seconds of warning instead of four.
-/// Leap to resolve, four times in Korha's pull: 6.12, 6.12, 6.04, 5.96s.
+/// A Lamia leaps onto the player with no cast bar and starts Terrorizing Miasma (6y) where it lands two seconds
+/// later, so the circle is drawn from the leap: six seconds of warning instead of four.
 /// </summary>
 sealed class TerrorizingMiasma(ModuleBase module) : Components.GenericAOEs(module, (uint)AID.TerrorizingMiasma)
 {
@@ -213,21 +205,13 @@ sealed class TerrorizingMiasma(ModuleBase module) : Components.GenericAOEs(modul
 }
 
 /// <summary>
-/// Medusa tethers a player and turns Petrifying Regard or Passion on them when the cast starts. A Cyclops in the cone is
-/// petrified: its cast stops, and three of the four petrified in Korha's pull shattered within 3.3s. Four 1000-tonze
-/// Swings (20y from the corners) leave no floor clear, so a petrified Cyclops is the way out of that; at 92s it was luck
-/// (Korha stood 1.4 degrees off one). While marked, the player is asked to stand in line with a Cyclops, one casting the
-/// Swing first. Advice only: the dodge drops it when danger says otherwise. The ask ends when the cast starts, and the
-/// cone that then appears is dodged like any other.
-///
-/// <para>Against the Swing the line alone is not enough. The only ground the Swings then leave is beside the petrified
-/// Cyclops (over 20y from the other three), and the Regard lands 2.3s before them: the closed-loop replay lined up from
-/// beside Medusa, 20 yalms off, and was caught on the way. So for a Swing the player waits on the line within
-/// <see cref="SwingWait"/> of the Cyclops it aims at, the nearest one casting.</para>
+/// Medusa tethers a player before turning Petrifying Regard or Passion on them, and a Cyclops in the cone is
+/// petrified: the only way out of four 1000-tonze Swings. While marked, the player is asked to stand in line with
+/// a Cyclops, and for a Swing within <see cref="SwingWait"/> of it, where the only clear ground then is.
 /// </summary>
 sealed class GazeAim(ModuleBase module) : ModuleComponent(module)
 {
-    // The tether goes 0.75-1.8s before the cast starts (six casts); the mark to the cast was 5.8-8.7s.
+    // The cast starts 5.8-8.7s after the mark.
     private const double MarkLifetime = 12d;
     // Well inside the cone's 22.5: Medusa walks after her target during the mark, and the line moves with her.
     private static readonly Angle aimHalfWidth = 12f.Degrees();
@@ -284,8 +268,7 @@ sealed class GazeAim(ModuleBase module) : ModuleComponent(module)
     }
 }
 
-// A Lamia raises its dead partner; the second pair raises at once. Interruptible (Soul Crush) per Game8's guide 816366
-// (Daedalus research, 2026-11-02). The recordings do not carry the game's interruptible flag yet.
+// A Lamia raises its dead partner. Interruptible (Soul Crush); recordings do not carry the interruptible flag.
 sealed class Raise(ModuleBase module) : Components.CastInterruptHint(module, (uint)AID.Raise, showNameInHint: true);
 
 sealed class MedusaPieceStates : StateMachineBuilder
@@ -310,10 +293,8 @@ sealed class MedusaPieceStates : StateMachineBuilder
 [ModuleInfo(CFCID = 1092u, NameID = 14660u, PrimaryActorOID = (uint)OID.MedusaPiece, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Minerva (from recordings)")]
 public sealed class MedusaPiece(WorldState ws, Actor primary) : ModuleBase(ws, primary, new(120f, 0f), new ArenaBoundsRect(20f, 20f))
 {
-    // Lamias before Medusa, and both Lamias alike: the rotation plugin then keeps their HP even so they die together and
-    // neither is left to Raise the other (Daedalus's CombatRetargetPolicy.BalancePick). That only acts once a Lamia is its
-    // target, and with no kill order here it stayed on Medusa and never balanced (the roommate's pull, 2026-11-03). Ties
-    // go to the target already held, so the balance's switches stand. The Cyclopes are left unranked: the gaze shatters them.
+    // Lamias before Medusa, and both Lamias alike: the rotation plugin then keeps their HP even, so they die together
+    // and neither is left to Raise the other. The Cyclopes are left unranked: the gaze shatters them.
     protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         foreach (var e in hints.PotentialTargets)

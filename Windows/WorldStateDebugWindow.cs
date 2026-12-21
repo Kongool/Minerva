@@ -8,10 +8,8 @@ using Minerva;
 namespace Minerva.Windows;
 
 /// <summary>
-/// Inspector that renders the mirrored <see cref="WorldState"/> — proof that the Phase-2
-/// game-sync reflects the live game. Shows frame/zone info, a live actor table, and a rolling
-/// log of transient packet events (icons, VFX, tethers, map effects, director updates, RSV)
-/// captured by the Phase-2b hooks.
+/// Inspector for the mirrored <see cref="WorldState"/>: frame and zone info, an actor table, and a rolling log of
+/// the transient events the hooks capture.
 /// </summary>
 public sealed class WorldStateDebugWindow : Window, IDisposable
 {
@@ -33,7 +31,7 @@ public sealed class WorldStateDebugWindow : Window, IDisposable
             MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
         };
 
-        // subscribe to the transient events so we can prove the hooks fire in-game
+        // logged to show the hooks fire in game
         this.subs.Add(world.Actors.IconAppeared.Subscribe((a, e) => this.Log($"ICON {e.IconID} on {Short(a)} -> {e.TargetID:X}")));
         this.subs.Add(world.Actors.VFXAppeared.Subscribe((a, e) => this.Log($"VFX  {e.VFXID} on {Short(a)}")));
         this.subs.Add(world.Actors.Tethered.Subscribe(a => this.Log($"TETH {a.Tether.ID} {Short(a)} -> {a.Tether.Target:X}")));
@@ -54,7 +52,7 @@ public sealed class WorldStateDebugWindow : Window, IDisposable
 
     public override void Draw() => this.DrawContent();
 
-    /// <summary>The inspector body, factored out so it can also be embedded as a tab in the radar window.</summary>
+    /// <summary>The inspector body, on its own so it can be embedded in another window.</summary>
     public void DrawContent()
     {
         var w = this.world;

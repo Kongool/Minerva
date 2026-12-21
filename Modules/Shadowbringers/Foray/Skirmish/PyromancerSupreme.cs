@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -48,9 +47,8 @@ public enum AID : uint
 
 sealed class PyreticEruptionPyroscatter(ModuleBase module) : Components.SimpleAOEGroups(module, [(uint)AID.PyreticEruption, (uint)AID.Pyroscatter], 8f);
 
-// The escorting Vanguards' own cone, which nothing drew: it caught the character at 70.8s on 2026-09-17. Their casts
-// are not the boss's, but they land on whoever is fighting them, and while this module is up the cast-bar guesser is
-// not. Shape from the game's own sheet.
+// The escorting Vanguards' own cone. Their casts are not the boss's, but they land on whoever is fighting them,
+// and while this module is up the cast-bar guesser is not. Shape from the game's own sheet.
 sealed class Overcharge(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Overcharge, new AOEShapeCone(10f, 60f.Degrees()));
 sealed class TridirectionalFlame(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.TridirectionalFlame, new AOEShapeRect(60f, 4f));
 sealed class Pyroburst(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Pyroburst, 10f);

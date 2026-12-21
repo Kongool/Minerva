@@ -17,11 +17,7 @@ public enum ActionType : byte
     BozjaHolsterSlot0 = 25,
 }
 
-/// <summary>
-/// A packed (type, id) reference to a game action. Pure data — name/icon lookups (which need
-/// Lumina/Dalamud) live in the plugin layer, keeping this usable from the game-free core.
-/// Modules compare casts with <c>spell.Action == ActionID.MakeSpell(AID.X)</c>.
-/// </summary>
+/// <summary>A packed (type, id) reference to a game action. Name and icon lookups live in the plugin layer.</summary>
 public readonly struct ActionID(ActionType type, uint id) : IEquatable<ActionID>
 {
     public readonly ActionType Type = type;

@@ -1,5 +1,4 @@
-// Ported from Veyn's bossmod (awgil/ffxiv_bossmod, BSD-3; see THIRD-PARTY-NOTICES.txt). BossmodReborn has no
-// module for this encounter (its Labyrinth numbering skips it); the A12 here is Veyn's, not BossmodReborn's.
+// Ported from Veyn's bossmod (awgil/ffxiv_bossmod, BSD-3; see THIRD-PARTY-NOTICES.txt); BossmodReborn has no module for it.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -36,8 +35,7 @@ public enum AID : uint
 class Adds(ModuleBase module) : Components.AddsMulti(module, [(uint)OID.Dira, (uint)OID.Valefor, (uint)OID.GreaterDemon]);
 class VoidFireII(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.VoidFireII, new AOEShapeCircle(5f));
 
-// Each Atomos is invulnerable until the pad on the neighbouring platform is held; adds on other platforms
-// are unreachable. Both are forbidden targets rather than obstacles: nothing here needs dodging.
+// Each Atomos is invulnerable until the pad on the neighbouring platform is held; adds on other platforms are unreachable.
 class Ring(ModuleBase module) : Components.GenericInvincible(module)
 {
     private BitMask vulnerable;

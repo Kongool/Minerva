@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -82,10 +81,8 @@ sealed class MissileBait(ModuleBase module) : Components.GenericBaitProximity(mo
     }
 }
 
-// Held until the drop's own cast starts, not the boss's: the drop is placed where the bait stands up to 0.72s after the
-// boss's cast ends, always before the drop's cast appears (89 drops). Let go at the boss's cast, Saar walked back toward
-// the boss and dropped it 4.4y off the corner, which leaves a push only a few degrees either side of the diagonal that
-// stays on the floor (2026-11-07).
+// Held until the drop's own cast starts, not the boss's: the drop is placed where the bait stands up to 0.72s after
+// the boss's cast ends.
 sealed class ThermobaricChargeBait(ModuleBase module) : Components.BaitAwayIcon(module, 2.0f, (uint)IconID.ThermobaricChargeLockOn,
     (uint)AID.ThermobaricCharge) {
 
@@ -154,17 +151,14 @@ sealed class ThermobaricChargeBait(ModuleBase module) : Components.BaitAwayIcon(
         hints.AddForbiddenZone(new SDInvertedCircle(bestPosition, 1.0f));
     }
 }
-// 40y straight away from the drop. The push starts 0.50-0.56s after the cast ends (88 pushes, Saar's and Korha's,
-// 2026-11-01 to 11-07), but the base list lets the caster go when the cast ends. So the guard was gone for that half
-// second, and the walk back to the boss ran 2.5y down the push line. 12 of Saar's 23 pushes ended past the wall and bled
-// him (2026-11-07). The guard now holds until the push starts. It is judged with the real 40y (BossmodReborn's 39 was a
-// yalm short), and 1y short of the wall, since the bleed starts at the wall (0.5y past it bled him at 18:41).
+// The push starts about half a second after the cast ends, so the guard holds until then. Judged with the real 40y
+// (BossmodReborn's 39 is a yalm short) and 1y short of the wall, where the bleed starts.
 sealed class ThermobaricChargeKnockback(ModuleBase module) : Components.SimpleKnockbacks(module, (uint)AID.ThermobaricCharge, 40.0f) {
     private const double PushStartsAfterSeconds = 0.5d;
     // just past the latest push seen (0.56s): held any longer, the guard is still up mid-push and calls the landing danger
     private const double HoldAfterCastSeconds = 0.6d;
     private const float WallMargin = 1.0f;
-    // on the drop itself the push has no direction to judge; Korha steps 2-3y in from her corner
+    // on the drop itself the push has no direction to judge; the player steps 2-3y in from the corner
     private const float OffDropRadius = 1.5f;
     private (WPos Origin, DateTime Push, DateTime Until)? held;
 

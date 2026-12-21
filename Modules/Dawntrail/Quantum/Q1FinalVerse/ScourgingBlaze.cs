@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,8 +18,7 @@ sealed class ScourgingBlaze(ModuleBase module) : Components.Exaflare(module, 5f)
     private AOEShapeCustom? shape;
     public bool Show;
 
-    // The base builds the list on demand. BMR returns its base's cached field here; the port returned Minerva's
-    // optional override list, which nothing fills, so these exaflares were never drawn or dodged (found 2026-11-26).
+    // BossmodReborn returns its base's cached list; here the base builds it on demand.
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor) => Show ? base.ActiveAOEs(slot, actor) : [];
 
     public void ShowAOEs()
@@ -68,9 +66,7 @@ sealed class ScourgingBlaze(ModuleBase module) : Components.Exaflare(module, 5f)
         if (actor.OID == (uint)OID.Crystal)
         {
             crystals.Add((next, actor.Position));
-            // BMR waits for twelve, Quantum 40's count. At Quantum 15 there are eight, the component never armed and
-            // the whole party died to exaflares nothing drew (two pulls, 2026-11-28 15:25 and 15:27). At 40 this runs
-            // at eight and again, for good, at twelve.
+            // BossmodReborn waits for twelve, Quantum 40's count; at Quantum 15 there are only eight.
             if (crystals.Count is 8 or 12)
             {
                 var rects = new Rectangle[crystals.Count];
@@ -87,8 +83,7 @@ sealed class ScourgingBlaze(ModuleBase module) : Components.Exaflare(module, 5f)
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        // The spot stands unless this toon's buff is about to run out, or something else lands on the spot: a Ball of
-        // Fire baited there killed Korha standing on it (2026-11-26 22:54). Then the single blasts are dodged instead.
+        // The spot stands unless the toon's buff is running out or something else lands on it (a baited Ball of Fire).
         if (Lanes.Up(World.CurrentTime) && !Lanes.SpotTaken(hints, World.CurrentTime) && !(Module.FindComponent<LightAndDark>() is { } pools && pools.MustRefresh(slot)))
             Lanes.AddHints(hints);
         else

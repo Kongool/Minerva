@@ -1,7 +1,5 @@
 // Small integer helpers, ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
-//
-// Forbidden Folios is a maths mechanic: its pages test whether your acting level is prime, or divisible by
-// the number shown. The module needs these to answer the same question the fight asks.
+// Forbidden Folios asks whether your acting level is prime, or divisible by the number shown.
 
 namespace Minerva;
 

@@ -47,7 +47,6 @@ public struct BitMatrix(ulong raw = 0)
         }
     }
 
-    // check if any bit in column is set
     public readonly bool AnyBitInColumn(int col) => (Raw & (0x0101010101010101ul << col)) != 0;
 
     public void Reset() => Raw = 0;

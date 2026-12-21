@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -137,7 +136,7 @@ sealed class FirePuddles(ModuleBase module) : Components.Voidzone(module, 6.0f, 
 }
 
 sealed class FieryFuryKnockback(ModuleBase module) : Components.SimpleKnockbacks(module, (uint)AID.FieryFuryKnockback, 15.0f, maxCasts: 2);
-// The push hits everyone (3 of 3 recorded casts on Korha, about 210; 2026-10-31): announced as a raidwide too.
+// The push hits everyone: announced as a raidwide too.
 sealed class FieryFuryRaidwide(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.FieryFuryKnockback);
 sealed class FieryFuryAOE : Components.SimpleAOEs {
     public FieryFuryAOE(ModuleBase module) : base(module, (uint)AID.FieryFuryAOE, 6.0f, maxCasts: 2) {
@@ -145,7 +144,7 @@ sealed class FieryFuryAOE : Components.SimpleAOEs {
     }
 }
 
-// Interruptible per the Crucible research (wiki and Icy Veins; Daedalus, 2026-10-26). BossmodReborn shows no cue.
+// Interruptible per the Crucible research (wiki and Icy Veins). BossmodReborn shows no cue.
 sealed class MassiveExplosionInterrupt(ModuleBase module) : Components.CastInterruptHint(module, (uint)AID.MassiveExplosion, showNameInHint: true);
 sealed class MassiveExplosionBossInterrupt(ModuleBase module) : Components.CastInterruptHint(module, (uint)AID.MassiveExplosionBoss, showNameInHint: true);
 

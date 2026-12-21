@@ -12,21 +12,16 @@ using Minerva.Modules;
 namespace Minerva.Replay;
 
 /// <summary>
-/// Plugin-side replay control: records the live <see cref="WorldState"/> to a timestamped log in
-/// the plugin config dir, and analyses a saved log into a fact sheet. Recording just wraps
-/// <see cref="ReplayRecorder"/> over a file; analysis replays the file offline through
-/// <see cref="ReplayParser"/> and renders <see cref="ReplayAnalysis"/>.
+/// Records the live <see cref="WorldState"/> to a timestamped log in the plugin config directory, and analyses a
+/// saved log into a fact sheet.
 /// </summary>
 public sealed class ReplayService : IDisposable
 {
     private static readonly TimeSpan EncounterEndGracePeriod = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    /// Out of combat this long and the recording ends itself.
-    /// <para>Long enough to sit through a wipe-and-rez or the lull between an add pack and the boss, short
-    /// enough that an abandoned pull does not append ten minutes of walking to the file. It exists because
-    /// starting on combat and only stopping on a death detection leaves every other ending — a despawn, a
-    /// reset, giving up — recording forever.</para>
+    /// Out of combat this long ends the recording: long enough for a wipe and raise, and it covers the endings a
+    /// death misses (a despawn, a reset, giving up).
     /// </summary>
     private static readonly TimeSpan OutOfCombatEndsRecording = TimeSpan.FromSeconds(8);
 
@@ -41,22 +36,20 @@ public sealed class ReplayService : IDisposable
     private StreamWriter? writer;
     private string? currentPath;
 
-    // no-module fallback: a recording made to EXTRACT a module has no module loaded, so OnActorDeath can't
-    // fire. We then identify the boss heuristically as the biggest in-combat enemy and feed the same
-    // completion signal when it dies.
+    // With no module loaded, the boss is taken to be the biggest in-combat enemy.
     private ulong recordingBossId;
     private uint recordingBossMaxHP;
     private float recordingBossLastHP;
     private bool recordingBossSeen;
-    private Actor? recordingPrimary;      // the module's boss, kept so its death is still detectable after
-    private bool recordingPrimaryEnds;    // ... the module deactivates and takes ActiveModule with it
-    private ModuleBase? recordingModule;  // ... and the module itself, for one whose end is its own (both bosses dead)
-    private string? recordingEncounterName; // Occult CE name, when the fight came from the director
+    private Actor? recordingPrimary;      // the module's boss, kept so its death still shows after the module deactivates
+    private bool recordingPrimaryEnds;
+    private ModuleBase? recordingModule;  // the module itself, for one with an end of its own
+    private string? recordingEncounterName;
     private ushort recordingZone;         // the zone it started in: leaving it ends the fight
     private ModuleBase? endedModule;      // the module whose recording last ended on its own, not started again idle
 
-    // A solo duty is recorded whole (see UpdateRecording): the duty this recording is in, and the one auto-record last
-    // started in, so a recording stopped by hand inside the duty is not started again the next frame.
+    // The solo duty this recording is in, and the one auto-record last started in, so a recording stopped by hand
+    // inside the duty is not started again.
     private ushort recordingSoloDuty;
     private ushort autoRecordedSoloDuty;
 
@@ -69,13 +62,11 @@ public sealed class ReplayService : IDisposable
     public GenerationInput? LastInput { get; private set; }
     public string? LastGeneratedPath { get; private set; }
 
-    /// <summary>The loaded interactive replay, if any (set after a recording stops, or via LoadPlayback).</summary>
     public ReplayPlayer? Player { get; private set; }
 
-    /// <summary>Path of the log currently loaded for playback (used to re-analyze / regenerate).</summary>
     public string? PlaybackPath { get; private set; }
 
-    // built once (reflection scan), reused across playback rebuilds/loads
+    // built once: it is a reflection scan
     private ModuleRegistry Registry => this.registry ??= ModuleRegistry.Build(Assembly.GetExecutingAssembly(), typeof(ModuleRegistry).Assembly);
 
     public ReplayService(WorldState world, ModuleManager modules, Configuration config)
@@ -91,7 +82,7 @@ public sealed class ReplayService : IDisposable
         this.Purge();          // whatever the limits say, once per load
     }
 
-    // load the newest saved recording for playback (filenames are timestamped, so the last sorts newest)
+    // filenames are timestamped, so the last sorts newest
     private void LoadMostRecent()
     {
         try
@@ -108,7 +99,6 @@ public sealed class ReplayService : IDisposable
         }
     }
 
-    /// <summary>Start recording if idle, otherwise stop and produce a fact sheet.</summary>
     public string Toggle()
     {
         if (this.IsRecording)
@@ -141,7 +131,6 @@ public sealed class ReplayService : IDisposable
         this.recordingZone = this.world.CurrentZone;
     }
 
-    // make a boss name safe for a filename (keeps spaces/hyphens; replaces only the truly-invalid chars)
     private static string Sanitize(string name)
     {
         foreach (var c in Path.GetInvalidFileNameChars())
@@ -162,23 +151,20 @@ public sealed class ReplayService : IDisposable
         this.LastPath = this.currentPath;
         Service.Log.Information($"Minerva: recorded {opCount} ops to {this.currentPath}.");
 
-        // Prefer the encounter name where there is one: Occult content is known by its critical encounter, not by
-        // whichever enemy happens to be biggest, and that is also how the modules for it are filed. Every
-        // auto-recording has one, so it is named here; one started by hand waits for the analysis to name its boss.
+        // Every auto-recording has an encounter name; one started by hand waits for the analysis to name its boss.
         var path = this.currentPath!;
         var encounter = this.recordingEncounterName;
         if (!string.IsNullOrWhiteSpace(encounter))
             path = this.currentPath = this.LastPath = this.RenameWithBoss(path, encounter);
 
-        // The fact sheet replays the whole log, and loading it for playback parses it again. On the game's thread
-        // that was one long frame at the end of every pull, longer the longer the fight: Atlas Carbuncle, 2026-10-19,
-        // 212ms on both clients at once. Both run off it now, and the next update picks the result up (Collect).
+        // The fact sheet and the playback load each parse the whole log, a long frame on the game's thread: both run
+        // off it, and Collect picks the result up.
         var recorded = path;
         this.finishing = System.Threading.Tasks.Task.Run(() => this.Finish(recorded, nameFromAnalysis: string.IsNullOrWhiteSpace(encounter)));
         return opCount;
     }
 
-    // The analysis and playback load of the recording just stopped, running off the game's thread; see Stop.
+    // the recording just stopped, being analysed off the game's thread (see Stop)
     private System.Threading.Tasks.Task<Finished>? finishing;
 
     private sealed record Finished(string RecordedPath, string Path, string Sheet, GenerationInput? Input, ReplayTimeline? Timeline);
@@ -217,8 +203,8 @@ public sealed class ReplayService : IDisposable
         return new(recorded, path, sheet, input, timeline);
     }
 
-    /// <summary>On the game's thread, once the recording just stopped has been analysed: its fact sheet, its name, the
-    /// fight loaded for playback, and the retention sweep, after the rename and the load so it is kept as the newest.</summary>
+    /// <summary>On the game's thread: take the finished analysis. The retention sweep comes after the rename and the
+    /// load, so the recording is kept as the newest.</summary>
     private void Collect()
     {
         if (this.finishing is not { IsCompleted: true } done)
@@ -245,10 +231,7 @@ public sealed class ReplayService : IDisposable
         this.Purge();
     }
 
-    /// <summary>
-    /// The log renamed to carry the boss's name -- the recording picker shows filenames, and a timestamp alone is
-    /// unreadable -- keeping the timestamp first so sorting stays intact. The same path when it cannot be.
-    /// </summary>
+    /// <summary>The log renamed to carry the boss's name after the timestamp, so sorting holds; the same path when it cannot be.</summary>
     private string RenameWithBoss(string path, string boss)
     {
         try
@@ -268,16 +251,11 @@ public sealed class ReplayService : IDisposable
         return path;
     }
 
-    /// <summary>
-    /// Stop only after a positive completion signal. Combat loss is intentionally ignored so a wipe,
-    /// player death, or temporary disengage cannot end the recording.
-    /// </summary>
+    /// <summary>Stop only after a positive completion signal.</summary>
     public string? UpdateRecording(TimeSpan realDt)
     {
-        // A solo duty is not one fight: you walk, fight trash, click things, walk on, and meet the boss at the end. The
-        // encounter rules below cut that into a file per pack -- eight seconds out of combat, or a big enemy's death,
-        // ends a recording -- and lose everything between. So in a solo duty a recording runs from entry until you
-        // leave, and auto-record starts one on entry (the user's call, 2026-09-26).
+        // A solo duty is recorded from entry until you leave: the encounter rules below would cut it into a file per
+        // pack and lose everything between.
         var cfc = this.world.CurrentCFCID;
         var soloDuty = GameData.IsSoloDuty(cfc);
         if (!soloDuty)
@@ -307,40 +285,28 @@ public sealed class ReplayService : IDisposable
 
         if (!this.IsRecording)
         {
-            // Start on a module activating OR on an unscripted boss appearing. The second case is the one
-            // that matters for authoring: a fight with no module yet is exactly the fight you need a
-            // recording of, and Occult Crescent's critical engagements are named after the FATE rather than
-            // the boss, so they can't be recognised by name either. Stopping is already handled — the
-            // completion detector ends it on the boss's death, module or not.
+            // An unscripted boss starts one too: a fight with no module is the one that needs a recording.
             if (this.config.AutoRecordEncounters)
             {
                 var module = this.modules.ActiveModule;
                 if (module != null)
                 {
-                    // The module outlives its boss -- it stays active until the corpse despawns -- and a recording
-                    // that has just ended on that death must not start again on the same dead boss. It did, twice,
-                    // two seconds each, after Many Mouths to Feed.
+                    // The module stays active until the corpse despawns: do not start again on the dead boss.
                     if (module.PrimaryActor.IsDead || module.PrimaryActor.HPMP.CurHP == 0)
                         return null;
 
-                    // Nor on a fight whose recording has just ended on going quiet, until the player is back in it. Saar,
-                    // 2026-10-25: dead on the Banemite Piece and revived as the Crucible put her out, the recording ended 8s
-                    // after the death and a new one started the next frame, on the module still loaded and still pulled.
+                    // Nor on a fight whose recording has just ended on going quiet, until the player is back in it.
                     if (ReferenceEquals(module, this.endedModule) && this.modules.LocalPlayer() is not { InCombat: true })
                         return null;
 
-                    // A module loads as soon as its boss exists, often a pack or two early; recording from then filed the
-                    // trash before Tesleen as a one-minute "Tesleen" recording and split her pull into a second file
-                    // (newtoon2, 2026-10-04). Start when the fight does, or when the player is in its arena.
-                    // A boss out in the open is only this player's fight once they are in it (ModuleBase.OpenField). Lesath,
-                    // 2026-12-08: pulled by others, it filed a "Lesath" recording on four toons 1186y away.
+                    // A module loads as soon as its boss exists, often a pack early: start when the fight does or the
+                    // player is in its arena; for an open-field boss only once the player is in it.
                     var mine = this.modules.LocalPlayer() is { } pc && module.InCharge(pc.Position);
                     if (module.OpenField ? !mine : !module.Pulled && !module.PrimaryActor.InCombat && !mine)
                         return null;
 
                     this.Start();
-                    // Named after the module's boss, not the analysis's guess at one: that guess is the biggest enemy that
-                    // casts, which filed Forbidden Folios under 'Page 16' and Cursed Resurgence under 'Aetherial Ward'.
+                    // The analysis would name the biggest enemy that casts, which is 'Page 16' in Forbidden Folios.
                     if (!string.IsNullOrWhiteSpace(module.PrimaryActor.Name))
                         this.recordingEncounterName = module.PrimaryActor.Name;
                     return $"Auto-recording {module.GetType().Name} to {Path.GetFileName(this.currentPath)}.";
@@ -350,11 +316,8 @@ public sealed class ReplayService : IDisposable
                 {
                     this.Start();
 
-                    // Named after the boss, which is the one thing here that is verifiable. A critical
-                    // encounter's own name would read better — that is what the content is known by — but
-                    // the encounter director reports every event in the zone, so it cannot say whether
-                    // THIS player is in THAT one. Labelling from it produced a recording of the Regnant
-                    // Chimera FATE filed under 'Familiar Tactics', a CE running elsewhere on the map.
+                    // Not the critical encounter's name: the director reports every event in the zone, so it cannot
+                    // say whether this player is in that one.
                     this.recordingEncounterName = boss.Name;
                     return $"Auto-recording unscripted boss '{boss.Name}' to {Path.GetFileName(this.currentPath)}.";
                 }
@@ -363,9 +326,7 @@ public sealed class ReplayService : IDisposable
             return null;
         }
 
-        // A fight is over when its zone is left: the player was put out, or gave up. Saar, 2026-10-25: a recording started
-        // 0.2s before the Crucible put her out to Central Shroud never saw combat, so the idle stop could not end it, and
-        // it ran on there until the plugin reloaded.
+        // Leaving the zone ends it; the idle stop does not end a recording that never saw combat.
         if (this.world.CurrentZone != this.recordingZone)
         {
             var ops = this.Stop();
@@ -383,10 +344,7 @@ public sealed class ReplayService : IDisposable
         return $"Encounter ended. Recording stopped automatically: {opCount} ops -> {Path.GetFileName(this.LastPath)}. Fact sheet ready.";
     }
 
-    /// <summary>
-    /// A big enemy, near the player, that the player is fighting. The rule itself lives in
-    /// <see cref="EncounterTrigger"/> so it can be tested without a game.
-    /// </summary>
+    /// <summary>A big enemy, near the player, that the player is fighting (<see cref="EncounterTrigger"/>).</summary>
     private Actor? UnknownBoss()
         // inside a duty the game's own boss flag counts as well: there is no ambient elite to mistake for the fight
         => EncounterTrigger.NearbyEngagedBoss(this.modules.LocalPlayer(), this.world.Actors, this.world.CurrentCFCID != 0 ? GameData.IsFlaggedBoss : null);
@@ -400,29 +358,13 @@ public sealed class ReplayService : IDisposable
     }
 
     /// <summary>
-    /// Fallback for recordings made to EXTRACT a module, where no module is loaded so <see cref="OnActorDeath"/>
-    /// can't identify the boss. The boss is taken to be the biggest <b>in-combat</b> enemy (the in-combat gate
-    /// keeps ambient open-field NMs out); it re-locks to an equal-or-larger enemy so it survives the boss
-    /// appearing after the pull and same-size phase swaps. When it dies (0 HP, or despawns while near death —
-    /// a mid-HP despawn is treated as a phase change, not a kill) it feeds the same completion signal the
-    /// module/duty paths use, so the 2s grace period and stop behaviour are identical. Skipped entirely once a
-    /// module is active, since OnActorDeath then handles the boss precisely.
-    /// </summary>
-    /// <summary>
-    /// End the recording when the module's boss dies, by asking every frame rather than by catching the
-    /// moment it happens.
-    /// <para><see cref="OnActorDeath"/> already listens for the death event, and a Thundergust Griffin
-    /// recording still ran nine seconds past a boss that verifiably died — the event is one frame wide, and
-    /// anything that misses it (the module deactivating in the same tick and taking
-    /// <c>ActiveModule</c> with it, a subscription that was not live yet) leaves nothing to fall back on
-    /// but the idle timeout. A remembered reference and a poll cannot be missed, and re-signalling is
-    /// harmless because the detector only completes once.</para>
+    /// End the recording when the module's boss dies, asked every frame: the death event <see cref="OnActorDeath"/>
+    /// listens for is one frame wide and is missed when the module deactivates in the same tick.
     /// </summary>
     private void DetectModuleBossDeath()
     {
-        // A module with an end of its own -- both bosses dead, every add dead -- is over when that comes, not when its first
-        // actor dies, as ModuleLifetime runs it. Younger Tablitaur, 2026-10-25: the recording stopped two seconds after the
-        // Younger died with the Elder on 72%, and the rest of the fight, and the death that ended it, went unrecorded.
+        // A module with an end of its own is over when that comes, not when its first actor dies (the Younger
+        // Tablitaur dies with the Elder still up).
         if (this.modules.ActiveModule is { PrimaryActor: { } primary } active)
         {
             this.recordingPrimary = primary;
@@ -437,6 +379,11 @@ public sealed class ReplayService : IDisposable
             this.recordingCompletion.SignalCompletion();
     }
 
+    /// <summary>
+    /// With no module loaded the boss is taken to be the biggest in-combat enemy (in combat, to keep ambient
+    /// open-field NMs out), moving to an equal or larger one for a boss that appears after the pull. It is dead at
+    /// 0 HP or on despawning near death; a despawn at mid HP is a phase change.
+    /// </summary>
     private void DetectNoModuleBossDeath()
     {
         if (this.modules.ActiveModule != null)
@@ -482,7 +429,6 @@ public sealed class ReplayService : IDisposable
             this.recordingCompletion.SignalCompletion();
     }
 
-    /// <summary>Parse a saved log into an interactive <see cref="ReplayPlayer"/> (replaces any current one).</summary>
     public string LoadPlayback(string path)
     {
         using var reader = new StreamReader(path);
@@ -493,9 +439,7 @@ public sealed class ReplayService : IDisposable
         return $"Loaded {timeline.Ops.Count} ops ({this.Player.DurationSeconds:f0}s) for playback.";
     }
 
-    /// <summary>Saved recordings, newest first (so an accidental record toggle can't hide an older one).</summary>
-    /// <summary>How many recordings, how much disk, and how many predate the current recorder, from one pass over the
-    /// folder (the Record page's line under the list).</summary>
+    /// <summary>Obsolete counts the recordings that predate the current recorder.</summary>
     public (int Count, long Bytes, int Obsolete) DiskSummary()
     {
         var entries = this.OnDisk();
@@ -506,20 +450,8 @@ public sealed class ReplayService : IDisposable
     }
 
     /// <summary>
-    /// Delete what <see cref="ReplayRetention"/> says to, and report it. Runs on load and after each recording ends;
-    /// the window calls it too. Does nothing at all until a limit is set.
-    /// </summary>
-    /// <summary>
-    /// Apply the retention limits. <paramref name="byHand"/> is the difference between the sweep that runs
-    /// on its own and the button on the Record page.
-    ///
-    /// <para>Age and size retire recordings on their own, because both creep up slowly and predictably.
-    /// Obsolescence does not: the revision is a constant in the source, and the moment it is edited every
-    /// recording on disk becomes obsolete at once. On 2026-09-20 that is exactly what happened -- a build
-    /// carrying one new field deleted the whole library on both boxes the instant it loaded, including a
-    /// night's recordings that had not been looked at yet. A rule that can empty the shelf in one step has
-    /// to be something a person presses, with the count in front of them, not something a constant edit
-    /// triggers while they are in a fight.</para>
+    /// Delete what <see cref="ReplayRetention"/> says to, and report it. Only <paramref name="byHand"/> (the Record
+    /// page's button) deletes obsolete recordings: a revision change makes every recording obsolete at once.
     /// </summary>
     public string Purge(bool byHand = false)
     {
@@ -579,9 +511,7 @@ public sealed class ReplayService : IDisposable
         return entries;
     }
 
-    // A finished recording's revision never changes, and reading it opens the file: read once per file, again only if
-    // the file has changed since. Korha, 2026-11-15: 1,854 recordings, every one opened twice a frame while the Record
-    // page was up, and the game ran frame by frame.
+    // Reading a revision opens the file and the Record page asks every frame: read once per file, again only if it changed.
     private readonly Dictionary<string, (long Bytes, DateTime Modified, int Revision)> revisions = [];
 
     private int KnownRevisionOf(string path, FileInfo info)
@@ -611,6 +541,7 @@ public sealed class ReplayService : IDisposable
         }
     }
 
+    /// <summary>Saved recordings, newest first.</summary>
     public IReadOnlyList<string> ListRecordings()
     {
         try
@@ -636,10 +567,7 @@ public sealed class ReplayService : IDisposable
         return ReplayValidator.Validate(timeline, this.Registry).Render(new LuminaNameResolver());
     }
 
-    /// <summary>
-    /// Configure the loaded player to PREVIEW the generated draft — draw each cast's classified shape
-    /// (from game-data resolution) without compiling anything. An approximation of the fixed-shape AOEs.
-    /// </summary>
+    /// <summary>Set the loaded player to draw each cast's shape from game data: the draft's AOEs, roughly, with nothing compiled.</summary>
     public string BuildPreview()
     {
         if (this.Player == null || this.PlaybackPath == null)
@@ -688,7 +616,6 @@ public sealed class ReplayService : IDisposable
         return $"Preview built: {shapes.Count} draft AOE shapes. Play to watch the would-be module.";
     }
 
-    /// <summary>Re-run analysis + generation on the loaded playback log (e.g. after an extractor change).</summary>
     public string RegenerateFromPlayback()
     {
         if (this.PlaybackPath == null)
@@ -697,7 +624,7 @@ public sealed class ReplayService : IDisposable
         return this.GenerateModule();
     }
 
-    /// <summary>Replay a saved log offline and render its fact sheet; also caches structured facts for generation.</summary>
+    /// <summary>A saved log's fact sheet; also sets <see cref="LastInput"/> for generation.</summary>
     public string Analyze(string path)
     {
         var (sheet, input) = AnalyzeFile(path);
@@ -713,7 +640,7 @@ public sealed class ReplayService : IDisposable
         return (analysis?.Render() ?? "(no data)", analysis?.BuildGenerationInput());
     }
 
-    /// <summary>Generate a module draft from the last analyzed recording, using game-data shape inference.</summary>
+    /// <summary>Generate a module draft from the last analyzed recording.</summary>
     public string GenerateModule()
     {
         if (this.LastInput == null)
@@ -729,7 +656,6 @@ public sealed class ReplayService : IDisposable
         return result.Report + $"\nWritten to {path}";
     }
 
-    /// <summary>Open the recordings/generated-modules folder in the OS file browser.</summary>
     public void OpenFolder()
     {
         try
@@ -742,7 +668,6 @@ public sealed class ReplayService : IDisposable
         }
     }
 
-    /// <summary>Open the OS file browser with <paramref name="path"/> selected.</summary>
     public void RevealFile(string path)
     {
         try
@@ -755,7 +680,6 @@ public sealed class ReplayService : IDisposable
         }
     }
 
-    /// <summary>Advance the loaded playback (called each frame by the plugin).</summary>
     public void UpdatePlayback(TimeSpan realDt)
     {
         this.Collect();

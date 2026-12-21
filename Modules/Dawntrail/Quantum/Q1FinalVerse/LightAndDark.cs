@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,14 +14,8 @@ sealed class LightAndDark(ModuleBase module) : Endwalker.DeepDungeon.PilgrimsTra
     private readonly Q1FinalVerse bossmod = (Q1FinalVerse)module;
     private bool boundsOfSinTowers;
 
-    // From the towers appearing to their resolve Bounds of Sin has its own places to stand (out or in, the pairs, a
-    // tower each); the split's "take your colour" zone left no ground beside them and the toon stood still.
-    // From the Bounds of Sin cast to its towers everyone wants light: a tower soaked without it gives the whole party
-    // a stack of Damage Down (two dark soakers, two stacks on all four, three pulls running, 2026-11-26), and light
-    // taken at the cast is also a fresh sixty seconds for the half minute in which no pool can be reached. Once the
-    // pull has landed the order stands down: the toon has a place to be (in or out, its pair spot, its tower), and a
-    // walk to a pool outside while the pillars close would leave it there for the donut. The tower step has its own
-    // way by a light pool.
+    // From the Bounds of Sin cast everyone takes light: a tower soaked without it gives the party Damage Down.
+    // Once the pull has landed the mechanic's own places to stand come first.
     private bool boundsWindow, pulled;
 
     protected override bool? ForcedLight => boundsWindow ? true : null;
@@ -34,9 +27,7 @@ sealed class LightAndDark(ModuleBase module) : Endwalker.DeepDungeon.PilgrimsTra
     /// <summary>A mechanic with its own places to stand is running.</summary>
     public bool PlacesTaken => ColourOnHold;
 
-    // Between the Bounds of Sin cast and the pull every buff is taken again, light or not: a toon that had held light
-    // since the pull began was not sent to a pool, its timer ran down during the exaflares, and the last-moment walk
-    // to a pool took Saar through a blast (220k, dead, 2026-11-28 14:17).
+    // Between the Bounds of Sin cast and the pull every buff is taken again, so none runs out during the exaflares.
     protected override double RefreshBelow => boundsWindow && !pulled ? 45d : base.RefreshBelow;
 
     protected override bool ColourOnHold => boundsWindow && pulled
@@ -102,9 +93,7 @@ sealed class LightAndDark(ModuleBase module) : Endwalker.DeepDungeon.PilgrimsTra
     {
         switch (status.ID)
         {
-            // a recording carries no expiry, and UpdateStatus reads "no time" as the buff being lost; here it lasts 60s
-            // at Quantum 40 and three minutes below it (two toons went 64s between pools at 15 and kept it,
-            // 2026-11-28 15:47)
+            // a recording carries no expiry, which UpdateStatus reads as the buff lost: 60s at Quantum 40, 180s below
             case (uint)SID.LightVengeance:
                 UpdateStatus(ref lightBuff, actor, status.ExpireAt == default ? World.FutureTime(ReplaySeconds) : status.ExpireAt);
                 break;
@@ -257,9 +246,7 @@ sealed class LightDarkNeutralize(ModuleBase module) : Components.GenericStackSpr
         }
     }
 
-    // Not BMR, whose two-yalm stacks on the dark marks say nothing of who joins whom: the two dark toons stood on each
-    // other, the light ones four yalms off, and both stacks failed (two Big Bursts, 2026-11-26 22:16). Each dark mark is
-    // paired with a light one (BoundsOfSinTowers keeps the marks) and each pair is given its own spot.
+    // Not BossmodReborn: each dark mark is paired with a light one and each pair has its own spot.
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         if (Module.FindComponent<LightAndDark>() is { } pools && pools.MustRefresh(slot))
@@ -283,24 +270,15 @@ sealed class BoundsOfSinTowers(ModuleBase module) : Components.GenericTowers(mod
 {
     private BitMask forbidden = ~(BitMask)default;
 
-    // Not BMR from here to AddAIHints. The light and dark marks (two of each at Quantum 40) are kept here because this
-    // component lives from before the pull until the towers resolve; the stack component is taken down in between.
-    // Pair 0 is the lowest dark id with the lowest light id and stands west, pair 1 east: inside the pillars when the
-    // outside is hit, outside them when the middle is. After the pairs resolve each toon has a tower of its own on its
-    // side, dark north and light south. The base only keeps soakers out and sends nobody in: all four towers went
-    // unsoaked and Abyssal Sun killed everyone left (2026-11-26 22:16). Which colour may soak is not known; with four
-    // toons and four towers everyone has to, so the mask above is not applied.
+    // Not BossmodReborn from here to AddAIHints. Pair 0 (lowest dark and light ids) stands west, pair 1 east; then
+    // each toon takes a tower on its side, dark north and light south. Which colour may soak is not known, so the
+    // mask above is not applied.
     private const float InsideYalms = 2.5f, OutsideYalms = 11.5f, TowerOffset = 7.778f, WalkSpeed = 6f, PairYalms = 0.75f;
     private readonly List<Actor> lights = [], darks = [];
     private bool outside; // kept here: the in-or-out component is taken down right after its blast
     public DateTime PairsResolve;
 
-    // "Get out" has one way: the pull holds a toon in the middle for 3.1s, the twelve small casts go round the ring in
-    // opposite pairs 0.3s apart and a pillar rises as each ends, so the gaps of the pair that started LAST stay open
-    // longest (until 5.1s after the pull), and every small cast knocks a toon standing in it some twelve yalms outward.
-    // With the pair spots fixed west and east the party got out only when the last pair happened to lie that way
-    // (2026-11-26 22:55); on 2026-11-28 14:16 it lay north and south, Korha and Saar left through another gap, walked
-    // the ring through a small cast and were thrown off the floor. The spots for "out" lie beyond the last pair.
+    // The gaps of the ring pair cast last stay open longest, so the spots for "out" lie beyond that pair.
     private readonly List<WPos> ringCasts = [];
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
@@ -344,11 +322,8 @@ sealed class BoundsOfSinTowers(ModuleBase module) : Components.GenericTowers(mod
     }
 
     /// <summary>
-    /// Where a marked toon stands for its pair: the dark one on the pair's spot, the light one ON the dark one.
-    /// <para>Both used to get a one-yalm circle on the spot, and a toon stops where it enters a circle, so two toons
-    /// coming from different sides could end up two yalms apart and both "in place". Xia and Rosa stood 1.35y apart
-    /// and their marks exploded (131k and 152k, 2026-11-28 15:01); every pair that resolved had stood within 0.2y.
-    /// The radius the game wants is somewhere between; 0.75y is the smallest circle the solve can hit.</para>
+    /// Where a marked toon stands for its pair: the dark one on the pair's spot, the light one on the dark one.
+    /// A pair 1.35y apart failed; 0.75y is the smallest circle the solve can hit.
     /// </summary>
     public (WPos Centre, float Radius)? PairZone(Actor actor)
     {
@@ -402,8 +377,7 @@ sealed class BoundsOfSinTowers(ModuleBase module) : Components.GenericTowers(mod
         else
             return;
         var tower = Center + offset;
-        // BMR's own text hint wants light for the towers. A toon without it goes by way of a light pool while the walk
-        // pool-then-tower still fits before the towers resolve, and straight to its tower otherwise.
+        // The towers want light: a toon without it goes by a light pool while that walk still fits.
         if (buffs is { } pools && !pools.HoldsLight(slot) && pools.LightPoolOnTheWay(actor.Position, tower) is { } pool)
         {
             var walk = ((pool.Middle - actor.Position).Length() + (tower - pool.Middle).Length()) / WalkSpeed;

@@ -4,14 +4,9 @@ using Dalamud.Plugin.Services;
 
 namespace Minerva;
 
-/// <summary>
-/// Dalamud injects these services on load via <c>PluginInterface.Create&lt;Service&gt;()</c>.
-/// The lower group is not consumed yet; it is declared ahead of the GameSync work
-/// (Phase 2) that turns live game state into a WorldState.
-/// </summary>
+/// <summary>Dalamud injects these services on load via <c>PluginInterface.Create&lt;Service&gt;()</c>.</summary>
 internal sealed class Service
 {
-    // --- Core (used from Phase 0) ---
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
     [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
@@ -23,15 +18,9 @@ internal sealed class Service
     [PluginService] internal static IDutyState DutyState { get; private set; } = null!;
     [PluginService] internal static IFateTable FateTable { get; private set; } = null!;
 
-    /// <summary>
-    /// Encounter-specific settings, addressed by node type: <c>Service.Config.Get&lt;FRUConfig&gt;()</c>.
-    /// <para>Spelled the way BossmodReborn spells it so ported modules reach their strategy settings
-    /// unchanged. The root itself lives in Minerva.Core and is always usable — modules read their config in
-    /// their constructors, and the offline validator builds modules with no plugin at all.</para>
-    /// </summary>
+    /// <summary>Encounter settings by node type, spelled as BossmodReborn spells it so ported modules read theirs unchanged.</summary>
     internal static ConfigRoot Config => ConfigRoot.Instance;
 
-    // --- GameSync / radar (declared ahead of Phase 2) ---
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static ICondition Condition { get; private set; } = null!;
     [PluginService] internal static IPartyList PartyList { get; private set; } = null!;

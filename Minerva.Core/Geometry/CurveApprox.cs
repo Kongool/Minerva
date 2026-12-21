@@ -1,13 +1,8 @@
 namespace Minerva;
 
 /// <summary>
-/// Approximating curves with line segments. Clipping and rendering both work in polygons, so every circle
-/// and arc has to become one somewhere; this is where. Ported from BossmodReborn (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt).
-///
-/// <para>Angles use the game's convention throughout — 0 is south, increasing clockwise — matching
-/// <see cref="Angle"/> elsewhere in Minerva, so a direction taken from an actor's rotation can be handed
-/// straight in.</para>
+/// Approximates circles and arcs with line segments, for clipping and rendering. Ported from BossmodReborn (BSD-3;
+/// see THIRD-PARTY-NOTICES.txt). Angles follow <see cref="Angle"/>'s convention.
 /// </summary>
 public static class CurveApprox
 {
@@ -15,13 +10,8 @@ public static class CurveApprox
     public const float ScreenError = 0.05f;
 
     /// <summary>
-    /// How many segments a curve needs so it never deviates from the true arc by more than
-    /// <paramref name="maxError"/>.
-    ///
-    /// <para>From the sagitta: <c>error = R(1 - cos(φ/2))</c>, solved for φ. Rounded UP to an even count so
-    /// a full circle stays symmetric about both axes — an odd count puts a vertex on one side and an edge
-    /// on the other, which shows up as a lopsided outline. Clamped to [4, 512]: below four it is not a
-    /// curve, above 512 the extra vertices cost more than they show.</para>
+    /// Segments needed to stay within <paramref name="maxError"/> of the true arc (from the sagitta). Rounded up to an
+    /// even count so a full circle stays symmetric about both axes, and clamped to [4, 512].
     /// </summary>
     public static int CalculateCircleSegments(float radius, Angle angularLength, float maxError)
     {
@@ -42,7 +32,6 @@ public static class CurveApprox
         return points;
     }
 
-    /// <summary>The same, offset from the origin.</summary>
     public static WDir[] Circle(WDir centerOffset, float radius, float maxError)
     {
         var points = Circle(radius, maxError);
@@ -51,8 +40,7 @@ public static class CurveApprox
         return points;
     }
 
-    /// <summary>An open arc from <paramref name="angleStart"/> to <paramref name="angleEnd"/>, both ends
-    /// included — unlike <see cref="Circle(float, float)"/>, which closes implicitly.</summary>
+    /// <summary>An open arc with both ends included, unlike <see cref="Circle(float, float)"/>.</summary>
     public static WDir[] CircleArc(float radius, Angle angleStart, Angle angleEnd, float maxError)
     {
         var length = angleEnd - angleStart;

@@ -1,10 +1,6 @@
 namespace Minerva;
 
-/// <summary>
-/// A 2D danger shape, positioned by an origin + rotation. Kept purely geometric: <see cref="Check"/>
-/// hit-tests a point, and <see cref="Contour"/> returns an outline polygon the renderer draws. No
-/// coupling to ImGui — the plugin's radar turns contours into pixels.
-/// </summary>
+/// <summary>A 2D danger shape placed by an origin and a rotation. Geometry only: the radar does the drawing.</summary>
 public abstract class AOEShape(bool invertForbiddenZone = false)
 {
     /// <summary>Angular resolution for tessellating arcs into line segments.</summary>
@@ -15,28 +11,22 @@ public abstract class AOEShape(bool invertForbiddenZone = false)
 
     public abstract bool Check(WPos position, WPos origin, Angle rotation);
 
-    /// <summary>Closed outline of the shape in world space (for filled/outlined rendering).</summary>
+    /// <summary>Closed outline in world space.</summary>
     public abstract IReadOnlyList<WPos> Contour(WPos origin, Angle rotation);
 
-    /// <summary>
-    /// Every closed loop this shape is made of. Almost all shapes are one loop, but a boolean combination is
-    /// a *set* of them — a line-of-sight safe zone is one shadow per blocker — and a single-contour accessor
-    /// silently reduces thirteen safe wedges to one. Anything drawing a shape should walk this, not
-    /// <see cref="Contour"/>.
-    /// </summary>
+    /// <summary>Every closed loop of the shape; a boolean combination has several. Draw from this, not <see cref="Contour"/>.</summary>
     public virtual IReadOnlyList<IReadOnlyList<WPos>> Contours(WPos origin, Angle rotation)
         => [this.Contour(origin, rotation)];
 
     public bool Check(WPos position, Actor? origin) => origin != null && this.Check(position, origin.Position, origin.Rotation);
     public IReadOnlyList<WPos> Contour(Actor origin) => this.Contour(origin.Position, origin.Rotation);
 
-    /// <summary>Signed-distance form of this shape for the auto-dodge engine. Analytic where a shape
-    /// overrides it, else a boolean (±1) fallback via <see cref="SDShapeCheck"/>.</summary>
+    /// <summary>Signed distance for the dodge; a shape that does not override it gets a boolean field.</summary>
     public virtual ShapeDistance Distance(WPos origin, Angle rotation) => new SDShapeCheck(this, origin, rotation);
     public virtual ShapeDistance InvertedDistance(WPos origin, Angle rotation) => new SDInverted(this.Distance(origin, rotation));
     public ShapeDistance Distance(Actor origin) => this.Distance(origin.Position, origin.Rotation);
 
-    // draw helpers so ported components that call shape.Draw/Outline compile (they route through Arena)
+    // For ported components that call shape.Draw and shape.Outline.
     public void Draw(Arena arena, WPos origin, Angle rotation = default, uint color = default) => arena.ZoneShape(this, origin, rotation, color);
     public void Draw(Arena arena, Actor origin, uint color = default) => arena.ZoneShape(this, origin.Position, origin.Rotation, color);
     public void Outline(Arena arena, WPos origin, Angle rotation = default, uint color = default, float thickness = 1f) => arena.OutlineShape(this, origin, rotation, color, thickness);
@@ -123,10 +113,6 @@ public sealed class AOEShapeCone(float radius, Angle halfAngle, Angle directionO
     public override string ToString() => $"Cone r={this.Radius:f1} halfAngle={this.HalfAngle}";
 }
 
-/// <summary>
-/// Rectangle extending <paramref name="lenFront"/> forward and <paramref name="lenBack"/> back
-/// along the facing, with <paramref name="halfWidth"/> to each side.
-/// </summary>
 /// <summary>An annulus sector: between inner and outer radius and within ±halfAngle of the facing.</summary>
 public sealed class AOEShapeDonutSector(float innerRadius, float outerRadius, Angle halfAngle, Angle directionOffset = default, bool invertForbiddenZone = false) : AOEShape(invertForbiddenZone)
 {
@@ -165,13 +151,8 @@ public sealed class AOEShapeDonutSector(float innerRadius, float outerRadius, An
 }
 
 /// <summary>
-/// A circle swept along an arc — an orbiting AOE. <paramref name="orbitCenter"/> is what it revolves
-/// around, the origin passed to <see cref="Check"/> is where the circle starts, and
-/// <paramref name="angularLength"/> is how far round it travels (signed: negative goes the other way).
-///
-/// <para>Distinct from a donut sector, which is the static wedge the sweep passes through. The capsule has
-/// round ends and does not reach the wedge's corners, so a player standing just outside an end cap is safe
-/// where the sector would call them hit.</para>
+/// A circle swept round <paramref name="orbitCenter"/>, starting at the origin given to <see cref="Check"/>; a negative
+/// <paramref name="angularLength"/> goes the other way. Its ends are round, unlike a donut sector's.
 /// </summary>
 public sealed class AOEShapeArcCapsule(float radius, Angle angularLength, WPos orbitCenter, bool invertForbiddenZone = false) : AOEShape(invertForbiddenZone)
 {
@@ -190,11 +171,6 @@ public sealed class AOEShapeArcCapsule(float radius, Angle angularLength, WPos o
     public override ShapeDistance InvertedDistance(WPos origin, Angle rotation)
         => new SDInvertedArcCapsule(origin, this.OrbitCenter, this.AngularLength, this.Radius);
 
-    /// <summary>
-    /// The outline: out along the far edge of the sweep, round the end cap, back along the near edge, round
-    /// the start cap. Drawn as one closed loop so the renderer fills it as a single convexity-agnostic
-    /// polygon.
-    /// </summary>
     public override IReadOnlyList<WPos> Contour(WPos origin, Angle rotation)
     {
         var r0 = origin - this.OrbitCenter;
@@ -207,9 +183,7 @@ public sealed class AOEShapeArcCapsule(float radius, Angle angularLength, WPos o
         var outer = orbitRadius + this.Radius;
         var inner = MathF.Max(orbitRadius - this.Radius, 0f);
 
-        // The caps bulge along the direction of travel, which flips with the sign of the sweep. Drawn as a
-        // fixed +180 degree range they are right for one direction and fold back through the body for the
-        // other, and a folded outline fills as a wedge -- Lost on the Wind's counter-clockwise winds.
+        // The caps bulge the way the circle travels, so they flip with the sweep's sign (Lost on the Wind's counter-clockwise winds).
         var half = this.AngularLength.Rad >= 0f ? 180f.Degrees() : -180f.Degrees();
         var endCap = this.OrbitCenter + r0.Rotate(this.AngularLength);
         List<WPos> pts = [];
@@ -276,7 +250,6 @@ public sealed class AOEShapeCross(float length, float halfWidth, Angle direction
 
     public override IReadOnlyList<WPos> Contour(WPos origin, Angle rotation)
     {
-        // 12-point plus outline
         var f = rotation.ToDirection();
         var s = f.OrthoL();
         var l = this.Length;
@@ -292,8 +265,7 @@ public sealed class AOEShapeCross(float length, float halfWidth, Angle direction
         ];
     }
 
-    /// <summary>Two crossed bars. Outside the cross the union is exact; within the overlap at the centre it
-    /// reports the nearer bar's edge, which understates the depth — the safe direction to be wrong in.</summary>
+    /// <summary>In the centre overlap this gives the nearer bar's edge, understating the depth: the safe way to be wrong.</summary>
     public override ShapeDistance Distance(WPos origin, Angle rotation)
         => new SDUnion(
         [
@@ -304,8 +276,7 @@ public sealed class AOEShapeCross(float length, float halfWidth, Angle direction
     public override string ToString() => $"Cross {this.Length:f1}/{this.HalfWidth:f1}";
 }
 
-/// <summary>A triangular cone (straight edges) of the given side length and half-angle, approximated as a
-/// sector for containment. Ported to match BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).</summary>
+/// <summary>A straight-edged cone, tested as a sector. Ported to match BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).</summary>
 public sealed class AOEShapeTriCone(float sideLength, Angle halfAngle, Angle directionOffset = default, bool invertForbiddenZone = false) : AOEShape(invertForbiddenZone)
 {
     public readonly float SideLength = sideLength;
@@ -319,8 +290,7 @@ public sealed class AOEShapeTriCone(float sideLength, Angle halfAngle, Angle dir
     public override string ToString() => $"TriCone {this.SideLength:f1}";
 }
 
-/// <summary>A capsule AOE: a <paramref name="length"/>-long stadium of radius <paramref name="radius"/>
-/// extending forward from the origin. Ported to match BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).</summary>
+/// <summary>A stadium reaching forward from the origin. Ported to match BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).</summary>
 public sealed class AOEShapeCapsule(float radius, float length, Angle directionOffset = default, bool invertForbiddenZone = false) : AOEShape(invertForbiddenZone)
 {
     public readonly float Radius = radius;
@@ -356,12 +326,9 @@ public sealed class AOEShapeCapsule(float radius, float length, Angle directionO
 }
 
 /// <summary>
-/// An arbitrary AOE built from absolute-world <see cref="Shape"/> operands: <c>shapes1</c> combined with
-/// <c>shapes2</c> via <see cref="OperandType"/>, minus <c>differenceShapes</c>. Matches BossmodReborn's
-/// <c>AOEShapeCustom</c> constructor (BSD-3; see THIRD-PARTY-NOTICES.txt) so DT shape definitions paste in
-/// unchanged. Containment is analytic (no clipper); the drawn outline is the first positive operand's
-/// (the renderer draws a single contour). Operands are absolute, so a non-default <c>origin</c>/rotation
-/// only rotates the test point about the origin (the common case is default origin + default rotation).
+/// An AOE of absolute-world <see cref="Shape"/>s: <c>shapes1</c> combined with <c>shapes2</c>, minus
+/// <c>differenceShapes</c>. Matches BossmodReborn's <c>AOEShapeCustom</c> constructor (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// The shapes are absolute, so a rotation only turns the tested point about the origin.
 /// </summary>
 public sealed class AOEShapeCustom : AOEShape
 {
@@ -370,11 +337,7 @@ public sealed class AOEShapeCustom : AOEShape
     private readonly IReadOnlyList<Shape> shapes2;
     private readonly OperandType operand;
 
-    /// <summary>
-    /// BMR-shaped overload taking the arena centre first. BMR uses it to build its clipped polygon in
-    /// arena-relative space; Minerva evaluates the shapes directly in world space, so the centre is
-    /// accepted for source compatibility and otherwise unused.
-    /// </summary>
+    /// <summary>BossmodReborn's overload, arena centre first; <c>skipPolygonInit</c> is ignored.</summary>
     public AOEShapeCustom(WPos arenaCenter, IReadOnlyList<Shape> shapes1, IReadOnlyList<Shape>? differenceShapes = null, IReadOnlyList<Shape>? shapes2 = null, OperandType operand = OperandType.Union, bool invertForbiddenZone = false, bool skipPolygonInit = false)
         : this(shapes1, differenceShapes, shapes2, operand, arenaCenter, invertForbiddenZone) { }
 
@@ -393,18 +356,7 @@ public sealed class AOEShapeCustom : AOEShape
     private WPos polygonOrigin;
     private bool polygonReplaced;
 
-    /// <summary>
-    /// The shapes clipped into one polygon, in arena-relative space — BossmodReborn's representation.
-    ///
-    /// <para>Built on first use rather than in the constructor. Minerva evaluates <see cref="Check"/> by
-    /// testing the source shapes directly, which needs no clipping at all, so paying for a Clipper2 pass
-    /// on every <c>AOEShapeCustom</c> ever constructed would buy nothing for the modules that never ask.
-    /// The ones that do ask are those that manipulate the polygon themselves — carving a hole per cell,
-    /// growing a safe region — and for them it is built once, here.</para>
-    ///
-    /// <para><paramref name="skipPolygonInit"/> on the constructor exists for source compatibility and is
-    /// not needed: being lazy is the same thing, done unconditionally.</para>
-    /// </summary>
+    /// <summary>The shapes clipped into one polygon, built on first use: <see cref="Check"/> does not need it.</summary>
     public RelSimplifiedComplexPolygon Polygon
     {
         get
@@ -424,14 +376,6 @@ public sealed class AOEShapeCustom : AOEShape
         }
     }
 
-    /// <summary>
-    /// Swap in a polygon computed by the caller, relative to <paramref name="newOrigin"/>.
-    ///
-    /// <para>From here on <see cref="Check"/> answers from this polygon rather than from the source
-    /// shapes, because the caller has changed the shape and the originals no longer describe it. That
-    /// switch is the point of the call, and it is why replacement is tracked separately from the lazy
-    /// build above — an untouched shape keeps Minerva's direct evaluation.</para>
-    /// </summary>
     /// <summary>Where <see cref="Polygon"/>'s offsets are measured from.</summary>
     public WPos PolygonOrigin
     {
@@ -442,6 +386,10 @@ public sealed class AOEShapeCustom : AOEShape
         }
     }
 
+    /// <summary>
+    /// Swap in the caller's polygon, relative to <paramref name="newOrigin"/>. <see cref="Check"/> then answers from it,
+    /// not from the source shapes.
+    /// </summary>
     public void ReplacePolygon(RelSimplifiedComplexPolygon poly, WPos newOrigin)
     {
         this.polygon = poly;
@@ -496,17 +444,10 @@ public sealed class AOEShapeCustom : AOEShape
     public override IReadOnlyList<WPos> Contour(WPos origin, Angle rotation)
         => this.shapes1.Count > 0 ? this.shapes1[0].ContourWorld() : [];
 
-    /// <summary>
-    /// One loop per union operand. <see cref="Check"/> has always evaluated all of them, so the module knew
-    /// the right answer while the drawing showed a single operand — on Treno's line-of-sight cast that meant
-    /// one of thirteen boulder shadows was painted as the safe ground.
-    /// </summary>
+    /// <summary>One loop per union operand (Treno's line-of-sight cast has a shadow per boulder).</summary>
     public override IReadOnlyList<IReadOnlyList<WPos>> Contours(WPos origin, Angle rotation)
     {
-        // A polygon handed in by ReplacePolygon has no source shapes to walk, and returning nothing here
-        // meant the zone was never painted: A Beast Unleashed, 2026-09-06 -- Ruby Reflection builds its
-        // squares as a bare polygon, so the radar showed an empty arena while the module knew perfectly
-        // well where the danger was and printed "GTFO from AOE". Walk the polygon instead.
+        // A replaced polygon has no source shapes to walk (A Beast Unleashed's Ruby Reflection).
         if (this.polygonReplaced && this.polygon is { } poly)
         {
             var parts = poly.Parts;
@@ -531,15 +472,9 @@ public sealed class AOEShapeCustom : AOEShape
         return loops2;
     }
 
-    /// <summary>
-    /// Analytic field rather than the ±1 boolean fallback, so the dodge can see which way the nearest safe
-    /// ground lies. Only the union/difference form is exact here; an intersection or xor still falls back.
-    /// </summary>
+    /// <summary>Exact for the union and difference form only; an intersection or xor falls back to the boolean field.</summary>
     public override ShapeDistance Distance(WPos origin, Angle rotation)
-        // An injected polygon has no source shapes, and building an SDShapeSet from an empty list told the
-        // dodge that nothing was forbidden at all -- the same Ruby Reflection zones, warned about in text
-        // and then walked straight into. Fall back to the boolean field, which asks Check and therefore
-        // sees the polygon.
+        // A replaced polygon has no source shapes, and an empty shape set forbids nothing: use the field that asks Check.
         => this.polygonReplaced || (this.operand == OperandType.Union && this.shapes2.Count == 0 && this.shapes1.Count == 0)
             ? base.Distance(origin, rotation)
             : this.operand == OperandType.Union && this.shapes2.Count == 0

@@ -3,10 +3,8 @@ using System.Runtime.InteropServices;
 namespace Minerva.Components;
 
 /// <summary>
-/// "Twisters": AOEs that spawn under wherever the players were standing at a snapshot moment, and can't
-/// be predicted accurately until it's too late to react. The snapshot is taken on a cast or at component
-/// creation, then replaced by the real actors once they spawn. Ported from BossmodReborn (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt).
+/// AOEs that spawn where players stood at a snapshot moment; the prediction gives way to the real actors.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class GenericTwister(ModuleBase module, float radius, uint oid, uint aid = default) : GenericAOEs(module, aid, "GTFO from twister!")
 {
@@ -43,7 +41,6 @@ public class GenericTwister(ModuleBase module, float radius, uint oid, uint aid 
 
     public override void OnActorCreated(Actor actor)
     {
-        // the real thing spawned — the prediction has served its purpose
         if (actor.OID == this.twisterOID)
             this.PredictedPositions.Clear();
     }
@@ -56,10 +53,7 @@ public class ImmediateTwister : GenericTwister
         : base(module, radius, oid) => this.AddPredicted(activationDelay);
 }
 
-/// <summary>
-/// Twister that predicts at (or slightly before) the end of a cast — <paramref name="predictBeforeCastEnd"/>
-/// buys reaction time at the cost of accuracy.
-/// </summary>
+/// <summary>Twister predicted <paramref name="predictBeforeCastEnd"/> seconds before the end of a cast.</summary>
 public class CastTwister(ModuleBase module, float radius, uint oid, uint aid, float activationDelay, float predictBeforeCastEnd = 0f) : GenericTwister(module, radius, oid, aid)
 {
     private readonly float activationDelay = activationDelay; // cast end -> twister spawn

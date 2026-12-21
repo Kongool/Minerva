@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -69,9 +68,7 @@ sealed class ArachnidFunnel(ModuleBase module) : Components.GenericAOEs(module)
     private DateTime _activation = default;
     private int _fired; // lanes already charged, so a lane keeps its own place in the sequence after pops
 
-    // The cast itself is the first charge (boss to the first daughter); the helper's charges then follow
-    // the chain at ~1.55s intervals, the first ~2.2s after the cast lands. Measured on the 2026-09-05
-    // recording: 51.1, 52.6, 54.2s against a cast that finished at 48.9s.
+    // The cast is the first charge; the helper's charges follow about 2.2s after it lands, then every 1.55s (measured).
     private DateTime LaneActivation(int i)
     {
         var k = i + _fired;
@@ -138,11 +135,8 @@ sealed class ArachnidFunnel(ModuleBase module) : Components.GenericAOEs(module)
         {
             switch (spell.Action.ID)
             {
-                // The cast is the first charge; every later charge is the helper's ArachnidFunnel2, and it
-                // fires ~0.7s AFTER the boss lands on a daughter and BEFORE it jumps on. Retiring the lane
-                // on the jump (ArachnidFunnel1), as this used to, drops the very lane about to fire: on the
-                // 2026-09-05 recording the W-E lane vanished at 51.9s and charged at 52.6s, and the dodge
-                // walked back into it for uptime. BossmodReborn carries the same bug.
+                // Every later charge is the helper's ArachnidFunnel2, fired after the boss lands on a daughter and
+                // before it jumps on: the lane is retired here, not on the jump as in BossmodReborn.
                 case (uint)AID.ArachnidFunnel:
                 case (uint)AID.ArachnidFunnel2:
                     if (spell.Action.ID == (uint)AID.ArachnidFunnel)
@@ -161,9 +155,7 @@ sealed class ArachnidFunnel(ModuleBase module) : Components.GenericAOEs(module)
 
 sealed class Conformity(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Conformity, new AOEShapeCone(50f, 22.5f.Degrees()));
 
-// The daughters' cones from their own 2.7s casts. ConformityAdds predicts them earlier from how each daughter turns, but
-// when the prediction misses, nothing was drawn at all: Saar, 2026-11-15 21:08, a vuln at 111.1s and the death at 261.8s,
-// both "no zone for it" while the cast bar was up.
+// The daughters' cones from their own 2.7s casts, for when ConformityAdds' earlier prediction misses.
 sealed class ConformityAddsCast(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Conformity1, new AOEShapeCone(50f, 22.5f.Degrees()));
 
 sealed class ConformityAdds(ModuleBase module) : Components.GenericAOEs(module)

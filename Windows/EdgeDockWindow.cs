@@ -11,30 +11,15 @@ using Minerva.Ui;
 namespace Minerva.Windows;
 
 /// <summary>
-/// The edge tabs: tabs pinned to the screen edges, each popping its panel out beside it while pointed at (click to
-/// pin). Ported from Daedalus's <c>EdgeDockWindow</c>. Every tab has its own edge and its own spot along it; dragging
-/// a tab and letting go puts it on the nearest edge, where it was let go. The layout is shared with Daedalus's and
-/// Charon's tabs (<see cref="DockLayoutShare"/>), so tabs on one edge are kept apart instead of drawn over each other.
-/// <para>This window itself is an invisible 1×1 host. Each tab is its own small ImGui window, so tabs can sit anywhere
-/// on any edge.</para>
-/// <para>A tab's panel is the BODY of the window it stands for — that window's own <c>Draw()</c>, called inside the
-/// pop-out — so the tab and the window cannot drift apart. Unlike Daedalus's panels, Minerva's have a fixed size: the
-/// radar and the main window both fill whatever space their window has (the radar sizes the field off it, the main
-/// window's page is a fill-the-rest child), and in a window that sizes itself to its content those chase each other to
-/// nothing.</para>
-/// <para>On the left and right edges the label is ordinary text whose vertices are turned after it is drawn
-/// (<see cref="DockMath"/>), under a full-screen clip rect: ImGui culls glyphs against the clip rect BEFORE they are
-/// turned, and the unturned text runs far outside a 34-pixel tab. On the top and bottom edges it reads normally.</para>
+/// Tabs pinned to the screen edges, each popping its panel out while pointed at (click to pin); ported from
+/// Daedalus's <c>EdgeDockWindow</c>. This window is an invisible 1×1 host and each tab is its own ImGui window.
+/// Panels have a fixed size: the radar and the main window fill their window, and in one that sizes itself to its
+/// content they shrink to nothing.
 /// </summary>
 public sealed unsafe class EdgeDockWindow : Window
 {
     /// <param name="Id">Stable id; also the ImGui id suffix and the layout key.</param>
-    /// <param name="Label">What the tab reads.</param>
-    /// <param name="Applies">Whether the tab is shown right now.</param>
-    /// <param name="DrawPanel">The panel body — the target window's own <c>Draw()</c>.</param>
-    /// <param name="PanelSize">The panel's size, fixed both ways.</param>
-    /// <param name="Style">Pushes the style the body expects (its window's theme) before the panel begins; disposing
-    /// pops it after the panel ends, so the panel's own background takes it too.</param>
+    /// <param name="Style">Pushes the body's style before the panel begins; disposed after it ends.</param>
     public sealed record Tab(string Id, string Label, Func<bool> Applies, Action DrawPanel, Vector2 PanelSize, Func<IDisposable>? Style = null);
 
     private const float TabThickness = 34f;
@@ -57,9 +42,7 @@ public sealed unsafe class EdgeDockWindow : Window
     private List<Tab> visible = [];
     private string? dragging;
 
-    /// <param name="placement">Where a tab is set to sit: its edge, and its centre as a fraction along it.</param>
-    /// <param name="moveTab">A tab was dragged and let go: store its new edge and spot.</param>
-    /// <param name="layout">The layout shared with other plugins' tabs, so none cover each other.</param>
+    /// <param name="placement">A tab's edge, and its centre as a fraction along it.</param>
     public EdgeDockWindow(IReadOnlyList<Tab> tabs, Func<string, (DockEdge Edge, float Along)> placement, Action<string, DockEdge, float> moveTab, DockLayoutShare layout)
         : base("##MinervaEdgeDock")
     {
@@ -81,7 +64,6 @@ public sealed unsafe class EdgeDockWindow : Window
     /// <summary>Hold a tab's panel out until <see cref="Release"/> (see <see cref="DockHover.Hold"/>).</summary>
     public void Hold(string tabId) => this.hover.Hold(tabId);
 
-    /// <summary>Let a held panel go back to its tab.</summary>
     public void Release(string tabId) => this.hover.Release(tabId);
 
     /// <summary>Whether any tab applies right now — the caller opens the window only then.</summary>
@@ -167,8 +149,7 @@ public sealed unsafe class EdgeDockWindow : Window
         return isOpen;
     }
 
-    /// <summary>A tab being dragged: the edge it would land on lit bronze, an outline where it would sit, and on
-    /// release the move.</summary>
+    /// <summary>A tab being dragged: lights the edge it would land on, outlines its spot, and moves it on release.</summary>
     private void DrawDrag(Vector2 workPos, Vector2 workSize)
     {
         var mouse = ImGui.GetMousePos();
@@ -252,7 +233,8 @@ public sealed unsafe class EdgeDockWindow : Window
         var topLeft = min + new Vector2((size.X - textSize.Y) / 2f, (size.Y - textSize.X) / 2f);
         var pivot = DockMath.PivotFor(topLeft, textSize);
 
-        // drawn first near the top-left of the screen, where the whole unturned line fits, then turned and moved in
+        // ImGui culls glyphs against the clip rect before they are turned: drawn where the unturned line fits, under a
+        // full-screen clip, then turned and moved in
         var drawnAt = ImGui.GetMainViewport().WorkPos + new Vector2(8f, 8f);
         drawList.PushClipRectFullScreen();
         var first = drawList.VtxBuffer.Size;
@@ -286,13 +268,12 @@ public sealed unsafe class EdgeDockWindow : Window
             }
             catch (Exception ex)
             {
-                // caught HERE: an exception leaving between Begin and End would skip the End and corrupt ImGui's
-                // window stack for every plugin drawing after this one
+                // an exception leaving here would skip the End and corrupt ImGui's window stack for every plugin
                 ImGui.TextColored(UiKit.Red, $"This panel could not be drawn: {ex.Message}");
             }
 
-            // the panel also counts as "in use" while one of its own pop-ups is open or a control is held: a combo's
-            // list is a separate window, and losing the panel under it closes the combo
+            // also busy while a pop-up is open or a control is held: a combo's list is a separate window, and losing
+            // the panel under it closes the combo
             busy = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows
                                          | ImGuiHoveredFlags.AllowWhenBlockedByPopup
                                          | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)
@@ -305,11 +286,9 @@ public sealed unsafe class EdgeDockWindow : Window
 }
 
 /// <summary>
-/// The shared list of tabs, held in Dalamud's data share so every plugin's dock sees the same one.
-/// <para>Only framework types cross the boundary — a <c>ConcurrentDictionary&lt;string, long[]&gt;</c> keyed by
-/// "Owner/TabId", each value <c>[edge, along × 10000, length, order, seenMs]</c> — because the data share hands every
-/// plugin the SAME object and a type defined in one plugin's assembly would not match another's. If the share cannot be
-/// had, the tabs are laid out on their own.</para>
+/// The list of tabs every plugin's dock shares, in Dalamud's data share: a <c>ConcurrentDictionary&lt;string, long[]&gt;</c>
+/// keyed by "Owner/TabId", each value <c>[edge, along × 10000, length, order, seenMs]</c>. Framework types only: a
+/// type from one plugin's assembly would not match another's. Without the share the tabs are laid out alone.
 /// </summary>
 public sealed class DockLayoutShare : IDisposable
 {
@@ -319,9 +298,7 @@ public sealed class DockLayoutShare : IDisposable
     private readonly bool shared;
     private readonly ConcurrentDictionary<string, long[]> slots;
 
-    /// <param name="owner">This plugin's name in the shared layout ("Minerva").</param>
-    /// <param name="order">Settles ties with other plugins' tabs wanting the same spot, smallest first (Daedalus 10,
-    /// Charon 20).</param>
+    /// <param name="order">Settles ties with other plugins' tabs wanting the same spot, smallest first.</param>
     public DockLayoutShare(IDalamudPluginInterface pluginInterface, string owner, int order)
     {
         this.pluginInterface = pluginInterface;
@@ -341,8 +318,8 @@ public sealed class DockLayoutShare : IDisposable
         this.slots = found ?? new ConcurrentDictionary<string, long[]>();
     }
 
-    /// <summary>Publish this frame's tabs and get back where each one starts along its edge, keyed by tab id: its top on
-    /// the left and right edges, its left on the top and bottom ones.</summary>
+    /// <summary>Publish this frame's tabs; returns by tab id where each starts along its edge (its top on the left and
+    /// right edges, its left on the top and bottom).</summary>
     public Dictionary<string, float> Place(IReadOnlyList<DockRequest> tabs, Vector2 workPos, Vector2 workSize)
     {
         var now = Environment.TickCount64;
@@ -356,7 +333,7 @@ public sealed class DockLayoutShare : IDisposable
             this.slots[key] = [(int)t.Edge, (long)MathF.Round(Math.Clamp(t.Along, 0f, 1f) * 10000f), (long)MathF.Ceiling(t.Length), this.order * 100 + i, now];
         }
 
-        // a tab of ours that is gone this frame leaves at once, rather than holding its place for a second
+        // a tab of ours that is gone this frame leaves at once
         foreach (var key in this.slots.Keys)
             if (key.StartsWith(prefix, StringComparison.Ordinal) && !mine.Contains(key))
                 this.slots.TryRemove(key, out _);

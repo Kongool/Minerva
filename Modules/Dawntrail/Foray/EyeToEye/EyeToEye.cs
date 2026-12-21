@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -51,8 +50,6 @@ sealed class EyeToEyeStates : StateMachineBuilder
 
 [ModuleInfo(Group = ModuleGroup.ForayFATE, GroupID = 1093u, CFCID = 1093u, NameID = 2075u, PrimaryActorOID = (uint)OID.EvilSeer, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Equilius (ported from BMR)")]
 [SkipLocalsInit]
-// BMR derives this from OpenWorldFate, which follows the boss and gates activation on being within 30y.
-// Minerva takes a fixed centre, so this is the centre of the cast locations across a full pull
-// (recording 2026-08-19, 87 ground casts spanning 52x50y) with BMR's own 30y FATE radius.
+// BMR's arena follows the boss. This is a fixed centre, that of a pull's cast locations, with BMR's 30y FATE radius.
 public sealed class EyeToEye(WorldState ws, Actor primary)
     : ModuleBase(ws, primary, new WPos(511.7f, -31f), new ArenaBoundsCircle(30f));

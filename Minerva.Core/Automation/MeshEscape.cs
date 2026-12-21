@@ -6,18 +6,10 @@ using System.Threading.Tasks;
 namespace Minerva;
 
 /// <summary>
-/// The navmesh's way out of danger, where no boss module gives the floor a shape: trash rooms, deep dungeon floors, the
-/// open world. The solve there works on a guessed box and the ground people have stood on; it knows nothing of walls,
-/// so its nearest safe spot can be the other side of one or the end of an alcove. Pilgrim's Traverse 91-94, 2026-11-26:
-/// toons ran from an Invoked Dreamer's Endless Nightmare (an 18y circle) into dead ends and died there; the blocked
-/// heading (<see cref="StuckDodge"/>) only notices half a second after the wall is met.
-/// <para>So when a dodge out of danger starts, the mesh is asked for the walk to the nearest safe spot in each of
-/// <see cref="Directions"/> directions, and to the solve's own spot. A route counts when it ends on safe ground on this
-/// floor; the shortest one that is clear on the clock of the walk is taken (failing that, the shortest). When the
-/// solve's own spot is reached about as directly as the mesh allows, the solve keeps the steer: its route bends round
-/// the AOEs, which the mesh knows nothing of.</para>
-/// <para>Known ground is left out while spots are judged, as in <see cref="MeshWalk.Clear"/>: here the mesh is the
-/// floor.</para>
+/// The navmesh's way out of danger where no boss module gives the floor a shape: the solve there knows nothing of
+/// walls, so its nearest safe spot can be the other side of one (Pilgrim's Traverse 91-94). When a dodge starts, the
+/// mesh is asked for the walk to the nearest safe spot in each of <see cref="Directions"/> directions and to the
+/// solve's own spot; the shortest clear one is taken, unless the solve's spot is reached about as directly.
 /// </summary>
 public sealed class MeshEscape
 {
@@ -81,9 +73,8 @@ public sealed class MeshEscape
 
     /// <summary>
     /// The walk did not move the character: ask again from where it stands. <paramref name="solveStalled"/>: it was
-    /// the solve's own steer that did not, so for the rest of this dodge the mesh's route is walked even where its
-    /// walk to the solve's spot is short enough to count as direct -- a corner of rock makes a 12y walk of a 9y line,
-    /// and the line goes into the rock (Grakur beside Ovni, 2026-12-20).
+    /// the solve's own steer, so for the rest of this dodge the mesh's route is walked even where the solve's spot
+    /// counts as direct (Ovni: a corner of rock makes an 11y walk of a 9.5y line).
     /// </summary>
     public void Replan(bool solveStalled = false)
     {
@@ -94,9 +85,8 @@ public sealed class MeshEscape
 
     /// <summary>
     /// The mesh route still ahead of a character at <paramref name="from"/> that stands in danger, with its heights;
-    /// null to steer as the solve says (the mesh is thinking, has no way out, or the solve's own spot is reached
-    /// directly). <paramref name="solved"/> is the solve's spot, null when it found none.
-    /// <paramref name="deadline"/> is the time by which ground must be safe to count as safe.
+    /// null to steer as the solve says. <paramref name="solved"/> is the solve's spot, null when it found none;
+    /// ground counts as safe when it is safe until <paramref name="deadline"/>.
     /// </summary>
     public IReadOnlyList<Vector3>? Route(AIHints hints, Vector3 from, WPos? solved, DateTime now, DateTime deadline, float margin, float moveSpeed,
         Func<Vector3, Vector3, Task<List<Vector3>>?> pathfind)

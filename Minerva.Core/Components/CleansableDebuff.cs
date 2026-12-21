@@ -2,8 +2,7 @@ namespace Minerva.Components;
 
 /// <summary>
 /// Tracks a cleansable debuff (Doom, etc.) and reminds the affected player to get it removed. Ported from
-/// BossmodReborn's CleansableDebuff (BSD-3; see THIRD-PARTY-NOTICES.txt); Minerva has no per-actor Role,
-/// so it can't tell healers to cleanse a specific ally — it warns the afflicted player and lists who is hit.
+/// BossmodReborn's CleansableDebuff (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public abstract class CleansableDebuff(ModuleBase module, uint statusID, string noun = "Doom", string adjective = "doomed") : ModuleComponent(module)
 {

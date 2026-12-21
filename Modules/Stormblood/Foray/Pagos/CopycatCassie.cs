@@ -1,8 +1,5 @@
-// Eureka Pagos, Copycat Cassie (NM, R6.875). Written from one pull of 43s, 2026-12-06 19:43, and its casts seen from afar in Voretooth's of 2026-11-17; BossmodReborn has no Pagos fights.
-//  - Extensible Tendrils: the sheet's cross, 15,296 at most on 11 strangers; nobody of ours near, so not held against a hit.
-//  - Miasmic Breath: five helpers, a circle of 8 each (hit at 3.7y to 6.4y, missed at 9.2y).
-//  - Chilling Vapor: hit all 32 in reach, 15,402 at most.
-//  - Anila and Foul Apa are the two it copies; their casts are the sheet's.
+// Eureka Pagos, Copycat Cassie (NM). Hand-written from one pull; BossmodReborn has no Pagos fights.
+// Shapes are the sheet's; only Miasmic Breath's circle of 8 has been checked against hits.
 using Minerva;
 
 namespace Minerva.Stormblood.Foray.Pagos.CopycatCassie;

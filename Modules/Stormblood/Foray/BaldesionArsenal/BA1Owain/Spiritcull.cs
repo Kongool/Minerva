@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,10 +40,8 @@ sealed class Spiritcull(ModuleBase module) : Components.GenericStackSpread(modul
             base.AddHints(slot, actor, hints);
     }
 
-    // The one stack is aimed at the marked player nearest the one being asked about, so each of them is sent to a
-    // partner. BossmodReborn chose that partner while drawing, and so did this port: but the drawing callbacks run only
-    // while the radar is on screen. With it closed the stack stayed on the first player marked: that player's stack was
-    // on itself, so it went to nobody. Chosen where the hints are built now, and still where it is drawn.
+    // BossmodReborn picks the nearest marked partner while drawing; drawing callbacks run only with the radar open, so
+    // the hints pick it too.
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         if (Stacks.Count != 0 && targets.Contains(actor))

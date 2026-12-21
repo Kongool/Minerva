@@ -1,10 +1,9 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// Multi-hit tankbuster that forces a tank swap: the first hit's target is locked when the mechanic
-/// starts, and later hits follow whoever the boss is targeting — so the off-tank must provoke in between.
-/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt); BMR reads the resolved victim from the
-/// cast event's per-target list, which Minerva's events don't carry, so the main target is used instead.
+/// Multi-hit tankbuster forcing a tank swap: later hits follow whoever the boss is targeting.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). The main target stands in for the
+/// resolved victim, which Minerva's events do not carry.
 /// </summary>
 public class TankSwap(ModuleBase module, uint bossCast, uint firstCast, uint subsequentHit, double delay1, double delay2, AOEShape? shape = null, bool centerAtTarget = false)
     : GenericBaitAway(module, centerAtTarget: centerAtTarget, tankbuster: true)
@@ -49,9 +48,7 @@ public class TankSwap(ModuleBase module, uint bossCast, uint firstCast, uint sub
     {
         base.AddAIHints(slot, actor, assignment, hints);
 
-        // Publish WHO, not just that a swap is due. A single player reads "Provoke!" and knows it means
-        // them; something driving two tanks has to be told which one drops and which one takes, and that
-        // is the tank the boss is still pointed at.
+        // Something driving two tanks must be told which one hands over: the tank the boss is still pointed at.
         if (!this.SwapNeeded)
             return;
 

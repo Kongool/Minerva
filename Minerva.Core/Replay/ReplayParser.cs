@@ -4,20 +4,14 @@ using System.IO;
 
 namespace Minerva;
 
-/// <summary>
-/// A parsed replay as a time-ordered list of operations, ready to be stepped through for interactive
-/// playback. Each op is stamped with the real time of its governing frame (so the snapshot ops that
-/// open a recording all share the fight's start time, not the default 0 their own line carries).
-/// </summary>
+/// <summary>A parsed replay's operations in time order, each stamped with its frame's real time.</summary>
 public sealed class ReplayTimeline
 {
     public required ulong QPF { get; init; }
     public required string GameVersion { get; init; }
     public required IReadOnlyList<(long Ticks, WorldState.Operation Op)> Ops { get; init; }
 
-    /// <summary>Instance ID of the character the recording was made from, or 0 for a log written
-    /// before the POV was recorded. Seed <see cref="PartyState.PlayerInstanceID"/> with it, or
-    /// <c>Raid.Player()</c> resolves to whoever is first in the party list instead.</summary>
+    /// <summary>The recording's own character, to seed <see cref="PartyState.PlayerInstanceID"/>; 0 in a log that lacks it.</summary>
     public ulong PlayerInstanceID { get; init; }
 
     public long StartTicks => this.Ops.Count > 0 ? this.Ops[0].Ticks : 0;
@@ -25,19 +19,13 @@ public sealed class ReplayTimeline
     public long DurationTicks => System.Math.Max(0, this.EndTicks - this.StartTicks);
 }
 
-/// <summary>
-/// Replays a recorded log (see <see cref="ReplayRecorder"/>) back through a fresh
-/// <see cref="WorldState"/>: each line is tokenized and reconstructed into the operation that wrote
-/// it, then executed — reproducing the exact event stream offline, with no game. Analyzers and the
-/// Phase-5 generator attach to the reconstructed world and observe as it plays.
-/// </summary>
+/// <summary>Replays a <see cref="ReplayRecorder"/> log through a fresh <see cref="WorldState"/>, offline.</summary>
 public sealed class ReplayParser
 {
     public WorldState World { get; }
 
     private ReplayParser(WorldState world) => this.World = world;
 
-    /// <summary>Parse a full log and replay every op through a new world state.</summary>
     public static ReplayParser Replay(TextReader reader, Action<WorldState>? onCreated = null)
     {
         var header = reader.ReadLine() ?? throw new InvalidDataException("empty replay");
@@ -59,10 +47,7 @@ public sealed class ReplayParser
         return parser;
     }
 
-    /// <summary>
-    /// Parse a full log into a stepped <see cref="ReplayTimeline"/> without executing it — the input to
-    /// interactive playback. Each op is stamped with its frame's real timestamp (see the type remarks).
-    /// </summary>
+    /// <summary>Parses a log into a <see cref="ReplayTimeline"/> without executing it.</summary>
     public static ReplayTimeline ParseTimeline(TextReader reader)
     {
         var header = reader.ReadLine() ?? throw new InvalidDataException("empty replay");
@@ -86,9 +71,7 @@ public sealed class ReplayParser
                 continue;
             if (op is WorldState.OpFrameStart fs && fs.Frame.Timestamp.Ticks != 0)
                 frameTicks = fs.Frame.Timestamp.Ticks; // frames define the clock; other ops inherit it
-            // A recording started before the player was known (a solo duty, from zone-in) has no player in its header;
-            // the game seats the player in slot 0, so the first to sit there is the player (A Requiem for Heroes,
-            // 2026-09-30: the validator found no player and reported no hits)
+            // A recording started before the player was known has none in its header: the first seated in slot 0 is it.
             if (pov == 0 && op is PartyState.OpModify { Slot: 0 } seat && seat.Member.InstanceID != 0)
                 pov = seat.Member.InstanceID;
             ops.Add((frameTicks, op));
@@ -96,8 +79,7 @@ public sealed class ReplayParser
         return new ReplayTimeline { QPF = qpf, GameVersion = gameVersion, Ops = ops, PlayerInstanceID = pov };
     }
 
-    /// <summary>The recorder revision a log was written by, from its first line: how much of the fight it holds.
-    /// Zero for a log written before the stamp existed, and for anything that is not a Minerva replay.</summary>
+    /// <summary>The recorder revision from a log's first line; 0 if unstamped or not a Minerva replay.</summary>
     public static int RevisionOf(string headerLine)
     {
         try
@@ -133,13 +115,7 @@ public sealed class ReplayParser
         return (qpf, version, format, pov);
     }
 
-    /// <summary>
-    /// Reorder a version-1 EAnim state into the current ordering.
-    /// <para>Version 1 packed it <c>p1 | (p2 &lt;&lt; 16)</c>; version 2 packs it <c>(p1 &lt;&lt; 16) | p2</c> to
-    /// match BossmodReborn, which is what every ported module's state constant is written against. Old logs
-    /// are rewritten on read rather than left to decode into states no module recognises — a recording that
-    /// silently stops triggering a mechanic is worse than one that fails loudly.</para>
-    /// </summary>
+    /// <summary>Version 1 packed EAnim as <c>p1 | (p2 &lt;&lt; 16)</c>; modules expect BossmodReborn's <c>(p1 &lt;&lt; 16) | p2</c>.</summary>
     private static uint FixEAnimOrder(uint state, int format)
         => format >= 2 ? state : ((state & 0xFFFFu) << 16) | (state >> 16);
 
@@ -176,7 +152,7 @@ public sealed class ReplayParser
         "ATG+" => new ActorState.OpTargetable(r.NextHex64(), true),
         "ATG-" => new ActorState.OpTargetable(r.NextHex64(), false),
         "CLAS" => new ActorState.OpClassChange(r.NextHex64(), (Class)r.NextU32()),
-        // the two animation bytes are trailing and optional: logs before 2026-09-06 carry the model byte alone
+        // the two animation bytes are trailing and optional: older logs carry the model byte alone
         "MDLS" => new ActorState.OpModelState(r.NextHex64(), (byte)r.NextU32(), r.HasMore ? (byte)r.NextU32() : (byte)0, r.HasMore ? (byte)r.NextU32() : (byte)0),
         "ATML" => new ActorState.OpActionTimeline(r.NextHex64(), (ushort)r.NextU32()),
         "ESTA" => new ActorState.OpEventState(r.NextHex64(), (byte)r.NextU32()),
@@ -260,11 +236,9 @@ public sealed class ReplayParser
         var target = r.NextHex64();
         var rotation = r.NextAngleDeg();
         var seq = r.NextU32();
-        // Format 3 added the caster's position at the moment it fired. Older logs go straight to the
-        // target count, so the token can only be read when the header says it is there.
+        // Format 3 added the caster's position when it fired.
         var source = format >= 3 && r.HasMore ? r.NextVec4() : default;
-        // Format 4 added where it was aimed. Before it a replay had no aim at all: every component that follows a
-        // resolved hit's location (an exaflare matching each pulse to its line) saw (0, 0) and never advanced.
+        // Format 4 added where it was aimed.
         var aim = format >= 4 && r.HasMore ? r.NextVec4() : default;
         var ev = new ActorCastEvent(action, target, rotation, new Vector3(aim.X, aim.Y, aim.Z), seq, new Vector3(source.X, source.Y, source.Z));
         // targets are optional: recordings made before they were captured simply end here

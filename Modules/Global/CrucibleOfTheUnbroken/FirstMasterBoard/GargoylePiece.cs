@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -340,17 +339,12 @@ sealed class PurpleVoidZone(ModuleBase module) : Components.Voidzone(module, 6.0
     }
 }
 
-// The knockback hits everyone (Korha took it in each recorded run, about 290; 2026-10-31): announced as a raidwide.
+// The knockback hits everyone: announced as a raidwide.
 sealed class FivefoldFalloutRaidwide(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.FivefoldFalloutKnockback);
 
-// The knockback is 19y measured straight from the centre (20 here), and the floor's edge bleeds. Little ground stays on:
-// along a diagonal out to about 7.6y from the centre, and a few yalms either side of it. BossmodReborn's guard checks only
-// for landing in a zone, and 95 of the 117 recorded pushes that reached the player bled (Korha and Saar, 2026-10-31 to
-// 11-07). So that ground is forbidden, judged with the 20y and half a yalm short of the edge, as Morbol's Tremblor. The
-// push starts 0.23-0.40s after the knockback's event, when this list lets it go, so the guard is held half a second past it.
-// The familiar's Cover takes the knockback. In 451 of 568 the familiar was pushed instead, every time the player was
-// Covered and never otherwise, so the guard stands down while Covered holds through the push. Covered dropped in the
-// last second before the event 3 times in 568.
+// The floor's edge bleeds, and BossmodReborn's guard checks only for landing in a zone: ground the push (19y
+// measured, 20 here) would carry off the floor is forbidden, held half a second past the event, when the push starts.
+// The familiar's Cover takes the knockback, so the guard stands down while Covered holds through the push.
 sealed class FivefoldFallout(ModuleBase module) : Components.GenericKnockback(module)
 {
     private const float KnockbackDistance = 20.0f;
@@ -399,8 +393,7 @@ sealed class FivefoldFallout(ModuleBase module) : Components.GenericKnockback(mo
         hints.AddForbiddenZone(new SDKnockbackInAABBRectAwayFromOrigin(Module.Center, origin, KnockbackDistance, half, half), activation);
     }
 
-    // Covered carries no timer (it ran 0.9-90s in the recordings): an expiry at or before now is that, not a status
-    // running out. Only a real expiry before the push says it will not hold.
+    // Covered carries no timer: an expiry at or before now is that, not a status running out.
     private bool CoveredThrough(Actor actor, DateTime push)
         => actor.FindStatus((uint)SID.Covered) is { } covered
             && (covered.ExpireAt <= World.CurrentTime.AddSeconds(0.1d) || covered.ExpireAt >= push);

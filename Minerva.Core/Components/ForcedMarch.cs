@@ -2,8 +2,7 @@ namespace Minerva.Components;
 
 /// <summary>
 /// Forced march: "march forward/left/back/right" debuffs rotate the player, then a forced-march status
-/// walks them in that direction for its duration. Several pending marches chain together, so this
-/// simulates the whole sequence from the player's current position and draws where they will end up.
+/// walks them that way. Pending marches chain, so the whole sequence is simulated from the player's position.
 /// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class GenericForcedMarch(ModuleBase module, float activationLimit = float.MaxValue, bool stopAfterWall = false, bool stopAtWall = false) : ModuleComponent(module)
@@ -41,21 +40,9 @@ public class GenericForcedMarch(ModuleBase module, float activationLimit = float
     }
 
     /// <summary>
-    /// Aim the march. The walk goes the way the character faces when it starts, turned by the march's own
-    /// direction, so choosing the facing chooses where the walk ends -- which is how a player solves it. This
-    /// tries every facing, simulates the walk from each, keeps the ones that stay on the floor, do not end where
-    /// the module calls unsafe and do not end in anything still drawn when the walk begins, picks one of them
-    /// (<see cref="PickFacing"/>) and forbids every other facing: the channel an inverted gaze uses, so the code
-    /// that turns the character out of a gaze turns it into this. It needs Face on.
-    ///
-    /// <para>Nothing aimed marches at all before this, and the cost showed on 2026-09-25: of eight walks across
-    /// two Iambe pulls, all eight went outward and two ended outside the FATE -- the only rule there was
-    /// BossmodReborn's "walk directly away from the boss", right about the circle that lands on the boss after
-    /// the walk and blind to the edge behind the character.</para>
-    ///
-    /// <para>Not while walking: the game owns the feet and the facing for that. Not for a march whose
-    /// directions are absolute (<see cref="OverrideDirection"/>), where facing changes nothing. And nothing is
-    /// published when no facing is safe, rather than a least-bad one that reads as a solution.</para>
+    /// Aim the march: the walk goes the way the character faces when it starts, so every facing is simulated and
+    /// all but a survivable one are forbidden, as an inverted gaze. Needs Face on. BossmodReborn only walks directly
+    /// away from the boss, blind to the edge behind the character (Iambe). Nothing is published when no facing is safe.
     /// </summary>
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
@@ -77,13 +64,8 @@ public class GenericForcedMarch(ModuleBase module, float activationLimit = float
 
     /// <summary>
     /// Of the facings ten degrees apart that <paramref name="survivable"/> accepts, the one with the most room
-    /// either side -- up to twenty degrees -- and among those the smallest turn from <paramref name="current"/>.
-    ///
-    /// <para>The smallest turn alone is the wrong rule, because it always lands on the edge of what works: the
-    /// character faces somewhere that fails, so the nearest facing that does not is the one beside the first
-    /// that fails. A walk aimed there is one twitch from failing, and the twitch comes -- the turn interpolates,
-    /// the dodge keeps the character moving until the walk starts, and a rotation turns it toward its target.
-    /// The same lesson the gaze turn learnt with its margin.</para>
+    /// either side, and among those the smallest turn from <paramref name="current"/>. The smallest turn alone
+    /// lands on the edge of what works.
     /// </summary>
     public static Angle? PickFacing(Angle current, Func<Angle, bool> survivable)
     {
@@ -115,20 +97,14 @@ public class GenericForcedMarch(ModuleBase module, float activationLimit = float
     }
 
     /// <summary>
-    /// The forbidden arc that turns the character onto <paramref name="facing"/> itself.
-    ///
-    /// <para>Not "everything but a quarter around it". The gaze turn stops a margin
-    /// (<see cref="AIHints.GazeFacingMargin"/>) inside the edge of what is allowed, not in the middle, so with a
-    /// quarter left open it stopped twenty degrees short of the aim -- far enough, from a character backed into
-    /// a wall, to walk it off the floor. Leaving exactly the margin open either side puts that stopping point on
-    /// the aim.</para>
+    /// The forbidden arc that turns the character onto <paramref name="facing"/>: the gaze turn stops
+    /// <see cref="AIHints.GazeFacingMargin"/> inside the allowed edge, so exactly the margin is left open either side.
     /// </summary>
     public static (Angle center, Angle halfWidth, DateTime activation) AimArc(Angle facing, DateTime starts)
         => (facing + 180f.Degrees(), 180f.Degrees() - AIHints.GazeFacingMargin, starts);
 
     /// <summary>Does the walk from this facing stay on the floor and end somewhere survivable? A character already
-    /// off the floor when it starts -- Iambe, 2026-09-25, one began 31 yalms out in a 30-yalm FATE -- is judged
-    /// by whether the walk brings it back and keeps it there, or every facing fails and none is aimed.</summary>
+    /// off the floor when it starts (Iambe) is judged by whether the walk brings it back and keeps it there.</summary>
     private bool WalkSurvivable(int slot, Actor actor, PlayerState state, Angle facing, DateTime starts)
     {
         var from = actor.Position;
@@ -156,8 +132,7 @@ public class GenericForcedMarch(ModuleBase module, float activationLimit = float
         return !this.DestinationUnsafe(slot, actor, from) && !this.EndsInSomethingDrawn(slot, actor, from, starts);
     }
 
-    /// <summary>Would the walk end inside an AOE the module is drawing that is still to come when the walk begins?
-    /// One resolving before then is gone by the time anyone arrives. With no start time known, all of them count.</summary>
+    /// <summary>Would the walk end inside an AOE still to come when the walk begins? With no start time known, all count.</summary>
     private bool EndsInSomethingDrawn(int slot, Actor actor, WPos end, DateTime starts)
     {
         var gone = starts == default ? default : starts.AddSeconds(-0.5d);
@@ -171,8 +146,7 @@ public class GenericForcedMarch(ModuleBase module, float activationLimit = float
             }
             else if (component is Voidzone puddles)
             {
-                // Ground already live, so its activation is now, before any walk: still there when the walk ends.
-                // Not a GenericAOEs here, as it is in BossmodReborn, and it went unseen (Voidmancer's Maladies).
+                // Ground already live is still there when the walk ends. Not a GenericAOEs here, as it is in BossmodReborn.
                 foreach (ref readonly var aoe in puddles.ActiveAOEs(slot, actor))
                     if (aoe.Check(end))
                         return true;
@@ -220,10 +194,7 @@ public class GenericForcedMarch(ModuleBase module, float activationLimit = float
         --this.NumActiveForcedMarches;
     }
 
-    /// <summary>
-    /// Walk the pending sequence forward from the player's position: each leg turns by its own relative
-    /// direction, then travels speed x duration, optionally clipped at the arena wall.
-    /// </summary>
+    /// <summary>The pending sequence walked forward from the player's position; each leg turns by its own relative direction.</summary>
     public List<(WPos from, WPos to, Angle dir)> ForcedMovements(Actor player)
     {
         if (!this.State.TryGetValue(player.InstanceID, out var state))

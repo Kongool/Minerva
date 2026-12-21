@@ -1,4 +1,4 @@
-// Eureka Pagos, Voretooth (NM, R3.8). Written from two pulls of 93s and 69s, 2026-11-17 20:59 and 21:01; BossmodReborn has no Pagos fights.
+// Eureka Pagos, Voretooth (NM, R3.8). Written from two pulls; BossmodReborn has no Pagos fights.
 //  - Its three cones and Heavy Scrapline's clock are drawn by PagosField, which runs beside this module and has the
 //    measurements; they are named here so the cast-bar guess does not draw them a second time from the sheet.
 using Minerva;

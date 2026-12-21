@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,9 +7,6 @@ using System.Runtime.InteropServices;
 using Minerva;
 
 namespace Minerva.Global.CrucibleOfTheUnbroken.ThirdBoard.YmirPiece;
-
-// TODO when adding AI to this module - if we want to drag the snail around the map, we have to be like 8.0f away from it, since it has a cleave auto-attack
-//  this cleave only hits one person tho, its just so its hard to move the boss around
 
 public enum OID : uint
 {
@@ -51,17 +47,12 @@ public enum TetherID : uint
 
 sealed class WaterII(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.WaterII, 6.0f);
 sealed class BlanketThunder(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.BlanketThunder);
-// Tsunami's push also hits everyone (38 of 38 recorded casts on Korha, about 290; 2026-10-31): announced as well.
+// Tsunami's push also hits everyone: announced as well.
 sealed class TsunamiRaidwide(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.Tsunami);
 sealed class Dreadwash(ModuleBase module) : Components.CastInterruptHint(module, (uint)AID.Dreadwash);
 
-// Head Snatch, Ymir's auto-attack, cleaves her front. The note at the top says it hits one person; the recordings
-// (2026-10-31) show it taking the beastmaster and the familiar together in 46 of 81 swings. Measured over 21 runs: hit
-// out to about 60 degrees off her facing and 11 yalms from her centre (her hitbox is 4); drawn at 11 yalms and 70
-// degrees, erring wide. A snail turns slowly, so the swing follows her facing, not her target: a tenth of the swings were
-// 80 degrees or more off it. As at Guttler and Siren: the beastmaster stays out of a swing at the familiar and keeps the
-// familiar out of a swing at itself (the user). Timed 1.5s out, as theirs are, and stands down while any timed
-// mechanic is pending: kept out of it, the character once took the long way to Tsunami's safe wall (replayed).
+// Head Snatch, Ymir's auto-attack, hits everyone in a cone along her facing (she turns slowly), not one target:
+// measured 11y and 60 degrees, drawn a little wide. Stands down while a timed mechanic is pending.
 sealed class HeadSnatch(ModuleBase module) : Components.Cleave(module, (uint)AID.AutoAttackHeadSnatch, new AOEShapeCone(11.0f, 70.0f.Degrees()))
 {
     protected override bool AvoidOwnPet => true;
@@ -121,9 +112,7 @@ sealed class ParalyzingSpikes(ModuleBase module) : Components.GenericInvincible(
     protected override ReadOnlySpan<Actor> ForbiddenTargets(int slot, Actor actor) => CollectionsMarshal.AsSpan(avoidBosses);
 }
 
-// Ymir has Vulnerability Down while her shell lives, and it is nearly total: over 21 recorded runs (2026-10-27 to
-// 10-31) she lost 5 to 46 HP a second with it against 400 to 700 without, and the runs that kept hitting her through it
-// were the long ones. Forbidden meanwhile, so the rotation breaks the shell instead.
+// Ymir takes almost no damage while her shell lives: forbidden meanwhile, so the rotation breaks the shell.
 sealed class VulnDown(ModuleBase module) : Components.GenericInvincible(module)
 {
     private readonly List<Actor> avoidBosses = [];
@@ -147,10 +136,8 @@ sealed class VulnDown(ModuleBase module) : Components.GenericInvincible(module)
     protected override ReadOnlySpan<Actor> ForbiddenTargets(int slot, Actor actor) => CollectionsMarshal.AsSpan(avoidBosses);
 }
 
-// The push lands about half a second after the cast resolves, measured from wherever the player is by then, so the ground
-// it would throw you off from is kept a second longer. Saar, 2026-10-25: at both Tsunamis the dodge walked toward the boss
-// in that half second (0.7y, 2.3y), and the push carried him off the floor: Bleeding, then dead. Tested a yalm inside the
-// walls as well, because the test is yes or no and the dodge's margin cannot keep off its edge (he waited 0.2y inside it).
+// The push lands about 0.5s after the cast, from where the player then stands, so the zone is held a second longer.
+// Tested a yalm inside the walls: the dodge's margin cannot keep off the edge of a yes-or-no test.
 sealed class Tsunami(ModuleBase module) : Components.SimpleKnockbacks(module, (uint)AID.Tsunami, 35.0f, kind: Kind.DirForward)
 {
     private const float HalfSize = 19.0f;
@@ -185,7 +172,7 @@ sealed class Tsunami(ModuleBase module) : Components.SimpleKnockbacks(module, (u
     }
 }
 
-// Interruptible per the Crucible research (wiki and Icy Veins; Daedalus, 2026-10-26): Buffalo's War Cry, a stun.
+// Stopped by a stun (Buffalo's War Cry).
 sealed class BlanketThunderStun(ModuleBase module) : Components.CastInterruptHint(module, (uint)AID.BlanketThunder, canBeInterrupted: false, canBeStunned: true, showNameInHint: true);
 
 sealed class YmirPieceStates : StateMachineBuilder
@@ -213,8 +200,7 @@ public sealed class YmirPiece(WorldState ws, Actor primary) : ModuleBase(ws, pri
 
     protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        // Runs after the components, so it must not overwrite their forbids: Paralyzing Spikes from the start of its cast,
-        // Vulnerability Down while the shell lives (as at Drake, 2026-10-31).
+        // Runs after the components, so it must not overwrite their forbids.
         var count = hints.PotentialTargets.Count;
         for (var i = 0; i < count; ++i)
         {

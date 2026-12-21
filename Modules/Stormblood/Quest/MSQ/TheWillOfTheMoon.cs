@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -53,10 +52,8 @@ public class FlatlandFury(ModuleBase module) : Components.SimpleAOEs(module, (ui
 {
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        // All nine circles cover the arena, so nothing is forbidden yet: kill the centre staff, and the middle is safe --
-        // the ring's circles stop 4y short of it. BossmodReborn forced the nearest staff; the user, 2026-09-29: "the
-        // early staffs need to target the center one to make a safe spot". Daedalus reads the priority list, not the
-        // forced target, so the centre staff also goes above Magnai (1).
+        // All nine circles cover the arena; killing the centre staff opens the middle (BossmodReborn takes the nearest).
+        // Daedalus reads the priority list, not the forced target, so the staff also goes above Magnai (1).
         var casters = ActiveCasters;
         if (casters.Length == 9)
         {
@@ -77,19 +74,14 @@ public class FlatlandFury(ModuleBase module) : Components.SimpleAOEs(module, (ui
                 hints.SetPriority(staff, 2);
             }
 
-            // Nowhere is safe until a staff falls, and then the ground under it is: stand and cast. Walking anywhere
-            // only costs the casts that open the middle (2026-09-30: "the staff phase has no safe spot, so minerva
-            // should just stand and not run to the boarder").
+            // Nowhere is safe until a staff falls: stand and cast rather than walk.
             hints.UptimeHeld = true;
         }
         else
         {
             base.AddAIHints(slot, actor, assignment, hints);
 
-            // The centre staff is down: the middle is the safe spot, so go there now. The ring's circles land ten
-            // seconds later and a two-yalm step is not worth leaving early by the solver's own rule, so it waited for
-            // the last six -- by when Stone IV was chained and nobody moved (2026-09-30: "after the break it would
-            // just chain cast and not move"). A positioning instruction is acted on at once.
+            // The centre staff is down: go to the middle at once. Left to the solver, so short a step waits too long.
             if (casters.Length > 0 && !CentreStaffUp(casters))
                 hints.AddForbiddenZone(new SDInvertedCircle(Module.Center, 2.5f), DateTime.MaxValue);
         }
@@ -106,9 +98,8 @@ public class FlatlandFury(ModuleBase module) : Components.SimpleAOEs(module, (ui
 
 public class FlatlandFuryEnrage(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.FlatlandFuryEnrage, 10f)
 {
-    // The staff Hien breaks with Crush Weapon is the way out: its circle never lands. His cast names it about 13s before
-    // the fury resolves; the staff only dies 3.7s before, too late to walk there from across the arena (2026-09-29:
-    // "hien makes a safe spot near the end ... need to make sure that one move there").
+    // The staff Hien's Crush Weapon targets never lands its circle. The cast names it about 13s before the fury;
+    // the staff dies only 3.7s before, too late to walk there.
     private ulong broken;
 
     public override void OnCastStarted(Actor caster, ActorCastInfo cast)
@@ -132,8 +123,7 @@ public class FlatlandFuryEnrage(ModuleBase module) : Components.SimpleAOEs(modul
             if (c.ActorID != broken)
                 hints.AddForbiddenZone(c);
 
-        // and stand behind Hien, him between you and Magnai, where the broken staff leaves its gap (2026-09-30: "needs
-        // to move behind hien so hien is between you and the magni"; the run that did it stood 2.1y behind him)
+        // and stand behind Hien, him between you and Magnai, where the broken staff leaves its gap
         if (broken != 0 && Module.GetActor((uint)OID.Hien) is { IsDead: false } hien && Module.GetActor((uint)OID.Magnai) is { } magnai
             && (hien.Position - magnai.Position).Length() > 1f)
         {
@@ -148,9 +138,7 @@ public class WindChisel(ModuleBase module) : Components.SimpleAOEs(module, (uint
 
 public class Scales(ModuleBase module) : Components.Adds(module, (uint)OID.TheScaleOfTheFather);
 
-// Y'shtola, whom you play against Magnai, ported from BossmodReborn's AutoYshtola. Hien falling fails the duty, so he
-// is healed first, and to a higher floor while Daidukul casts Tranquil Annihilation on him (2026-09-29, Khun Shavar:
-// he fell to 15% under Tomahawk and then that).
+// Y'shtola's kit, ported from BossmodReborn's AutoYshtola. Hien falling fails the duty, so he is healed first.
 class AutoYshtola(ModuleBase module, WorldState ws) : QuestBattle.UnmanagedRotation(ws, 25f)
 {
     private const uint AeroIIStatus = 144; // her Aero II applies White Mage's DoT
@@ -161,8 +149,7 @@ class AutoYshtola(ModuleBase module, WorldState ws) : QuestBattle.UnmanagedRotat
         var hien = module.GetActor((uint)OID.Hien);
         var daidukul = module.GetActor((uint)OID.Daidukul);
 
-        // MaxHP 0 is HP not yet known: the recording had none for Hien until 30s after he appeared, and read as 0 it
-        // asked for Cure II on a full-health Hien all that time
+        // MaxHP 0 means his HP is not yet known, not that he needs Cure II
         if (hien is { IsDead: false } && hien.HPMP.MaxHP > 0)
         {
             var hienMinHP = daidukul?.CastInfo?.Action.ID == (uint)AID.TranquilAnnihilation ? 28000 : 10000;
@@ -178,8 +165,7 @@ class AutoYshtola(ModuleBase module, WorldState ws) : QuestBattle.UnmanagedRotat
                 Hints.GoalZones.Add(AIHints.GoalSingleTarget(hien.Position, 2f, 5f));
         }
 
-        // not while a staff is the target: the centre one takes two Stone IVs, and a GCD on Magnai's DoT is one of the
-        // few there are before the fury lands (2026-09-30: Aero II went out at 268.6s, the first Stone IV at 271.8s)
+        // not while a staff is the target: the centre one needs two Stone IVs before the fury lands
         var onStaff = primaryTarget?.OID == (uint)OID.TheScaleOfTheFather;
         if (!onStaff && magnai is { IsDead: false } && StatusDetails(magnai, AeroIIStatus, Player.InstanceID).Left < 4.6f)
             UseAction(Roleplay.AID.AeroIISeventhDawn, magnai);
@@ -247,8 +233,7 @@ class SaduHeavensflameStates : StateMachineBuilder
             .ActivateOnEnter<YshtolaAI>()
             .OnEnter(() =>
             {
-                // the module's centre, not the radar's: the ported Arena.Center moved only the drawing, and the
-                // dodge kept the first arena, 48y away (Magnai, 2026-09-29: "it tries to run you out of the arena")
+                // not Arena.Center: that moves only the drawing, and the dodge would keep the first arena
                 module.Center = new(-186.5f, 550.5f);
             })
             .Raw.Update = () => module.Raid.Player()?.IsDeadOrDestroyed ?? true;

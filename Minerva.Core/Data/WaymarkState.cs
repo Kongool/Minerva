@@ -8,23 +8,13 @@ public enum Waymark : byte
 
 /// <summary>
 /// Where the party's field markers are placed. Ported from BossmodReborn's <c>WaymarkState</c> (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt).
-///
-/// <para>Markers are how a raid writes its plan onto the floor — "stack on A", "towers on 1 and 2" — so a
-/// module that reads them resolves a mechanic the way that particular party actually plays it, rather than
-/// the way its author did. That is the difference between advice you can follow and advice you have to
-/// ignore.</para>
-///
-/// <para>A marker that is not placed reads as null rather than as the origin. A module asking for an
-/// unplaced marker gets nothing and skips its hint, which is right: (0,0) is a real spot on many arenas and
-/// would send people to a corner.</para>
+/// THIRD-PARTY-NOTICES.txt). An unplaced marker reads as null, since (0,0) is a real spot on many arenas.
 /// </summary>
 public sealed class WaymarkState
 {
     private BitMask set;
     private readonly Vector3[] positions = new Vector3[(int)Waymark.Count];
 
-    /// <summary>Whether any marker is placed at all.</summary>
     public bool AnyWaymarks => this.set.Any();
 
     public Vector3? this[Waymark wm]

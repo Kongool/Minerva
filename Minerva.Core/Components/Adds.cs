@@ -3,23 +3,15 @@ namespace Minerva.Components;
 /// <summary>
 /// Draws the adds of a given OID, exposes them via <see cref="ActiveActors"/>, and ranks them for targeting. Ported from
 /// BossmodReborn's Adds (BSD-3; see THIRD-PARTY-NOTICES.txt).
-/// <para>The ranking was left out when the auto-dodge picked no targets, and stayed out after Minerva began publishing
-/// <c>Minerva.Hints.PriorityTargets</c> for the rotation plugin: every module's "kill these first" written as
-/// <c>Adds(…, priority)</c> or <c>AddsMulti(…, priority)</c> did nothing. Ogre's Wisps, 2026-10-25: two or three a wave
-/// reached the boss, a Vulnerability Up stack each, while the Great Wisp was being hit.</para>
 /// </summary>
 public class Adds(ModuleBase module, uint oid, int priority = 0, bool forbidDots = false) : ModuleComponent(module)
 {
-    /// <summary>Which add to track. Named <c>AddOID</c>, not <c>OID</c>: every module declares a namespace-level
-    /// <c>OID</c> enum, and an inherited member of that name shadows it inside every derived component, so
-    /// <c>Components.Adds(module, (uint)OID.Whatever)</c> stops compiling in 37 files.</summary>
+    /// <summary>Named <c>AddOID</c>, not <c>OID</c>: an inherited <c>OID</c> member would shadow every module's <c>OID</c> enum.</summary>
     public readonly uint AddOID = oid;
     public readonly int Priority = priority;
     public readonly bool ForbidDots = forbidDots;
 
-    /// <summary>Every tracked add, alive or not — BossmodReborn's name for the list, which its modules
-    /// iterate directly to draw or measure. Distinct from <see cref="ActiveActors"/>, which filters to
-    /// the ones a mechanic can still involve.</summary>
+    /// <summary>Every tracked add, alive or not.</summary>
     public List<Actor> Actors => this.Module.Enemies(this.AddOID);
 
     public List<Actor> ActiveActors

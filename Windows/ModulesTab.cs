@@ -10,14 +10,8 @@ using Minerva.Modules;
 namespace Minerva.Windows;
 
 /// <summary>
-/// The Modules page: every boss module Minerva knows, grouped by duty and filtered by expansion and content
-/// type — icon toggles across the top, a search box, collapsible duty groups.
-/// <para>The list is built entirely from game data: a module declares only its duty (<c>CFCID</c>) and its
-/// boss (<c>NameID</c>), and the duty name, its icon, its content type and its expansion all come from the
-/// sheets. Nothing has to be annotated by hand, so a newly ported module shows up correctly the moment it
-/// is registered.</para>
-/// <para>The filters hide entries; they never disable anything. A radar that silently stopped working
-/// because a tickbox was cleared weeks ago would be a poor trade for a shorter list.</para>
+/// The Modules page: every boss module, grouped by duty, under expansion and content-type filters that only hide
+/// entries. A module declares its duty (<c>CFCID</c>) and its boss (<c>NameID</c>); the rest comes from the sheets.
 /// </summary>
 public sealed class ModulesTab
 {
@@ -54,8 +48,7 @@ public sealed class ModulesTab
             })
             ?? Prettify(info.ModuleType.Name);
 
-    // a FATE's NameID is a Fate row: looked up as a BNpcName, Inconstant Gardener (2079) came out as "Ishgardian Light
-    // Infantry" (2026-09-14)
+    // a FATE's NameID is a Fate row, not a BNpcName
     internal static string? ResolveFateName(uint fateId)
     {
         if (fateId == 0)
@@ -73,8 +66,7 @@ public sealed class ModulesTab
         return null;
     }
 
-    // a critical engagement's NameID is a DynamicEvent row, not a BNpcName (BossmodReborn's convention), which is
-    // why "CE211LostontheWind" was being spelled out from its class name
+    // a critical engagement's NameID is a DynamicEvent row, not a BNpcName (BossmodReborn's convention)
     internal static string? ResolveEventName(uint eventId)
     {
         if (eventId == 0)
@@ -93,10 +85,8 @@ public sealed class ModulesTab
     }
 
     /// <summary>
-    /// Heading for each content family, in the order they are worth browsing.
-    /// <para>Occult Crescent is the reason this exists: every critical engagement and every FATE in a horn
-    /// reports the same ContentFinderCondition — the zone — so keying the list on duty alone piles thirty
-    /// unrelated fights under one heading. BossmodReborn separates them and so should this.</para>
+    /// Heading for each content family: every critical engagement and FATE in an Occult Crescent horn reports the
+    /// same duty, so the list cannot be keyed on duty alone.
     /// </summary>
     private static string FamilyName(ModuleGroup g) => g switch
     {
@@ -164,8 +154,7 @@ public sealed class ModulesTab
                 var tint = shown[i] ? Vector4.One : new Vector4(0.32f, 0.32f, 0.32f, 0.6f);
                 ImGui.PushID($"{id}{i}");
 
-                // an unloaded icon still has to toggle, so the fallback is a blank button of the same
-                // size rather than a spacer -- the tooltip below names it either way
+                // an unloaded icon still has to toggle: a blank button, not a spacer
                 var clicked = tex.Handle != 0
                     ? ImGui.ImageButton(tex.Handle, FilterIconSize, Vector2.Zero, Vector2.One, 1, Vector4.Zero, tint)
                     : ImGui.Button(string.Empty, FilterIconSize);
@@ -268,8 +257,7 @@ public sealed class ModulesTab
                 uint icon = FallbackIcon, sort = cfcID;
                 int expansion = -1, category = -1;
 
-                // Guarded per row: a duty with a dangling reference must not take the whole list down. Row 0
-                // has no territory, and a dereference of an invalid RowRef throws rather than returning null.
+                // Guarded per row: dereferencing an invalid RowRef throws, and one duty must not take the list down.
                 try
                 {
                     if (cfcID != 0 && cfcSheet != null && cfcSheet.TryGetRow(cfcID, out var cfc))
@@ -315,8 +303,7 @@ public sealed class ModulesTab
                     entries.Add(new Entry(BossName(info), info.Attr.Maturity, info.PrimaryActorOID, info.ModuleType.Name, info.Attr.Group));
 
                 entries.Sort((a, b) => string.CompareOrdinal(a.Boss, b.Boss));
-                // One CFC can hold several families at once — an Occult Crescent horn reports the same duty
-                // for its critical engagements and its FATEs — so split rather than lump.
+                // One CFC can hold several families (an Occult Crescent horn's critical engagements and FATEs).
                 foreach (var family in entries.Select(e => e.Family).Distinct())
                 {
                     var forFamily = entries.FindAll(e => e.Family == family);
@@ -327,8 +314,7 @@ public sealed class ModulesTab
         }
         finally
         {
-            // Sized whatever happened above: the filter toggles index these by the lists they mirror, and an
-            // unsized array is how a one-off build failure became an error on every frame after it.
+            // Sized whatever happened above: the filter toggles index these, and an unsized array errors every frame.
             this.groups.Sort((a, b) =>
             {
                 // families first, so a zone's duties, its critical engagements and its FATEs read as separate lists
@@ -342,9 +328,7 @@ public sealed class ModulesTab
         }
     }
 
-    // boss name from the BNpcName sheet (module NameID); title-cased since the sheet stores it lowercase.
-    // CE modules carry a small non-BNpcName id convention (e.g. 35) — only real BNpcName rows (large ids)
-    // resolve; everything else falls back to the prettified class name.
+    // Title-cased: the sheet stores names lowercase. Ids under 1000 are CE modules' own ids, not BNpcName rows.
     internal static string? ResolveBossName(uint nameId)
     {
         if (nameId < 1000)
@@ -362,7 +346,7 @@ public sealed class ModulesTab
         return null;
     }
 
-    // "DemiMedusa" -> "Demi Medusa", "CE107Unbridled" -> "CE107 Unbridled" (space before an uppercase that follows a non-uppercase)
+    // "CE107Unbridled" -> "CE107 Unbridled": a space before an uppercase that follows a non-uppercase
     internal static string Prettify(string typeName)
     {
         var sb = new System.Text.StringBuilder(typeName.Length + 6);

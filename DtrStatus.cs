@@ -8,18 +8,9 @@ using Minerva.Windows;
 namespace Minerva;
 
 /// <summary>
-/// Minerva's two entries on the server info bar.
-///
-/// <para><b>Mine:</b> what Minerva thinks is happening — the boss it has a module for, or <c>Idle</c>, with
-/// a red dot while recording. Left-click opens the config. This is the answer to the question that comes up
-/// every session: <em>did the module actually activate?</em> Until now that took opening the radar, which
-/// is the wrong instrument for a yes/no you want mid-pull across four clients.</para>
-///
-/// <para><b>Mine AI:</b> whether auto-dodge is steering. Left-click toggles it. Boxing means turning the
-/// dodge off on one toon without alt-tabbing through four config windows to do it.</para>
-///
-/// <para>Text is rebuilt only when it changes: the bar re-lays out every entry when one is written, so a
-/// plugin that assigns an identical SeString every frame makes the whole bar jitter.</para>
+/// Minerva's two entries on the server info bar: the active boss module (or <c>Idle</c>, with a red dot while
+/// recording), and whether auto-dodge is steering. Text is rebuilt only when it changes: the bar re-lays out every
+/// entry when one is written.
 /// </summary>
 internal sealed class DtrStatus : IDisposable
 {
@@ -28,8 +19,7 @@ internal sealed class DtrStatus : IDisposable
     private const ushort ColorIdle = 3;     // grey
     private const ushort ColorRecording = 17; // red
 
-    /// <summary>Longest boss name shown before it is cut. The bar is shared with every other plugin, and a
-    /// full name like "Blood-red Marauder" pushes the clock off the end of a crowded one.</summary>
+    /// <summary>Longest boss name shown before it is cut: the bar is shared with every other plugin.</summary>
     private const int MaxNameLength = 18;
 
     private readonly IDtrBarEntry? stateEntry;
@@ -65,20 +55,15 @@ internal sealed class DtrStatus : IDisposable
             {
                 if (ev.ClickType != MouseClickType.Left)
                     return;
-                // Written straight through to the config file rather than held in memory: the toggle is
-                // most useful right before a pull, which is also the moment a crash or a /xlreload loses it.
+                // Saved at once: the toggle is most used right before a pull, when a crash or a reload would lose it.
                 this.config.AutoDodgeEnabled = !this.config.AutoDodgeEnabled;
                 this.config.Save();
             };
     }
 
     /// <summary>
-    /// Claim a slot on the bar, or carry on without one.
-    ///
-    /// <para>Dalamud throws if another plugin already owns the title, and this is constructed from the
-    /// plugin's own constructor — so an unguarded call means a name collision stops Minerva loading at all.
-    /// A status readout is not worth that trade, and this plugin has already been refused a load once by
-    /// exactly this shape of constructor-time throw.</para>
+    /// Claim a slot on the bar, or carry on without one. Dalamud throws if another plugin owns the title, and
+    /// unguarded that would stop Minerva loading.
     /// </summary>
     private static IDtrBarEntry? TryGet(string title)
     {
@@ -98,9 +83,8 @@ internal sealed class DtrStatus : IDisposable
         if (this.stateEntry == null && this.aiEntry == null)
             return;
 
-        // Hidden rather than removed: releasing the slots would lose the position the user sorted them
-        // into in Dalamud's settings, and re-claiming can fail. Text keeps updating while hidden so the
-        // entries are correct the moment they come back rather than showing the last state before the tick.
+        // Hidden rather than removed: releasing the slots would lose their sorted position in Dalamud's settings,
+        // and re-claiming can fail. Text keeps updating while hidden.
         var show = this.config.ShowDtrBar;
         if (!this.primed || show != this.lastShown)
         {
@@ -147,17 +131,15 @@ internal sealed class DtrStatus : IDisposable
         this.primed = true;
     }
 
-    /// <summary>The boss Minerva has a module for, or <c>Idle</c>. Named, not just "active", because which
-    /// module landed is the thing worth checking — a fight with two candidate modules can pick the wrong
-    /// one, and that reads identically to "working" on any status that only counts.</summary>
+    /// <summary>The boss Minerva has a module for, or <c>Idle</c>. Named, because a fight with two candidate modules
+    /// can pick the wrong one.</summary>
     private string StateText()
     {
         if (this.modules.ActiveModuleInfo is not { } info)
             return "Idle";
 
         // BossName reads a FATE's or a CE's NameID from its own sheet. Read as an enemy name, Allure of the Occult's
-        // FATE row 2078 showed on the bar as "Ishgardian Archer" (2026-09-26) -- the modules tab was fixed for this
-        // on 2026-09-14 and the bar kept the old lookup.
+        // FATE row 2078 is "Ishgardian Archer".
         var name = ModulesTab.BossName(info);
         return name.Length > MaxNameLength ? name[..(MaxNameLength - 1)] + "\u2026" : name;
     }

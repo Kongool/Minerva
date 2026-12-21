@@ -6,8 +6,7 @@ namespace Minerva.Generation;
 
 /// <summary>
 /// Names actions from the game's Action sheet via Lumina, so generated AID enums read as
-/// <c>PunutiyPress = 36492</c> instead of <c>A36492</c>. Object names aren't looked up here — the
-/// replay already carries each actor's in-game name, which the generator uses directly.
+/// <c>PunutiyPress = 36492</c> instead of <c>A36492</c>.
 /// </summary>
 public sealed class LuminaNameResolver : INameResolver
 {

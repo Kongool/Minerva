@@ -1,12 +1,8 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// A boss→player tether that must be pulled taut: two tether ids mark the same mechanic, one for
-/// "still slack" and one for "stretched far enough", and the player has to get <c>MinimumDistance</c>
-/// away before it resolves. The tethered player's minimum distance becomes a forbidden circle around
-/// the enemy, so the auto-dodge runs them out. Ported from BossmodReborn (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt); BMR additionally queues Surecast/Arm's Length through its action queue,
-/// which Minerva does not do (it executes no actions) — the immunity is only reported as a hint.
+/// A tether the player must stretch to <c>MinimumDistance</c>, with one tether id for slack and one for taut.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Knockback immunity is only hinted, never used.
 /// </summary>
 public class StretchTetherDuo(ModuleBase module, float minimumDistance, double activationDelay, uint tetherIDBad = 57u, uint tetherIDGood = 1u, AOEShape? shape = null, uint aid = default, uint enemyOID = default, bool knockbackImmunity = false)
     : GenericBaitAway(module, aid, tankbuster: true)
@@ -72,7 +68,7 @@ public class StretchTetherDuo(ModuleBase module, float minimumDistance, double a
         if (player == null || enemy == null || (this.enemyOID != default && !this.Enemies.Contains(source)))
             return;
 
-        // the first tether on a player starts its clock; further tethers on the same player share it
+        // further tethers on the same player share the first one's clock
         var existing = this.ActivationDelayOnActor.FindIndex(a => a.actor == player);
         if (existing < 0)
         {
@@ -120,7 +116,7 @@ public class StretchTetherDuo(ModuleBase module, float minimumDistance, double a
             hints.Add(HintImmunityBad);
     }
 
-    /// <summary>Split a tether into its player and enemy ends (either end can be the source).</summary>
+    /// <summary>Either end can be the source.</summary>
     public (Actor? player, Actor? enemy) DetermineTetherSides(Actor source, ActorTetherInfo tether)
     {
         if (tether.ID != this.TIDGood && tether.ID != this.TIDBad)
@@ -142,7 +138,6 @@ public class StretchTetherDuo(ModuleBase module, float minimumDistance, double a
         if (this.Shape != null)
             base.AddAIHints(slot, actor, assignment, hints);
 
-        // being immune means the tether can be ignored — otherwise run out to the minimum distance
         if (isImmune)
             return;
         foreach (var b in baits)
@@ -152,9 +147,8 @@ public class StretchTetherDuo(ModuleBase module, float minimumDistance, double a
 }
 
 /// <summary>
-/// Single-tether-id form of <see cref="StretchTetherDuo"/> — the same tether means both "slack" and
-/// "taut". With <paramref name="needToKite"/> the tethered add must be dragged around rather than just
-/// out-ranged. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// <see cref="StretchTetherDuo"/> with one tether id for both slack and taut.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class StretchTetherSingle(ModuleBase module, uint tetherID, float minimumDistance, AOEShape? shape = null, uint aid = default, uint enemyOID = default, double activationDelay = default, bool knockbackImmunity = false, bool needToKite = false)
     : StretchTetherDuo(module, minimumDistance, activationDelay, tetherID, tetherID, shape, aid, enemyOID, knockbackImmunity)
@@ -181,9 +175,8 @@ public class StretchTetherSingle(ModuleBase module, uint tetherID, float minimum
 }
 
 /// <summary>
-/// A charge/dash tether: the enemy will rush along the tether, so the danger is a rectangle whose length
-/// tracks the live distance to the tethered player. Ported from BossmodReborn (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt).
+/// A charge along a tether: a rectangle as long as the distance to the tethered player.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class BaitAwayChargeTether(ModuleBase module, float halfWidth, double activationDelay, uint aidGood, uint aidBad = default, uint tetherIDBad = 57u, uint tetherIDGood = 1u, uint enemyOID = default, float minimumDistance = default)
     : StretchTetherDuo(module, minimumDistance, activationDelay, tetherIDBad, tetherIDGood, new AOEShapeRect(default, halfWidth), default, enemyOID)
@@ -195,7 +188,6 @@ public class BaitAwayChargeTether(ModuleBase module, float halfWidth, double act
     public override void Update()
     {
         base.Update();
-        // the charge reaches exactly as far as the target, so the rect grows/shrinks with them
         for (var i = 0; i < this.CurrentBaits.Count; ++i)
         {
             ref var b = ref this.CurrentBaits.Ref(i);

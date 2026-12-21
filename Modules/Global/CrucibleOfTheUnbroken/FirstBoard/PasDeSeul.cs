@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -98,7 +97,7 @@ sealed class HeartShatter(ModuleBase module) : Components.GenericAOEs(module)
 //SweetSteel = 46930, // SuccubusKnight->self, 6.0s cast, range 10 120.000-degree cone
 sealed class SweetSteel(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.SweetSteel, new AOEShapeCone(10f, 60f.Degrees()));
 
-// Interruptible per the Crucible research (wiki and Icy Veins; Daedalus, 2026-10-26). BossmodReborn shows no cue.
+// Interruptible per the Crucible research (wiki and Icy Veins). BossmodReborn shows no cue.
 sealed class Fanaticism(ModuleBase module) : Components.CastInterruptHint(module, (uint)AID.Fanaticism, showNameInHint: true);
 
 sealed class PasDeSeulStates : StateMachineBuilder

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,19 +44,11 @@ public enum SID : uint
 sealed class DeathSpiral(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.DeathSpiral1, new AOEShapeDonut(4f, 40f));
 
 // Puts a shield in front of himself. Player should have pet snarl why they get behind and beat him up.
-// As ported, the parry only forbade the Knight while she stood on the shielded side -- Daedalus went to the Bishop -- and
-// its "not from this side" cones are bounded and fire at DateTime.MaxValue, which the dodge never reads, so nothing walked
-// her round. Korha, 2026-10-25: at 02:16 and 02:26 she stood at his side or front 5-6y off, on the Bishop, for the whole
-// guard; at 02:43, behind him by chance, all 14 hits landed from the rear. He faced her familiar every time. Now, while a
-// front guard is up or being cast and he is not facing her: stand behind him (a positioning instruction, so the dodge goes
-// at once), and once she is there he is the target.
-// But only once the Bishop is dead: the Bishop dies first, then the Knight (the user, 2026-11-15). Walked behind the
-// guarded Knight while the Bishop lived, Korha swapped between them seven times in two minutes (14:22, Third Degree).
-// On a degree the familiar holds the Knight meanwhile.
+// BossmodReborn's parry never walks the player round. Here, once the Bishop is dead and the Knight guards his
+// front without facing the player: stand behind him, and he is the target once the player is there.
 sealed class ForwardGuard(ModuleBase module) : Components.DirectionalParry(module, [(uint)OID.BoneKnight])
 {
-    /// <summary>How far round from straight behind counts as behind him: his rear quarter, as the game's positionals count
-    /// it. 60 degrees let the nearest answer be his flank (Saar, 15:35: 56.6 degrees off, unparried but not behind).</summary>
+    /// <summary>His rear quarter, as the game's positionals count it; 60 degrees would accept his flank.</summary>
     private static readonly Angle RearHalfAngle = 45f.Degrees();
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
@@ -68,7 +59,7 @@ sealed class ForwardGuard(ModuleBase module) : Components.DirectionalParry(modul
                 knight = k;
         if (knight == null || knight.TargetID == actor.InstanceID || !Module.PrimaryActor.IsDeadOrDestroyed)
         {
-            // nothing guarded, he turns with her, or the Bishop is still up: as before -- off him while she is in front
+            // nothing guarded, he turns with the player, or the Bishop is still up: the ported hints
             base.AddAIHints(slot, actor, assignment, hints);
             return;
         }
@@ -99,13 +90,9 @@ sealed class ForwardGuard(ModuleBase module) : Components.DirectionalParry(modul
 sealed class AncientAero(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.AncientAero1, new AOEShapeRect(40f, 4f));
 
 sealed class Tumulus(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Tumulus, new AOEShapeCircle(6f));
-// Black Eruption: a 5y circle, then 5y circles marching out from it along four arms, 3y a step every 2.5s, as far as the
-// floor goes. As ported, the follow-ups were predicted as 28 (7 steps x 4 arms) and one prediction was dropped per
-// follow-up cast, oldest first -- but a pull casts 24 to 36 of them (arms stop at the edge, some spots are cast twice), so
-// predictions were left drawn for the rest of the fight (Saar, 2026-10-25, "aoe not resolved for a long time"). The arms
-// were also aimed by the helper's facing, always axis-aligned, where they follow the Bishop's facing at his cast (22.5
-// degrees off at 15:35, 8y wrong at the far end). Now: aimed by the Bishop, nothing predicted off the floor, a real
-// follow-up replaces the prediction nearest it, and nothing outlives its moment by more than a second.
+// Black Eruption: a 5y circle, then 5y circles marching out along four arms, 3y a step every 2.5s, to the floor's
+// edge. The arms follow the Bishop's facing at his cast, not the helper's, which is always axis-aligned.
+// A real follow-up replaces the prediction nearest it.
 sealed class BlackEruption(ModuleBase module) : Components.GenericAOEs(module)
 {
     private readonly List<AOEInstance> _aoes = [];
@@ -178,7 +165,7 @@ sealed class BlackEruption(ModuleBase module) : Components.GenericAOEs(module)
     }
 }
 
-// Interruptible per the Crucible research (wiki and Icy Veins; Daedalus, 2026-10-26). BossmodReborn shows no cue.
+// Interruptible; BossmodReborn shows no cue.
 sealed class Ossify(ModuleBase module) : Components.CastInterruptHint(module, (uint)AID.Ossify, showNameInHint: true);
 
 sealed class BoneBishopStates : StateMachineBuilder
@@ -199,7 +186,7 @@ sealed class BoneBishopStates : StateMachineBuilder
 [ModuleInfo(CFCID = 1088u, NameID = 14532u, PrimaryActorOID = (uint)OID.BoneBishop, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "wen (ported from BMR)")]
 public sealed class BoneBishop(WorldState ws, Actor primary) : ModuleBase(ws, primary, new(120f, -420f), new ArenaBoundsCircle(20f))
 {
-    // The Bishop first (see ForwardGuard). Once he is dead, the module ranks the Knight as the survivor.
+    // The Bishop first, then the Knight (see ForwardGuard).
     protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         if (!PrimaryActor.IsDeadOrDestroyed)

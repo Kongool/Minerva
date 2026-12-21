@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -58,9 +57,7 @@ public enum AID : uint
 }
 
 [SkipLocalsInit]
-// Both ids: the boss casts the telegraph and a helper casts the damage. Watching only the boss's left the
-// helper unaccounted for, so nine hits in one pull read as "the module has no component for it" when they
-// were the raidwide the module already knew about (2026-09-06 recording).
+// Both ids: the boss casts the telegraph and a helper casts the damage.
 sealed class CursedScreech(ModuleBase module) : Components.RaidwideCasts(module, [(uint)AID.CursedScreech, (uint)AID.CursedScreech1]);
 [SkipLocalsInit]
 sealed class ShrillPeal(ModuleBase module) : Components.RaidwideCasts(module, [(uint)AID.ShrillPeal, (uint)AID.ShrillPeal1]);

@@ -4,16 +4,13 @@ namespace Minerva;
 
 /// <summary>
 /// Ground the navmesh says can be walked to from where the player stands, by the same two-yalm cells as
-/// <see cref="KnownGround"/>, so the dodge's guessed arena is not limited to the party's footprints.
-/// <para>Built from one answer of Ariadne's <c>Query.Mesh.ReachableCells</c>: a world-aligned grid of stacked
-/// walkable surfaces, each reachable from the player or cut off from it. Only reachable surfaces count, so a
-/// ledge's foot, a pit or a fenced field stays what footprints made it.</para>
+/// <see cref="KnownGround"/>, so the dodge's guessed arena is not limited to the party's footprints. Built from
+/// one answer of Ariadne's <c>Query.Mesh.ReachableCells</c>; only surfaces reachable from the player count.
 /// </summary>
 public sealed class MeshGround
 {
-    /// <summary>The Eureka zones: Anemos, Pagos, Pyros, Hydatos. Open field with no death barriers, where routes
-    /// bent along footprints were seen (2026-12-12). Elsewhere footprints stay the rule until the mesh has been
-    /// watched there; Occult Crescent's critical engagements have walls the mesh does not know.</summary>
+    /// <summary>The Eureka zones: open field with no death barriers. Not Occult Crescent, whose critical engagements
+    /// have walls the mesh does not know.</summary>
     private static readonly HashSet<ushort> Zones = [732, 763, 795, 827];
 
     private readonly HashSet<(int X, int Z)> cells;
@@ -39,10 +36,8 @@ public sealed class MeshGround
 
     /// <summary>
     /// The reachable cells of one <c>ReachableCells</c> answer, or null when the arrays cannot be read safely.
-    /// <para>Surface <c>i</c> is in column <c>columns[i]</c> (<c>zi * width + xi</c>), its cell starting at
-    /// <paramref name="origin"/> plus <c>(xi, zi)</c> cells; <c>states[i]</c> is 1 when it is reachable. A column with
-    /// no reachable surface adds nothing: "no answer" must never read as "no ground", and here it cannot widen
-    /// anything either.</para>
+    /// Surface <c>i</c> is in column <c>columns[i]</c> (<c>zi * width + xi</c>), its cell starting at
+    /// <paramref name="origin"/> plus <c>(xi, zi)</c> cells; <c>states[i]</c> is 1 when it is reachable.
     /// </summary>
     public static MeshGround? FromGrid(ushort zone, DateTime fetchedAt, Vector2 origin, float cellSize, int width, int depth,
         int[] columns, byte[] states)

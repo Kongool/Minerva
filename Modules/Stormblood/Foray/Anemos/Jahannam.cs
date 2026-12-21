@@ -1,4 +1,4 @@
-// Eureka Anemos, Jahannam (NM, R2.4). Written from one pull of 8s, 2026-11-17 20:42; BossmodReborn has no Anemos fights.
+// Eureka Anemos, Jahannam (NM, R2.4). Written from one pull; BossmodReborn has no Anemos fights.
 //  - It died in 8s having only struck its target. Whatever else it casts is the cast-bar guess's, until a longer pull.
 using Minerva;
 

@@ -5,9 +5,8 @@ using System.Numerics;
 namespace Minerva;
 
 /// <summary>
-/// Walls. A few casts are stopped by one (deep dungeon trash that takes 16 seconds over a 46-yalm circle), and only the
-/// running game knows where the walls are: the plugin sets <see cref="Blocked"/>. Offline nothing sets it, and nothing
-/// counts as hidden.
+/// Walls stop a few casts, and only the running game knows where they are: the plugin sets <see cref="Blocked"/>.
+/// Offline nothing sets it, and nothing counts as hidden.
 /// </summary>
 public static class Sight
 {
@@ -18,10 +17,7 @@ public static class Sight
     public static Action<string>? Log;
 }
 
-/// <summary>
-/// What one caster cannot see. Each yalm of floor is asked once and kept: the caster stands still for its cast, and the
-/// solver measures a zone at every cell of its grid, several grids a solve.
-/// </summary>
+/// <summary>What one caster cannot see. Each yalm of floor is asked once and kept: the caster stands still for its cast.</summary>
 public sealed class SightShadow
 {
     private readonly Func<Vector3, Vector3, bool> blocked;
@@ -32,8 +28,7 @@ public sealed class SightShadow
     {
         this.blocked = blocked;
         this.eye = eye;
-        // A caster walled in a yalm away on every side is a wall check that answers yes to everything, and believing it
-        // would call the whole floor hidden. Not trusted, the cast is a plain circle.
+        // Walled in a yalm away on every side, the check answers yes to everything: not trusted, the cast is a plain circle.
         this.Trusted = !(blocked(eye, eye + new Vector3(1f, 0f, 0f)) && blocked(eye, eye - new Vector3(1f, 0f, 0f))
             && blocked(eye, eye + new Vector3(0f, 0f, 1f)) && blocked(eye, eye - new Vector3(0f, 0f, 1f)));
     }
@@ -43,10 +38,7 @@ public sealed class SightShadow
     /// <summary>How many yalms of floor have been asked about.</summary>
     public int Asked => this.cells.Count;
 
-    /// <summary>
-    /// Hidden here, and for a yalm every way round: where the shadow of a wall ends is only known to the yalm, and a
-    /// toon is not a point.
-    /// </summary>
+    /// <summary>Hidden here, and for a yalm every way round: a shadow's edge is only known to the yalm.</summary>
     public bool Hides(WPos p, float y)
     {
         var x = (int)MathF.Round(p.X);
@@ -82,15 +74,14 @@ public sealed class SDCircleInSight(WPos origin, float radius, SightShadow shado
 }
 
 /// <summary>
-/// The casts of a zone that a wall stops: long casts over a circle too wide to walk out of, which the cast-bar guess
-/// leaves alone as raidwides. Each is drawn as its circle less the ground a wall hides from the caster, so the dodge
-/// walks behind a wall or out of reach, whichever is nearer. Where walls cannot be asked about it is the plain circle.
+/// The casts of a zone that a wall stops, which the cast-bar guess leaves alone as raidwides. Each is its circle less
+/// the ground a wall hides from the caster; the plain circle where walls cannot be asked about.
 /// </summary>
 public sealed class SightCasts : IDisposable
 {
     /// <summary>
-    /// One cast: how far it reaches from the caster's edge, and whether it is aimed at one player (only that player is
-    /// in danger, and its reach runs to that player's edge) rather than at everyone round the caster.
+    /// Reach is from the caster's edge. OnTarget: aimed at one player, so only that player is in danger and the reach
+    /// runs to that player's edge.
     /// </summary>
     public readonly record struct Entry(float Reach, bool OnTarget = false);
 
@@ -136,10 +127,7 @@ public sealed class SightCasts : IDisposable
         }
     }
 
-    /// <summary>
-    /// What the wall check made of each party member as the cast ended. The check cannot be tried offline, so this is
-    /// how a live cast is held against the recording's list of who was hit.
-    /// </summary>
+    /// <summary>What the wall check made of each party member as the cast ended: it cannot be tried offline.</summary>
     private string Verdict(Actor caster, ActorCastInfo cast, SightShadow? shadow)
     {
         var walls = shadow == null ? "walls not asked" : shadow.Trusted ? $"{shadow.Asked} yalms asked" : "wall check not trusted";

@@ -15,9 +15,8 @@ internal unsafe struct PlayerMove
 internal unsafe struct MoveContainer
 {
     /// <summary>
-    /// The game turns the character over several frames toward <see cref="DesiredRotation"/>. Anything that
-    /// sets the facing directly is undone by the next frame of that interpolation unless the desire itself
-    /// is rewritten -- which is the whole point of exposing it.
+    /// The game turns the character over several frames toward <see cref="DesiredRotation"/>; a facing set directly
+    /// is undone unless the desire itself is rewritten.
     /// </summary>
     [StructLayout(LayoutKind.Explicit, Size = 0x88)]
     public struct InterpolationState

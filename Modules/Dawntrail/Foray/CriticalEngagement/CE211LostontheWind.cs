@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -63,18 +62,9 @@ sealed class Hurricane(ModuleBase module) : Components.RaidwideCastDelay(module,
 [SkipLocalsInit]
 sealed class Aerosnare(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Aerosnare, new AOEShapeCone(60f, 30f.Degrees()), 3);
 
-// Wind Blade from the edge, drawn from the teleport instead of the cast. In every pull recorded (five, nine times) a
-// teleport that carries the Abductor out to the edge -- always 16 yalms from the centre, due north, south, east or
-// west -- is followed by Wind Blade from there, facing the centre: half the arena and every player near where the boss
-// had been. The cast gives five seconds; walking round behind it from the far side is 34 yalms, and on 2026-09-14
-// the whole melee group was hit 5.6 yalms short. Waiting for the cast loses the two seconds that make the walk.
-//
-// Teleports to the centre (before Hurricane and Aerosnare) look the same when they start, and replays do not record
-// where one lands, so an edge teleport is recognised in flight: the boss moving away from the centre, at least 3
-// yalms out. It covers the arena at about 40 yalms a second, so that is about a second after the teleport. The edge
-// point is the travel direction (the teleport's rotation) snapped to the nearest cardinal.
-//
-// Teleport to Wind Blade landing measured 7.11 to 7.86 seconds; the earliest is used.
+// Wind Blade from the edge, drawn from the teleport: the cast's five seconds are too short to walk round behind it.
+// A teleport to the centre starts the same way, so an edge teleport is recognised in flight (the boss at least 3
+// yalms out and moving away), the edge being its direction snapped to a cardinal. The hit lands 7.1s after it.
 [SkipLocalsInit]
 sealed class WindBladeFromEdge(ModuleBase module) : Components.GenericAOEs(module)
 {
@@ -136,10 +126,7 @@ sealed class WindBladeFromEdge(ModuleBase module) : Components.GenericAOEs(modul
     }
 }
 
-// The death wall: the ring from 24 to 30 yalms that ticks about once a second for the whole fight. The port had no
-// component for it, so leaving the arena was never danger. On 2026-09-14 the character ran out to 25.5 yalms seven
-// seconds in; the dodge looked and had nothing to do, and the wall hit on its next tick. It is drawn from the wall's
-// first tick, because before that players are still arriving from outside the ring.
+// The ring from 24 to 30 yalms, drawn from the wall's first tick: before that players are still arriving through it.
 [SkipLocalsInit]
 sealed class Deathwall(ModuleBase module) : Components.GenericAOEs(module)
 {
@@ -224,11 +211,8 @@ sealed class Buffet(ModuleBase module) : Components.GenericKnockback(module)
                 }
             }
 
-            // Along the wind's facing, as the knockback itself is recorded (DirForward), not away from where it stands: the
-            // two agree only for a wind facing the centre. And landing no further out than a tornado's shove can be
-            // survived: Biting Wind throws a player about 5 yalms (once 7.5) away from itself, and the outer tornadoes
-            // orbit at 20. Abductor, 2026-10-19: Korha, landed at 19.2 from the centre, was shoved to 24.2 and, shoved
-            // again from 21.8, to 26.8 and into the death wall. BossmodReborn's 23 left room for neither.
+            // Along the wind's facing, as the knockback is recorded, not away from where it stands. The landing is kept
+            // within SafeLanding so a tornado's shove cannot reach the death wall; BossmodReborn uses 23.
             hints.AddForbiddenZone(new SDKnockbackInCircleFixedDirectionMixedAOEs(Center, k.Distance * k.Direction.ToDirection(), SafeLanding, circleArcs, circleArcsCount), activation);
         }
     }
@@ -308,9 +292,7 @@ sealed class BitingWind : Components.GenericAOEs
         }
         var forbiddenNearFuture = World.FutureTime(1.1d);
         var forbiddenSoon = World.FutureTime(3d);
-        // A bounded zone at MaxValue is scenery to Minerva's solver (see AIHints.PositioningZones), so the longest look
-        // ahead was never danger and the dodge saw a tornado only 3s out. Abductor, 2026-10-19: Korha was parked where
-        // the next tornado reached, and its shove put Korha into the death wall.
+        // A zone at MaxValue is scenery to Minerva's solver (see AIHints.PositioningZones), so the longest look ahead has a time.
         var forbiddenFarFuture = World.FutureTime(5d);
         var center = arenaCenter;
         var a15 = 15f.Degrees();

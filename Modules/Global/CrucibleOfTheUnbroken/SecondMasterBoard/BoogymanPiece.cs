@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -154,21 +153,9 @@ sealed class AddTrack(ModuleBase module) : Components.AddsMulti(module, [(uint)O
 }
 
 /// <summary>
-/// Veil of Darkness hides Boogyman (untargetable, Concealed) until a dying Light Sprite's Diffuse Light touches it.
-/// The light is a 20y cone, 22.5 each side, along the sprite's facing when it dies, and a sprite faces its target: the
-/// player, or the familiar, which holds a sprite's attention from its spawn until the player has hit it a while.
-/// While hidden, the boss teleports 16y out from the centre every ~9.3s and Feral Leaps onto the player 4.1s later.
-///
-/// <para>On 2026-11-03 (18:59) it stayed hidden 59s, from 53.0 to 112.3: all three sprites of the first wave missed,
-/// and the second wave came 37s later. Of the nine sprite deaths in both pulls, the three that faced the player with
-/// the boss on that side revealed it; two faced the player from the wrong side (145 and 41 degrees off); four faced the
-/// familiar. BossmodReborn's goal here sent the player to the far side of the sprite from the boss.</para>
-///
-/// <para>So one sprite is picked to be finished: one already facing the player if any, else the one being worked on,
-/// else the nearest. It is raised above the other sprites (the module's priorities, which the rotation plugin follows),
-/// and the player is kept on the boss's side of it, inside a cone narrower than the light, so its light covers the
-/// boss when it dies facing them. A sprite facing the familiar still shines where the familiar stands. This is advice:
-/// real danger still wins.</para>
+/// Veil of Darkness hides Boogyman until a dying Light Sprite's Diffuse Light touches it: a 20y cone, 22.5 degrees
+/// each side, along the sprite's facing. One sprite is raised above the others and the player kept on the boss's
+/// side of it, so its light covers the boss; BossmodReborn's goal sends the player to the sprite's far side.
 /// </summary>
 sealed class RevealMainBoss(ModuleBase module) : ModuleComponent(module) {
     // a little inside the light's 22.5, for the boss's own steps and the player's
@@ -207,13 +194,12 @@ sealed class RevealMainBoss(ModuleBase module) : ModuleComponent(module) {
 
         // the rotation plugin hard-targets the sprite raised for it, so the player's target is normally this one
         Focus = facingPlayer ?? targeted ?? (keep ? Focus : nearest);
-        // A dead sprite's light is already aimed; walking to the next sprite now crosses it (dodgesim, 18:59 pull).
+        // A dead sprite's light is already aimed; walking to the next sprite now crosses it.
         if (Focus == null || lightPending) {
             return;
         }
 
-        // everything outside the cone from the sprite toward the boss is forbidden, at MaxValue: a stand-here
-        // instruction (AIHints.PositioningZones)
+        // everything outside the cone from the sprite toward the boss is forbidden at MaxValue: a stand-here instruction
         hints.AddForbiddenZone(new SDInvertedCone(Focus.Position, StandRange, Angle.FromDirection(boss.Position - Focus.Position), StandWithin),
             DateTime.MaxValue);
     }

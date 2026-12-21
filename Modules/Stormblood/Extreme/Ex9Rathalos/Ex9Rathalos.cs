@@ -1,6 +1,5 @@
-// Ported from Veyn's bossmod (awgil/ffxiv_bossmod, BSD-3; see THIRD-PARTY-NOTICES.txt). BossmodReborn has no
-// module for this fight, so this one comes from the original project; numbered Ex9 because Minerva's Stormblood
-// extremes follow BossmodReborn's numbering, which ends at Ex8 Seiryu.
+// Ported from Veyn's bossmod (awgil/ffxiv_bossmod, BSD-3; see THIRD-PARTY-NOTICES.txt); BossmodReborn has no module for it.
+// Numbered Ex9 after BossmodReborn's Stormblood extremes, which end at Ex8.
 using System;
 using System.Collections.Generic;
 using System.Linq;

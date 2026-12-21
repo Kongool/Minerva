@@ -1,15 +1,7 @@
-// Eureka Hydatos, Khalamari (NM, R4.0). Written from the last 42s of one pull, 2026-12-12 16:36; BossmodReborn has
-// only its name.
-//  - Flawless Bubbles come up three at a time every five seconds, 15y to 45y out, and drift in at 0.7 to 1.6y a second
-//    until one is a yalm or three from a player. Then Riptide (1.0s, 5y round the bubble): everyone in it is held
-//    (status 149, 3.4s to 4.5s) and some are drawn onto the bubble, where Watery Grave (2y, 1.1s later) shuts them in
-//    it (status 1768, 8.0s on Saar). Neither does damage; they cost the time. In these 40s: Saar 9s, Grakur two holds,
-//    Korha one. A second is too short a cast to walk out of, so every bubble that has not gone off yet is ground to
-//    keep 6.5y from, all the time; a bubble does it once.
-//  - Mantle Drill: a charge to where a player stood, 3 wide on the sheet; it hit Grakur (5,712) at 1.9y off its line,
-//    so drawn 5 wide.
-//  - Waterga III: the sheet's circle of 8 at a spot.
-// Whatever else it does is left to the cast-bar guess (EurekaNM).
+// Eureka Hydatos, Khalamari (NM). Hand-written from one pull; BossmodReborn has only its name.
+// Flawless Bubbles drift at players, then hold and shut in whoever is near (Riptide, a 1.0s cast, then Watery Grave).
+// The cast is too short to walk out of, so every bubble that has not gone off is kept 6.5y from.
+// Mantle Drill is 3 wide on the sheet; it hit 1.9y off its line and is drawn 5 wide.
 using System.Collections.Generic;
 using Minerva;
 
@@ -59,7 +51,7 @@ sealed class KhalamariStates : StateMachineBuilder
 [ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 8063u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Minerva")]
 public sealed class Khalamari(WorldState ws, Actor primary) : EurekaNM(ws, primary)
 {
-    /// <summary>Bubbles that have gone off: Riptide and its Watery Grave are done, and it does not do them again.</summary>
+    /// <summary>Bubbles that have gone off; a bubble does it once.</summary>
     public readonly HashSet<ulong> Spent = [];
 
     public IEnumerable<Actor> LiveBubbles()

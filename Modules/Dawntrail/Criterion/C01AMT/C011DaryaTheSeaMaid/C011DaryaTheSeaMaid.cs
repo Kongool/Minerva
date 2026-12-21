@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,10 +8,8 @@ using Minerva;
 
 namespace Minerva.Dawntrail.Criterion.C01AMT.C011DaryaTheSeaMaid;
 
-// TODO (in-order of priority):
-//  - Improve visual for CrossCurrent
-//  - Add priority order to Tidalspout mechanic - DPS flex, but add configuration to module so it can be picked by the player
-//  - Rewrite AquaSpear code (mechanic works fine) - Remove grid map or improve it - can use WaterTile OID 
+// TODO, in order of priority: improve the visual for CrossCurrent; add a configurable priority order to Tidalspout
+// (DPS flex); rewrite AquaSpear to remove or improve the grid map (the WaterTile OID can be used).
 
 class PiercingPlunge(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.PiercingPlunge);
 

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,10 +42,7 @@ public enum AID : uint
 
 class TheScarletPrice(ModuleBase module) : Components.BaitAwayCast(module, (uint)AID.TheScarletPrice, 3f, true);
 class TheScarletWhisper(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.TheScarletWhisper, new AOEShapeCone(22f, 60f.Degrees()));
-// Three bands through the middle of the floor, each 100 long from 50y out, so each stops 50y past the middle -- and the
-// floor (the FATE's circle) is 51.5. That left a sliver past the far end of a band that the dodge took for the nearest
-// safe ground: 2026-12-12 Saar and Grakur ran 12y down the band for it, met something solid 3y short and died on the
-// band's centre line (176,000 each). Drawn 10y longer so a band runs off the floor and the way out is sideways.
+// The sheet's 100 stops just short of the floor's edge, leaving a sliver the dodge runs for: drawn 10y longer.
 class EuhedralSwat(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.EuhedralSwat, new AOEShapeRect(110f, 13f));
 class Touchdown(ModuleBase module) : Components.RaidwideInstant(module, (uint)AID.Touchdown, 3.1d)
 {
@@ -59,7 +55,7 @@ class Touchdown(ModuleBase module) : Components.RaidwideInstant(module, (uint)AI
     }
 }
 class PillarImpact(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.PillarImpact, 6.5f);
-// 50 past its edge is 52.5; it hit Xia 53.0y down the line (41,050, dead), 2026-12-12. Drawn to 55.
+// 50 past its edge is 52.5; it hit 53.0y down the line. Drawn to 55.
 class PillarPierce(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.PillarPierce, new AOEShapeRect(55f, 5));
 class Thunderstorm(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Thunderstorm, 5f);
 
@@ -163,8 +159,7 @@ class AkhMorn(ModuleBase module) : Components.GenericStackSpread(module)
     {
         if (spell.Action.ID == (uint)AID.AkhMornFirst)
         {
-            // a target that is not loaded (a stranger, in a recording) left a stack with nobody in it, and every
-            // later look at the stacks threw
+            // a target that is not loaded would leave a stack with nobody in it, which throws
             if (World.Actors.Find(spell.TargetID) is { } target)
             {
                 Stacks.Add(new(target, 6f, activation: Module.CastFinishAt(spell)));
@@ -203,7 +198,6 @@ class ProvenanceWatcherStates : StateMachineBuilder
 [ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 8061u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan (ported from BMR)")]
 public class ProvenanceWatcher(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
 {
-    // fought among Hydatos's own mobs, and BossmodReborn's list of what it does has holes (Daphne's far Tentacles):
-    // the cast-bar guess goes on drawing every cast the AID enum above does not name
+    // BossmodReborn's action lists have holes, so the cast-bar guess draws every cast the AID enum does not name
     protected override bool GuessCoversOthers => true;
 }

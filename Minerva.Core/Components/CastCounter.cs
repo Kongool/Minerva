@@ -1,8 +1,7 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// Counts resolved casts of a watched action. Base for many mechanic components (the whole AOE family
-/// derives from it) and useful on its own to drive state-machine transitions off a cast count.
+/// Counts resolved casts of a watched action.
 /// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class CastCounter(ModuleBase module, uint aid) : ModuleComponent(module)
@@ -36,15 +35,8 @@ public class CastCounterMulti(ModuleBase module, uint[] aids) : ModuleComponent(
 }
 
 /// <summary>
-/// Casts this module has looked at and decided need no zone drawn — a telegraph that precedes the real
-/// hit, a wind-up animation, a visual twin of something already covered.
-/// <para>Exists so "not handled" and "handled by deciding it does not matter" stop looking the same. The
-/// replay validator treats an uncovered <i>helper</i> cast as a probable missed mechanic, which is a good
-/// rule: helpers only ever cast mechanics. But a fight with a couple of helper-cast telegraphs then fails
-/// validation forever, and a check that always fails is a check nobody reads. Declaring them moves them
-/// into the "watched, draws nothing" column, where raidwides and gazes already live.</para>
-/// <para><paramref name="why"/> is not used at runtime. It is there because the next person to read this
-/// needs to know it was a decision rather than an oversight.</para>
+/// Casts this module has looked at and decided need no zone drawn, so the replay validator does not list them
+/// as uncovered. <paramref name="why"/> is not used at runtime.
 /// </summary>
 public class IgnoredCasts(ModuleBase module, uint[] aids, string why) : CastCounterMulti(module, aids)
 {

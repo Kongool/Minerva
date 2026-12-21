@@ -1,12 +1,7 @@
-// Chimera Piece, Second Master Board (elite). Not in BossmodReborn, so written from Korha's 2026-11-03 16:55 pull
-// (minerva-20261103-165544-Chimera Piece.log), the Action sheet and the Crucible research notes (wiki and Icy Veins).
-// With no module the first Ram's Roar left the guessed shapes no safe spot: Korha stood 4y from the boss inside the 12y
-// circle and her Apkallu took it for her and died. The orb and the ice puddle had nothing drawn at all.
-//
-// The heads: each breath is a 240-degree cone (omen x6d3_b1_fan240). The helper's cast rotation is the cone's own
-// direction (the resolve line only repeats the boss's facing): the Ram's is centred 120 degrees to the boss's right, the
+// Chimera Piece, Second Master Board (elite). Hand-written from one recorded pull and the Action sheet.
+// Each breath is a 240-degree cone along the helper's cast rotation: the Ram's 120 degrees to the boss's right, the
 // Dragon's 120 to its left, the Lion's straight ahead. Each Roar comes with a breath: the Ram's a 12y circle, the
-// Dragon's an 8-40 donut (omen gl_sircle_4008ah1, which BossmodReborn draws 8-40 for eight other actions).
+// Dragon's an 8-40 donut.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -71,18 +66,14 @@ public enum IconID : uint
 public enum TetherID : uint
 {
     RushingRoar = 57, // ChimeraPiece->player, until the dash: the slack form of the stretch tether
-    RushingRoarStretched = 1, // the same tether pulled taut (not yet seen in a recording: no toon has stretched it)
+    RushingRoarStretched = 1, // the same tether pulled taut
 }
 
 sealed class ToxicTantrum(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.ToxicTantrum);
 
 /// <summary>
-/// Rushing Roar's tether is the game's stretch tether (57 slack, 1 taut), and the dash hits the tethered player hard
-/// unless it is pulled taut. In 52 recordings no toon stood further than 4.3y from the boss while tethered, the dash did
-/// 576-2409 to the player, and it was the last hit in 5 of Korha's 14 deaths on 2026-11-05. The distance and the time
-/// are BossmodReborn's (16y, 5.8s; its module is newer than this one): the dash came 6.2s after the tether here.
-/// While the player is Covered the familiar takes the dash instead (19 of 19, and Cover up at the tether was still up at
-/// the dash 13 times of 13), so nobody is sent out then.
+/// Rushing Roar's dash hits the tethered player hard unless the tether is pulled taut. The distance and the time are
+/// BossmodReborn's. While the player is Covered the familiar takes the dash, so nobody is sent out then.
 /// </summary>
 sealed class RushingRoarTether(ModuleBase module) : Components.StretchTetherDuo(module, 16f, 5.8d, (uint)TetherID.RushingRoar, (uint)TetherID.RushingRoarStretched)
 {
@@ -101,10 +92,8 @@ sealed class Breaths(ModuleBase module) : Components.SimpleAOEGroups(module, [(u
 sealed class RamsKeeper(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.RamsKeeper, 6f);
 
 /// <summary>
-/// Rushing Roar: the boss dashes at the tethered player and then breathes along the way it now faces. The breath's own
-/// cast bar gives 1.4s, too little to get round the boss from in front of it. The dash already fixes the direction, and
-/// which head breathes is known from the Rushing Roar cast, so the cone is drawn from the dash: 3.5s of warning (3.51
-/// and 3.47s from dash to breath in Korha's pull). The breath's cast then takes over.
+/// Rushing Roar: the boss dashes at the tethered player, then breathes along the way it now faces. The breath's own
+/// cast bar gives 1.4s, too little to get round the boss, so the cone is drawn from the dash, 3.5s ahead.
 /// </summary>
 sealed class RushingBreath(ModuleBase module) : Components.GenericAOEs(module, (uint)AID.RushingRoarDash)
 {
@@ -147,14 +136,9 @@ sealed class RushingBreath(ModuleBase module) : Components.GenericAOEs(module, (
 }
 
 /// <summary>
-/// Cacophony's Ball Lightning picks a target (Korha's Mantis at 70s, Korha herself at 132s), sits still for about 5s
-/// (5.0 and 4.8s), then rushes it at 4-5 yalms a second and explodes for 6y with no cast bar once within about 2y of it:
-/// 6.6s and 8.5s after it appeared. Korha stood still for the second one and took it with a Vulnerability Up.
-///
-/// <para>BossmodReborn keeps the player off the ground ahead of the orb's facing (Eureka Orthos's floor-50 Chimera). That
-/// is not where this one goes: the closed-loop replay stood beside the idle orb, out of a capsule along its facing, and
-/// was caught when it rushed the Mantis on the other side. So the lane is drawn to the target instead. Chased by it
-/// yourself, you are kept out of the orb's reach plus one second of its rush.</para>
+/// Cacophony's Ball Lightning sits still for about 5s, then rushes its target and explodes for 6y with no cast bar.
+/// BossmodReborn forbids the ground ahead of the orb's facing, which is not where it goes: the lane is drawn to its
+/// target. A player it chases is kept out of the orb's reach plus one second of its rush.
 /// </summary>
 sealed class BallLightning(ModuleBase module) : Components.GenericAOEs(module, (uint)AID.ChaoticChorus)
 {
@@ -211,10 +195,8 @@ sealed class BallLightning(ModuleBase module) : Components.GenericAOEs(module, (
 }
 
 /// <summary>
-/// The Ram's Keeper marks a player; 4.5-4.8s later the boss drops a 6y circle where they stand, and an ice puddle stays
-/// there for 25s. The research notes say to drop it at the wall. Korha dropped the first at the west wall 3y from the
-/// boss, and the puddle then grew over the boss's side of the floor. While marked, the player is asked to stand within 5y
-/// of the wall and 15y or more from the boss. Advice only: real danger wins, and the ask ends when the drop's cast starts.
+/// The Ram's Keeper drops a 6y circle on the marked player, and an ice puddle stays there for 25s and grows. While
+/// marked, the player is asked to stand within 5y of the wall and 15y or more from the boss.
 /// </summary>
 sealed class RamsKeeperBait(ModuleBase module) : ModuleComponent(module)
 {
@@ -244,8 +226,8 @@ sealed class RamsKeeperBait(ModuleBase module) : ModuleComponent(module)
     {
         if (!IsMarked(actor))
             return;
-        // The far ring forbids nothing reachable; it makes the union read as "anywhere but here", a stand-here instruction
-        // (AIHints.PositioningZones), rather than a bounded zone at MaxValue, which the dodge ignores.
+        // The far ring forbids nothing reachable: it makes the union a stand-here instruction, where the dodge would
+        // ignore a bounded zone at MaxValue.
         hints.AddForbiddenZone(new SDUnion([new SDCircle(Module.Center, WallBand), new SDCircle(Module.PrimaryActor.Position, AwayFromBoss),
             new SDInvertedCircle(Module.Center, 1000f)]), DateTime.MaxValue);
     }
@@ -258,10 +240,8 @@ sealed class RamsKeeperBait(ModuleBase module) : ModuleComponent(module)
 }
 
 /// <summary>
-/// The Ram's Keeper's ice puddle grows, and touching it is Deep Freeze: 10s unable to move or act. Korha stood 12.2y from
-/// the first one's centre from 72.5s and was frozen at 78.15s, 13.2s after it appeared (an animation plays at 5.8s), and
-/// spent the next Roar frozen. That is the only measurement, and it fits steady growth from the drop as well as faster
-/// growth from the animation, so the drawn radius takes whichever is bigger, 1.5s ahead, up to the whole floor.
+/// The Ram's Keeper's ice puddle grows, and touching it is Deep Freeze: 10s unable to move or act. One measurement
+/// fits two growth rates, so the drawn radius takes whichever is bigger, 1.5s ahead, up to the whole floor.
 /// </summary>
 sealed class RamsKeeperIce(ModuleBase module) : Components.GenericAOEs(module)
 {
@@ -297,12 +277,8 @@ sealed class RamsKeeperIce(ModuleBase module) : Components.GenericAOEs(module)
 
     public override void OnActorDestroyed(Actor actor) => puddles.RemoveAll(p => p.Ice == actor);
 
-    // The growing circle alone walked the player out a step at a time as it grew: 0.25y a frame from 208.7 on
-    // 2026-11-03 (19:06), until Dragon's Roar, cast by a boss 8.4y from the ice, left only ground inside it, and Korha
-    // was frozen at 17.6y. The user: "move outside the frost aura zone right away rather than inch out". So the player
-    // is also asked to stand clear of where it ends up, at once: 20y, which that pull bears out (frozen at 17.6y at
-    // 18.4s, never at 20.5-21y). Advice only: the growing circle stays the real danger, and a Roar that needs the
-    // ground still gets it.
+    // The growing circle alone walks the player out a step at a time, until a Roar leaves only ground inside it.
+    // So the player is also asked to stand clear of where it ends up, at once.
     private const float ClearOfCap = MaxRadius + 1f;
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
@@ -314,8 +290,7 @@ sealed class RamsKeeperIce(ModuleBase module) : Components.GenericAOEs(module)
         var shapes = new ShapeDistance[puddles.Count + 1];
         for (var i = 0; i < puddles.Count; ++i)
             shapes[i] = new SDCircle(puddles[i].Ice.Position, ClearOfCap);
-        // Far ground is forbidden too, so the union reads as "stand anywhere but here", a stand-here instruction
-        // (AIHints.PositioningZones), rather than a bounded zone at MaxValue, which the dodge ignores.
+        // Far ground is forbidden too, so the union reads as a stand-here instruction (see RamsKeeperBait).
         shapes[^1] = new SDInvertedCircle(Module.Center, 1000f);
         hints.AddForbiddenZone(new SDUnion(shapes), DateTime.MaxValue);
     }

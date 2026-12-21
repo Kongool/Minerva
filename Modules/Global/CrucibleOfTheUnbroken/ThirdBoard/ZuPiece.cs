@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -415,7 +414,7 @@ sealed class Carve(ModuleBase module) : Components.GenericAOEs(module)
     }
 }
 
-// Interruptible per the Crucible research (wiki and Icy Veins; Daedalus, 2026-10-26). BossmodReborn shows no cue.
+// Interruptible per the Crucible research (wiki and Icy Veins). BossmodReborn shows no cue.
 sealed class CausticVomit(ModuleBase module) : Components.CastInterruptHint(module, (uint)AID.CausticVomit, showNameInHint: true);
 
 sealed class ZuPieceStates : StateMachineBuilder

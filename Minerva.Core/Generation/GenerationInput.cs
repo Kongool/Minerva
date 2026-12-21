@@ -9,10 +9,10 @@ public readonly record struct ObjectFact(
 /// <summary>How a cast is aimed — decides which component fits.</summary>
 public enum TargetKind
 {
-    Self,     // boss/helper -> self (fixed-position AOE at caster)
-    Location, // -> ground location
-    Player,   // -> a player (tankbuster / spread bait)
-    Target,   // -> some other actor
+    Self,     // at the caster
+    Location, // a ground location
+    Player,   // a player (tankbuster or spread bait)
+    Target,   // some other actor
 }
 
 /// <summary>What the correlation layer concluded a player-targeted cast is doing.</summary>
@@ -25,10 +25,7 @@ public enum PlayerMechanic
     Bait,        // tethered/marked single-target bait
 }
 
-/// <summary>
-/// An action observed in the fight, with the correlated facts the generator needs: base cast info,
-/// how it's aimed, distinct/simultaneous player targets, and any icon/tether seen just before it.
-/// </summary>
+/// <summary>An action observed in the fight, with the correlated facts the generator needs.</summary>
 public readonly record struct ActionFact(
     uint AID, uint CasterOID, string CasterName, TargetKind Target, float CastTime, int Count,
     int DistinctPlayerTargets, int MaxSimultaneous, PlayerMechanic PlayerMechanic,
@@ -49,10 +46,8 @@ public enum PhaseTrigger
 }
 
 /// <summary>
-/// A detected phase of the fight. Depending on <see cref="Trigger"/>: <see cref="TriggerOID"/> is the
-/// boss form whose appearance started a Targetable phase; <see cref="TriggerHP"/> (0..1) is the HP the
-/// boss disengaged at for a PrimaryHP phase; <see cref="TriggerMapIndex"/>/<see cref="TriggerMapState"/>
-/// identify the arena change for a MapEffect phase. The generator emits the matching transition.
+/// A detected phase of the fight. Which trigger fields are set depends on <see cref="Trigger"/>;
+/// <see cref="TriggerHP"/> is 0..1.
 /// </summary>
 public readonly record struct PhaseFact(
     int Index, string Name, double StartSeconds, uint TriggerOID,
@@ -67,11 +62,7 @@ public readonly record struct ArenaEstimate(WPos Center, float MinX, float MaxX,
     public bool LooksSquare => MathF.Abs((this.MaxX - this.MinX) - (this.MaxZ - this.MinZ)) < 4f;
 }
 
-/// <summary>
-/// Everything the module generator needs, mined and correlated from a replay: the duty key, the
-/// likely boss, the objects and actions seen (with mechanic classification), phases, and an arena
-/// estimate. Produced by <c>ReplayAnalysis.BuildGenerationInput</c>.
-/// </summary>
+/// <summary>Everything the module generator needs, mined from a replay by <c>ReplayAnalysis.BuildGenerationInput</c>.</summary>
 public sealed class GenerationInput
 {
     public required ushort Zone { get; init; }
@@ -86,19 +77,11 @@ public sealed class GenerationInput
     public IReadOnlyList<uint> Tethers { get; init; } = [];
     public IReadOnlyList<uint> Icons { get; init; } = [];
 
-    /// <summary>
-    /// A file name for this draft that does not collide with the next boss in the same duty.
-    /// <para>Naming it after the duty alone loses work silently: every boss in Occult Crescent North Horn
-    /// reports CFC 1093, so generating a second one there overwrites the first with no warning.</para>
-    /// </summary>
     public string DraftFileName() => $"{this.DraftIdentifier()}.generated.cs";
 
     /// <summary>
-    /// A C# identifier for this draft — its class name, its namespace, and the stem of its file name.
-    /// <para>Keyed on the boss, not the duty. Every boss in Occult Crescent North Horn reports CFC 1093, so
-    /// naming after the duty alone gives two drafts the same file (silently overwriting one), the same
-    /// namespace, and the same class — the last of which does not even compile. A generator that cannot
-    /// emit two bosses from one duty cannot cover a duty.</para>
+    /// The draft's class name, namespace and file stem. Keyed on the boss, not the duty: every boss in Occult
+    /// Crescent North Horn reports CFC 1093.
     /// </summary>
     public string DraftIdentifier()
     {

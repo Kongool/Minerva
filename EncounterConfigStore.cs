@@ -4,15 +4,8 @@ using System.IO;
 namespace Minerva;
 
 /// <summary>
-/// Persists the encounter <see cref="ConfigRoot"/> to its own file beside the plugin config.
-///
-/// <para>Kept separate from <see cref="Configuration"/> deliberately. That one is Dalamud-managed plugin
-/// settings — a fixed set of fields Minerva owns. This is a reflected, open-ended set that grows with every
-/// ported fight, and a raid group will want to hand it to each other. One file per concern means a corrupt
-/// or outdated encounter file costs you strategy settings, not your whole plugin config.</para>
-///
-/// <para>Saves are debounced by a dirty flag rather than written on every ImGui frame: dragging a slider
-/// fires a change per frame, and each one would be a synchronous disk write on the render thread.</para>
+/// Persists the encounter <see cref="ConfigRoot"/> to its own file, so a corrupt encounter file does not cost the
+/// plugin config. Saves wait on a dirty flag: dragging a slider fires a change per frame.
 /// </summary>
 public sealed class EncounterConfigStore : IDisposable
 {

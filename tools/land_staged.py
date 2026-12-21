@@ -12,7 +12,7 @@ on whitespace mangles any path containing one and makes committed files look dis
 import pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(".").resolve(); S, L = ROOT / "staged-ports", ROOT / "Modules"
-REPLAYS = r"C:\Users\korha\AppData\Roaming\XIVLauncher\pluginConfigs\Minerva\replays"
+REPLAYS = os.path.expandvars(r"%APPDATA%\XIVLauncher\pluginConfigs\Minerva\replays")
 
 rej = [s for s in S.rglob("*.cs")
        if not s.relative_to(S).parts[0].startswith("_") and not (L / s.relative_to(S)).exists()]

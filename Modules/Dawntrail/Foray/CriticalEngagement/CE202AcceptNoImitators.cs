@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -137,8 +136,7 @@ sealed class HellwardBound(ModuleBase module) : Components.GenericAOEs(module)
         base.AddAIHints(slot, actor, assignment, hints);
 
         // While the dash path is laid out the boss is going corner to corner, landing somewhere new every two
-        // seconds: don't chase it, just stay out of the lanes. 2026-09-26: uptime walked Korha and Saar after each
-        // landing -- 31 yalms in five seconds, back and forth -- and the boss came back to the middle anyway.
+        // seconds: don't chase it, just stay out of the lanes. The boss comes back to the middle anyway.
         if (aoes.Count > 0)
             hints.UptimeHeld = true;
     }

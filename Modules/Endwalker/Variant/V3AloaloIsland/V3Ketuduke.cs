@@ -1,8 +1,5 @@
-// Written from minerva-20260920-164937 plus the game's own action sheets. This is the VARIANT Ketuduke,
-// which shares its mechanics and nothing else with the criterion one: Another Aloalo Island's Ketuduke is
-// CFC 979/980 and uses actions 35496-35565, this is CFC 961 and uses 35449-35494. BossmodReborn has no V3
-// Aloalo Island at all, so there is nothing upstream to port; C031Ketuduke next door is the reference for
-// what each mechanic does, not for its ids.
+// Hand-written from a recording. The variant Ketuduke (CFC 961, actions 35449-35494), which shares its mechanics
+// but not its ids with the criterion one (CFC 979/980, actions 35496-35565).
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -58,22 +55,12 @@ public enum AID : uint
 }
 
 sealed class SaturateSpheres(ModuleBase module) : Components.SimpleAOEGroups(module, [(uint)AID.SaturateSphere, (uint)AID.SaturateSphereFast], 8f);
-/// <summary>
-/// The crystals' lines, at the length they actually are.
-///
-/// <para>Drawn as seventy-six yalms thrown forward, one line swallowed most of the arena and several of
-/// them left nothing legible -- the report was that the fill was not needed when only two rows are bad.
-/// The sheet's seventy-six is the whole line, not the reach: the community layout for this duty draws it
-/// as thirty-five either side of the crystal, and every hit measured in the 19:46 pull landed within
-/// eighteen yalms of the crystal, so nothing is lost by centring it.</para>
-/// </summary>
+/// <summary>The crystals' lines. The sheet's 76y is the whole line, not the reach, so it is centred on the crystal.</summary>
 sealed class SaturateRects(ModuleBase module) : Components.SimpleAOEGroups(module, [(uint)AID.SaturateRect, (uint)AID.SaturateRectFast], new AOEShapeRect(38f, 5f, 38f));
 sealed class FlukeTyphoon(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.FlukeTyphoon, new AOEShapeRect(40f, 20f));
 sealed class Hydrobomb(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Hydrobomb, 5f);
 
-// The Zaratan's lash: a 15.2s cast over the half of the floor in front of it. Nothing drew it, and it hit the recorded
-// toon in the one pull that has it (minerva-20260920-191836-Ketuduke, 184.2s). A Zaratan lifted in a bubble (status
-// 3745) lashes over everyone's heads, by BossmodReborn's module; the one recorded was on the ground.
+// A Zaratan lifted in a bubble (status 3745) lashes over everyone's heads, by BossmodReborn's module.
 sealed class HundredLashings(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.HundredLashings, new AOEShapeCone(60f, 90f.Degrees()))
 {
     private const uint Bubble = 3745u;
@@ -96,35 +83,18 @@ sealed class HundredLashings(ModuleBase module) : Components.SimpleAOEs(module, 
 }
 sealed class BubbleNet(ModuleBase module) : Components.RaidwideCasts(module, [(uint)AID.BubbleNet, (uint)AID.BubbleNet2]);
 
-/// <summary>
-/// Thirty-five yalms on a forty-two yalm floor, which leaves nowhere worth walking to, so both are named
-/// rather than drawn. Updraft is the wind itself and Aerial Shock follows it; neither was covered at all
-/// until the 19:46 pull turned them up.
-/// </summary>
+/// <summary>35y on a 42y floor leaves nowhere to walk to, so both are named, not drawn.</summary>
 sealed class WindRaidwides(ModuleBase module) : Components.RaidwideCasts(module, [(uint)AID.Updraft, (uint)AID.AerialShock]);
 
 /// <summary>
-/// The alternating lines, read from the markers that park where each one will run.
-///
-/// <para>Left, right, left, right down a column and then again: four lines ten yalms apart, each facing
-/// the opposite way to its neighbour, and **no cast bar on any of them**. Keying the component on the cast
-/// covered nothing, which is why this caught the recorded character at 125.6s of the 19:46 pull with an
-/// empty arena drawn.</para>
-///
-/// <para>What announces them is an event object, one per line. In that pull four parked at
-/// (-790, -380), (-790, -390), (-790, -400) and (-790, -410) at 119.41s facing -90, +90, -90 and +90, and
-/// the lines that fired six seconds later matched those facings exactly. So the markers are the telegraph,
-/// and they give six seconds of warning where the cast gives none.</para>
-///
-/// <para>Rinse and repeat: after a volley resolves the clock is wound forward again rather than the
-/// drawing being dropped, because the markers stay put and fire again. When the mechanic really is over
-/// they despawn and this empties with them.</para>
+/// The alternating lines have no cast bar: an event object parks where each will run, facing its way, six seconds
+/// before. The markers stay and fire again, so the clock is wound forward after each volley.
 /// </summary>
 sealed class SphereShatter(ModuleBase module) : Components.GenericAOEs(module)
 {
     private static readonly AOEShapeRect Shape = new(20f, 5f);
 
-    /// <summary>Marker spawn to the line landing, measured at 119.41s and 125.6s of the 19:46 pull.</summary>
+    /// <summary>Seconds from marker spawn to the line landing, measured.</summary>
     private const double Lead = 6.2d;
 
     private readonly List<AOEInstance> aoes = [];
@@ -155,20 +125,8 @@ sealed class SphereShatter(ModuleBase module) : Components.GenericAOEs(module)
 sealed class TidalRoar(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.TidalRoarVisual);
 
 /// <summary>
-/// All four tides, and they are all the same shape: stand in the middle.
-///
-/// <para>The names promise an in-and-out pair and the game sheet backs it, calling Receding Twintides and
-/// Near Tide fourteen-yalm circles. The fight disagrees. Five casts across three pulls, covering all four
-/// ids, spared everyone inside roughly eight yalms and caught everyone past ten: Near Tide spared players
-/// at 3.0 and 7.1 while catching 10.1, 12.2 and 14.3, and Receding spared 1.7 and 8.7 in one pull while
-/// catching 8.1 and 14.0 in another. A fourteen-yalm circle centred there would have killed the player
-/// standing at 1.7, every time.</para>
-///
-/// <para>Drawing them as circles is the dangerous way to be wrong -- it walks people out of the one safe
-/// ring and into the water -- so they are donuts until a pull actually shows a chariot. Splatoon's
-/// community layout for this duty calls Encroaching a chariot and Receding a donut, which agrees with
-/// neither the sheet nor this; if a recording ever catches someone inside eight yalms taking one of these,
-/// that id is the one to split out.</para>
+/// All four tides are the same donut. The sheet calls Receding Twintides and Near Tide 14y circles, but every
+/// cast measured spared players inside 8y and caught those past 10y.
 /// </summary>
 sealed class Tides(ModuleBase module) : Components.SimpleAOEGroups(module,
     [(uint)AID.RecedingTwintides, (uint)AID.NearTide, (uint)AID.EncroachingTwintides, (uint)AID.FarTide],
@@ -203,27 +161,9 @@ sealed class V3KetudukeStates : StateMachineBuilder
 }
 
 /// <summary>
-/// Ketuduke, a route boss of the Aloalo Island variant dungeon.
-///
-/// <para>The arena is derived from the boss rather than written down, because this duty puts the same
-/// boss in a different room each run: Quaqua was fought at (-538, 94) and again at (50, -160), and a
-/// hardcoded centre meant the dodge judged an arena that was several hundred yalms away -- every cell off
-/// the floor, no safe spot anywhere, the module loaded and useless. The boss spawns on the room's axis
-/// facing into it, so the centre is a fixed step along its own facing and survives a room that is turned
-/// around.</para>
-///
-/// <para>Ketuduke spawns twelve yalms short of its room centre, which is why the step is twelve: from its
-/// spawn at (-790, -405) that lands on (-790, -393), the centre measured from 22,154 in-combat samples.
-/// The floor runs 21 yalms either side of it and the corners are populated, so it is a square and not the
-/// circle the extractor proposed. Half-22 would cover every last sample, which is the wrong side to err on
-/// for a boundary nobody has proven is solid.</para>
-///
-/// <para>Left uncovered, each single-target by the sheet and each a wind-up for something else: Spring
-/// Crystals (the crystals then cast the lines that are covered), the Bubble Net and Tidal Roar visuals
-/// (their damage is covered), Fluke Typhoon's visual, Strewn Bubbles, Blowing Bubbles and Summon. The two
-/// bubble mechanics are the real gap -- the pull carries two tethers that were not analysed, and the
-/// criterion module next door solves them with dedicated components. That is the next piece of work on
-/// this fight, along with Water III, which the summoned add hardcasts at one player for ten seconds.</para>
+/// The duty puts the same boss in a different room each run, so the centre is a step along the boss's spawn
+/// facing: Ketuduke spawns 12y short of its room's middle. The floor is a 21y square.
+/// Not covered: Strewn Bubbles and Blowing Bubbles (two tethers not analysed).
 /// </summary>
 [ModuleInfo(CFCID = 961u, PrimaryActorOID = (uint)OID.Boss, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Minerva, from a recording")]
 public sealed class V3Ketuduke(WorldState ws, Actor primary)

@@ -1,13 +1,8 @@
 namespace Minerva;
 
 /// <summary>
-/// A colour a user can pick, stored as ABGR — the byte order ImGui packs into a <c>uint</c>. Ported from
-/// BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
-///
-/// <para>Distinct from the raw <c>uint</c> colours in <see cref="Colors"/> so that the settings window can
-/// tell a colour field from any other number and render a picker. Minerva's drawing takes RGBA, hence
-/// <see cref="ToRGBA"/> at the boundary — silently mixing the two orders turns a translucent red into an
-/// opaque blue, which is the sort of bug you spend an evening staring at.</para>
+/// A user-picked colour stored as ABGR, the byte order ImGui packs into a <c>uint</c>. Minerva's drawing takes
+/// RGBA, so convert with <see cref="ToRGBA"/>. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public readonly struct Color(uint abgr)
 {

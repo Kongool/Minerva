@@ -3,21 +3,10 @@ using System.Numerics;
 namespace Minerva.QuestBattle;
 
 /// <summary>
-/// The role-play actions a kit rotation (<see cref="UnmanagedRotation"/>) asked for this frame, best first: what Minerva
-/// publishes as <c>Minerva.Hints.RoleplayActions</c> for the rotation plugin to press.
-///
-/// <para>Which entries are requests and not advice:</para>
-/// <list type="bullet">
-/// <item><see cref="Roleplay.AID"/> actions, always.</item>
-/// <item>While a kit plays (<paramref name="kitDutyActions"/>), the duty's own actions it names: Thancred's in Coming
-/// Clean is a duty action, not a role-play one.</item>
-/// <item>While a quest battle script plays the duty (<paramref name="questDriven"/>), every action it asks for: a job
-/// quest's Physick on the wounded or Hide before the sneak is the duty's objective, not a suggestion. No boss module
-/// is in charge then (they stand the script down), so nothing else is on the queue.</item>
-/// </list>
-/// <para>Otherwise the queue holds what ported modules record -- Arm's Length before a knockback, a potion -- and that
-/// stays advice, as it always was. Priority ties keep the order asked in, which is the rotation's order of preference
-/// (Cure II on Hien before Stone IV).</para>
+/// The queued actions that are requests and not advice, best first: published as
+/// <c>Minerva.Hints.RoleplayActions</c> for the rotation plugin to press. That is every <see cref="Roleplay.AID"/>
+/// action, a playing kit's duty actions, and everything while a quest script plays the duty. Ties keep the order
+/// asked in.
 /// </summary>
 public static class RoleplayRequests
 {

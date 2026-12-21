@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -64,11 +63,8 @@ sealed class BoundsOfSinEnd(ModuleBase module) : Components.GenericAOEs(module)
     /// <summary>True when the middle is hit (get out), false when the outside is (stay in), null before the first cast.</summary>
     public bool? Out;
 
-    // Not BMR, which decides when the first small cast FINISHES and gives the blast six seconds from there. At Quantum 40
-    // it lands 5.9s after that cast STARTS (53.69 after 47.80, 40.05 after 34.16; both wipes of 2026-11-26), 0.1s after
-    // the pillars drop, and the pillars close the middle from 2.7s after the start. So a toon still inside by then takes
-    // the circle whatever it does: the party stood in the middle and three died to it. Decided at the start, from the
-    // cast's own rotation; "get out" is due before the first pillar.
+    // Not BossmodReborn: decided at the cast's start, since the blast lands 5.9s after it and the pillars close the
+    // middle from 2.7s; "get out" is due before the first pillar.
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
         if (_aoe.Length == 0 && spell.Action.ID == (uint)AID.BoundsOfSin)

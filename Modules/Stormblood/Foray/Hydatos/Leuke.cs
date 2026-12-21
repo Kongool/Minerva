@@ -1,19 +1,8 @@
-// Eureka Hydatos, Leuke (NM, R6.0). Written from one pull of 40s, 2026-12-12 21:15, and a second of 90s at 23:29;
-// BossmodReborn has only its name. Shapes are the sheet's and its omen's unless a line below says what was measured.
-//  - Mean Thrash (2.7s): a cone BEHIND it, a third of a circle, 6 past its edge. The cast's own rotation is already
-//    its back (-137.8 where it faced 42.2), so it is drawn along the cast.
-//  - Sweet Nectar, three casts 5s apart: a third of a circle in front (no damage seen), then two half circles, each
-//    turned 135 degrees off its facing, one to each side. The third took 50,717 off a stranger. 30 past its edge.
-//  - Dissever (2.7s): a quarter circle in front, 6 past its edge.
-//  - Main Trap (2.7s, on a player): hit only that player, for nothing; left alone.
-//  - Nectar Refill, three casts 5s apart from 52s (second pull): Sweet Nectar again under other ids, and no omen on
-//    the sheet, which calls each a quarter circle -- so the guess drew a quarter, and the two side casts hit seven of
-//    ours for 9,000 to 22,000. Measured: 14917 turned +135 degrees off its facing hit at 57 to 79 degrees off the
-//    cast's own direction and missed at 97 and 126; 14918, turned -135, hit at 54 to 76 and missed at 142 to 155:
-//    half circles. 14916, straight ahead, hit nobody at 70 degrees and wider: drawn as Sweet Nectar's third. Reach:
-//    hit at 28y, not at 37y (30 past its edge). The order was side, front, other side.
-//  - Fermata (5.2s, 20y round a spot 18y from it): the guess draws it and all eight walked out to 21y; hit nobody.
-// Whatever else it does is left to the cast-bar guess (EurekaNM).
+// Eureka Hydatos, Leuke (NM). Hand-written from two pulls; BossmodReborn has only its name.
+// Mean Thrash's cast already faces backwards, so it is drawn along the cast.
+// Nectar Refill has Sweet Nectar's shapes (a third of a circle in front, half circles to the sides); the sheet calls
+// each a quarter circle.
+// Not covered: Main Trap (one player, no damage); Fermata is left to the cast-bar guess.
 using Minerva;
 
 namespace Minerva.Stormblood.Foray.Hydatos.Leuke;

@@ -1,26 +1,8 @@
-// Heaven-on-High trash: what the cast-bar guess (AutoHints) gets wrong or leaves out. Everything else on the trash floors
-// is still the guess, which reads shapes off the game's sheet.
-//
-// From BossmodReborn's HoHFloorModule (its gazes, rings and their ranges), the game's sheet, and the wiki for the floor
-// 1-10 patrols, 2026-10-17. Splatoon has no Heaven-on-High presets. Nothing here has been seen in a recording yet.
-//  - Out of reach: the Heavenly Shark's Jaws (floors 1-3) and the Heavenly Amikiri's Shuck (4-6) are a hit on one player,
-//    3.5s and 4s, range 25, that the wiki calls one-shots you can outrange. The sheet has no ground shape for them, so the
-//    guess drew nothing. The player it is cast at gets out of range, 25 yalms past both hitboxes, or behind a wall,
-//    whichever is nearer (the user, 2026-11-24: the shark's is stopped by a wall like Pilgrim's Traverse's Lahar).
-//  - Gazes the guess missed: Nightmarish Light, Shifting Light, Frond Fatale and Hex are too big to dodge and not named
-//    like gazes, and Blinding Burst was drawn as a 25y circle to run out of. All five are looked away from within
-//    BossmodReborn's range for them.
-//  - Rings the guess drew wrong: the Dragon's Voice is a ring the sheet calls a 30y circle (so it was dropped as
-//    unavoidable): 8-30 by BossmodReborn, 7.5-38 by a Splatoon preset (2026-11-24), drawn at the smaller hole and the
-//    wider edge. Atropine Spore's hole is 9.5, not the guessed 8.
-//  - Cones the sheet gives no angle for, guessed at 90 degrees: Tenka Goken, Calcifying Mist and Ripper Claw are 120 in
-//    that preset.
-//  - Circles that reach past the caster's hitbox (the sheet's CastType 5) were drawn short by it: Cry, Horrisonous Blast.
-//  - Blanket Thunder (Heavenly Yumemi, floors 7-9) is a 30y circle round the caster: exactly the size the guess drops as a
-//    raidwide. 4s is enough to get out of it.
-// Not done: interrupts and stuns (Malice, Cry, Horrisonous Blast, Northerlies; Minerva presses no buttons). The shark's
-// dash is not on the sheet as anything but Jaws; a recording of floors 1-3 would say whether there is a hit with no
-// cast bar.
+// Heaven-on-High trash: the casts the cast-bar guess gets wrong or leaves out, from BossmodReborn's HoHFloorModule, the
+// sheet and the wiki (none seen in a recording). Jaws and Shuck hit one player, who gets out of range or behind a wall.
+// Five gazes are not named like gazes. The Dragon's Voice is a ring the sheet calls a 30y circle, and Blanket Thunder a
+// 30y circle that can be left. Three cones have no angle on the sheet (120 degrees in a Splatoon preset).
+// Not covered: interrupts and stuns; any hit the shark's dash makes with no cast bar.
 using System;
 using System.Collections.Generic;
 using Minerva;
@@ -49,7 +31,7 @@ public enum AID : uint
 
 public abstract class HoHTrash : ZoneModule
 {
-    /// <summary>How far each gaze reaches, from BossmodReborn: inside it, looking at the caster when it lands is the hit.</summary>
+    /// <summary>How far each gaze reaches in yalms, from BossmodReborn.</summary>
     private static readonly Dictionary<uint, float> Gazes = new()
     {
         [(uint)AID.BlindingBurst] = 25f,
@@ -59,7 +41,7 @@ public abstract class HoHTrash : ZoneModule
         [(uint)AID.Hex] = 30f,
     };
 
-    /// <summary>Hits on one player that miss a player out of their range (the sheet's range past both hitboxes) or behind a wall.</summary>
+    /// <summary>Hits on one player that miss out of range (the sheet's range past both hitboxes) or behind a wall.</summary>
     private static readonly IReadOnlyDictionary<uint, SightCasts.Entry> OutOfReach = new Dictionary<uint, SightCasts.Entry>
     {
         [(uint)AID.Jaws] = new(25f, OnTarget: true),

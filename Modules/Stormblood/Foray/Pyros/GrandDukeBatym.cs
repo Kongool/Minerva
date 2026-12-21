@@ -1,6 +1,6 @@
-// Eureka Pyros, Grand Duke Batym (NM, R2.5). Written from one pull of 37s, 2026-12-10 20:58; BossmodReborn has no Pyros fights.
+// Eureka Pyros, Grand Duke Batym (NM, R2.5). Written from one pull; BossmodReborn has no Pyros fights.
 //  - Shapes are the sheet's; no toon of ours was hit by a cone or a Dome.
-//  - Demonic Flame hit 32 at once (3,885 at most), seven of ours at 1.5y to 9.9y, and missed the eighth at 19.5y. One
+//  - Demonic Flame hit 32 at once, seven of ours at 1.5y to 9.9y, and missed the eighth at 19.5y. One
 //    cast: whether that is range or cover is not known, so it is announced and not dodged.
 using Minerva;
 

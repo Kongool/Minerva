@@ -5,9 +5,7 @@ using System.Numerics;
 
 namespace Minerva.Ui;
 
-/// <summary>
-/// The screen edge a tab is pinned to. The values are the shared layout's edge numbers, the same in Daedalus and Charon.
-/// </summary>
+/// <summary>The values are the shared layout's edge numbers, the same in Daedalus and Charon.</summary>
 public enum DockEdge
 {
     Left = 0,
@@ -17,11 +15,8 @@ public enum DockEdge
 }
 
 /// <summary>
-/// Which edge tab's panel is out. Pointing at a tab opens it; it stays while the pointer is on the tab or the
-/// panel, and closes a moment after it leaves — the delay is what stops it flickering shut on the way across the
-/// gap. Clicking a tab PINS its panel open (click again to unpin).
-/// <para>Ported from Daedalus's edge dock (<c>Daedalus/Windows/Dock/EdgeDock.cs</c>, itself from Charon, the same
-/// author). Pure: no Dalamud or ImGui, so it is tested headless.</para>
+/// Which edge tab's panel is out: opened by pointing, closed a moment after the pointer leaves, pinned by a click.
+/// Ported from Daedalus's edge dock (<c>Daedalus/Windows/Dock/EdgeDock.cs</c>). Pure: no Dalamud or ImGui.
 /// </summary>
 public sealed class DockHover
 {
@@ -30,12 +25,10 @@ public sealed class DockHover
     public string? Open { get; private set; }
     public string? Pinned { get; private set; }
 
-    /// <summary>The panel held out by the plugin rather than by a click — the radar while a fight is on — until
-    /// <see cref="Release"/>. Like a pin, but the user's own pin outlasts it.</summary>
+    /// <summary>The panel the plugin holds out (the radar during a fight) until <see cref="Release"/>; a pin outlasts it.</summary>
     public string? Held { get; private set; }
 
-    /// <param name="hoveredTab">The tab under the pointer this frame, if any.</param>
-    /// <param name="panelBusy">The pointer is on the open panel, or the panel is mid-interaction (a combo open, a slider held).</param>
+    /// <param name="panelBusy">The pointer is on the open panel, or the panel is mid-interaction (a combo open).</param>
     public void Update(string? hoveredTab, bool panelBusy, DateTime nowUtc, TimeSpan closeDelay, IReadOnlyList<string> visible)
     {
         // a tab that is no longer shown takes its panel (and its pin, and its hold) with it
@@ -63,16 +56,14 @@ public sealed class DockHover
             this.Open = this.Pinned ?? this.Held; // back to the pinned or held panel, or to nothing
     }
 
-    /// <summary>Hold a panel out until <see cref="Release"/>: open now, and what the panel returns to when the pointer
-    /// leaves another tab.</summary>
+    /// <summary>Holds a panel out until <see cref="Release"/>: the dock returns to it when the pointer leaves another tab.</summary>
     public void Hold(string tab)
     {
         this.Held = tab;
         this.Open = tab;
     }
 
-    /// <summary>Let a held panel go. It closes the ordinary way, after the delay and not under the pointer; a panel the
-    /// user pinned stays.</summary>
+    /// <summary>Lets a held panel go: it closes after the usual delay, unless the user pinned it.</summary>
     public void Release(string tab)
     {
         if (this.Held == tab)
@@ -89,10 +80,8 @@ public sealed class DockHover
 }
 
 /// <summary>
-/// The dock's geometry. Sideways text first: ImGui cannot draw rotated text, so the label is drawn normally and its
-/// vertices are then turned a quarter-turn anticlockwise about a pivot. Text of size (w, h) drawn at the pivot lands,
-/// once turned, in a box of size (h, w) whose top-left is where the caller asked — reading bottom-to-top. Then where a
-/// tab sits on its edge, where a dragged one lands, and where its panel opens. Ported from Daedalus's.
+/// The dock's geometry. ImGui cannot draw rotated text, so a label is drawn normally and its vertices turned a
+/// quarter-turn anticlockwise about a pivot, to read bottom-to-top. Ported from Daedalus's.
 /// </summary>
 public static class DockMath
 {
@@ -107,10 +96,9 @@ public static class DockMath
     }
 
     /// <summary>
-    /// A vertex of text DRAWN at <paramref name="drawnAt"/>, turned a quarter-turn and moved so the text's origin lands
-    /// on <paramref name="pivot"/>. Drawing somewhere else first is not optional: ImGui drops glyphs that fall outside the
-    /// screen BEFORE they are turned, so text drawn at a pivot on the right edge loses its tail (Charon's "Retainers" tab
-    /// read "Reta"). Draw where the whole line is on screen, then place it with this.
+    /// A vertex of text drawn at <paramref name="drawnAt"/>, turned and moved so the text's origin lands on
+    /// <paramref name="pivot"/>. ImGui drops off-screen glyphs before they are turned, so draw where the whole line
+    /// is on screen, then place it with this.
     /// </summary>
     public static Vector2 TurnUpAndPlace(Vector2 point, Vector2 drawnAt, Vector2 pivot)
     {
@@ -165,10 +153,9 @@ public static class DockMath
     };
 
     /// <summary>
-    /// Where an open tab's panel goes: beside the tab, on the screen side of it, level with it — slid back along the
-    /// edge if <paramref name="panelSize"/> would run it off the screen.
+    /// Where an open tab's panel goes: beside the tab on its screen side, slid back along the edge to stay on screen.
+    /// Returns the window position and its pivot, as for SetNextWindowPos.
     /// </summary>
-    /// <returns>The window position and the pivot that position refers to (as for SetNextWindowPos).</returns>
     public static (Vector2 Pos, Vector2 Pivot) PanelPlacement(
         DockEdge edge, Vector2 tabMin, Vector2 tabSize, Vector2 panelSize, Vector2 workPos, Vector2 workSize, float gap)
     {
@@ -186,12 +173,9 @@ public static class DockMath
     }
 }
 
-/// <summary>One tab as the shared layout sees it.</summary>
-/// <param name="Key">"Owner/TabId" — the owner is the plugin ("Minerva", "Daedalus", "Charon").</param>
-/// <param name="Edge">0 = left edge, 1 = right edge, 2 = top, 3 = bottom (<see cref="DockEdge"/>).</param>
-/// <param name="Along">Where the tab wants its centre, as a fraction of the edge (0 = top / left end, 1 = the far end).</param>
-/// <param name="Length">How long the tab is along the edge this frame, in pixels.</param>
-/// <param name="Order">Settles ties between tabs wanting the same spot, smallest first: the plugin's order × 100 + the tab's index.</param>
+/// <summary>One tab as the shared layout sees it. Key is "Owner/TabId", the owner being the plugin; Length is in pixels.</summary>
+/// <param name="Along">Where the tab wants its centre, as a fraction of the edge from its top or left end.</param>
+/// <param name="Order">Settles ties, smallest first: the plugin's order × 100 + the tab's index.</param>
 /// <param name="SeenMs">When it last published, on <see cref="Environment.TickCount64"/>.</param>
 public readonly record struct DockSlot(string Key, int Edge, float Along, float Length, int Order, long SeenMs)
 {
@@ -202,14 +186,9 @@ public readonly record struct DockSlot(string Key, int Edge, float Along, float 
 public readonly record struct DockRequest(string Id, DockEdge Edge, float Along, float Length);
 
 /// <summary>
-/// Where every edge tab goes, across every plugin that docks tabs. Pure.
-/// <para>Each tab sits where it was put (<see cref="DockSlot.Along"/>; a tab never moved wants the middle). Tabs that
-/// would overlap form a group laid end to end, centred on the average of where its tabs want to be — so several tabs
-/// all wanting the middle stack centred, and one tab dragged near another nudges both apart rather than covering it.
-/// Groups are kept on screen. A tab that stops publishing drops out after <see cref="StaleMs"/> and the rest close
-/// up.</para>
-/// <para>The same rules live in Daedalus and Charon (<c>DockLayout.cs</c> in each). All three must agree on them, on
-/// <see cref="ShareTag"/> and on the slot layout, or each lays its tabs out on its own and they draw over each other.</para>
+/// Where every edge tab goes, across every plugin that docks tabs. Tabs that would overlap form a group laid end to
+/// end, centred on the average of where its tabs want to be and kept on screen.
+/// Daedalus and Charon hold the same rules (<c>DockLayout.cs</c>): all three must agree, or they draw over each other.
 /// </summary>
 public static class DockLayout
 {
@@ -283,8 +262,7 @@ public static class DockLayout
         return length;
     }
 
-    /// <summary>Each tab wants its centre at its <see cref="DockSlot.Along"/>; the group is centred on the average of
-    /// those, kept on screen. Tabs that all want one spot are therefore centred on it as one run.</summary>
+    /// <summary>Centres the group on the average of its tabs' <see cref="DockSlot.Along"/>, kept on screen.</summary>
     private static float StartOf(List<DockSlot> group, float workStart, float workLength)
     {
         var wanted = 0f;

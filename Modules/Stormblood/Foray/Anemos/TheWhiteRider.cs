@@ -1,9 +1,6 @@
-// Eureka Anemos, The White Rider (NM, R3.92). Written from one pull of 26s, 2026-11-17 19:40; BossmodReborn has no Anemos fights.
-//  - Geirrothr: a cone in front with no cast bar, 8s into the pull: eight strangers hit, 42,546 on one. So in front of
-//    it is never a place for anyone but the toon it is on. One cleave seen, so no rhythm to rest it by; the sheet has no
-//    angle either, and it is drawn at 120 degrees.
-//  - Valfodr (a charge to a spot, the sheet's width of 6) and the three Death Sprites' Dark II (the sheet's cone)
-//    were being cast when it died: shapes are the sheet's and nothing was seen to land.
+// Eureka Anemos, The White Rider (NM). Hand-written from one pull; BossmodReborn has no Anemos fights.
+// Geirrothr is a cone in front with no cast bar; the sheet gives no angle, so it is drawn at 120 degrees.
+// Valfodr and Dark II have the sheet's shapes: neither was seen to land.
 using Minerva;
 
 namespace Minerva.Stormblood.Foray.Anemos.TheWhiteRider;

@@ -1,33 +1,9 @@
-// Pilgrim's Traverse trash: the casts whose shape the game's sheet gets wrong, drawn right. Everything else on the trash
-// floors is still the cast-bar guess (AutoHints), which reads shapes off the sheet and is right for most of them.
-//
-// Checked 2026-10-17 against Splatoon's Pilgrim's Traverse presets (Leathen-94 and Ksirashi) and BossmodReborn's
-// PTFloorModule, cast by cast through `Minerva.Validate --action`, and 2026-11-24 against Nagumo's Splatoon presets
-// (Bellows, Claw and Tail's second hit). Seen in a recording: the tentacles and Forgiven Riot's shockwaves (2026-11-22),
-// Passions' Heat and Incinerating Lahar (2026-11-24); nothing else here has been.
-//  - Side and rear cleaves: a cast's own rotation already points where it hits, so a cast is drawn straight down it
-//    with the sheet's width. Seen on both recorded families, and it is what BossmodReborn does (it draws these casts as
-//    the sheet says and adds only the second hit). The October table turned each one a further way to its side, which
-//    drew it where it does not hit: Korha in Left Tentacle, Saar and Rosa in Left-sided Shockwave, all told they were
-//    safe. A hit after the cast has no cast of its own and is drawn from the mob's facing, so it keeps its side.
-//    Splatoon's angles, where those came from, turn clockwise and Minerva's anticlockwise: its +90 (the mob's right)
-//    is -90 here.
-//  - Second hits with no cast bar of their own, and the true safe holes of rings: BossmodReborn's, with Splatoon's
-//    timing where BossmodReborn has none.
-//  - Lithic Breath and Heavy Smash: Splatoon's sizes, larger than the sheet's.
-//  - Traverse Monitor's Smoldering Scales: spikes that hurt whoever hits it. It is not attacked while they are up.
-//  - Rolling Barrage (Forgiven Corruption, 71-80) and Incinerating Lahar (Invoked Baal, 81-90): 16s casts over 45 and
-//    46y that a wall stops. Drawn less the ground a wall hides from the caster (the game is asked, live only), so the
-//    dodge walks behind a wall or out of reach. Lahar seen 2026-11-24; BossmodReborn only runs out of reach.
-//  - Invoked Succubus's Passions' Heat: a 10y circle on one toon that gives Pyretic to everyone in it. The others
-//    leave the circle; the toon it is on stops moving and acting before it lands and until the Pyretic is gone.
-//    BossmodReborn has it as a to-do. Four deaths in three casts on 2026-11-24, before this was written.
-// Not done:
-//  - The line-of-sight cast (Forgiven Grudge), and the Talos and Stone Eater leaps, which have no cast to key on.
-//  - Two circles Splatoon draws larger than the sheet: Tempestuous Temper (Amemet, 12 against 8) and Lightning Bolt
-//    (Cerberus, 10 against 8). These target a place, so the size may be Splatoon's margin; they stay at the sheet's.
-//    (Moatmaker's 15 was a second hit, now drawn.)
-//  - BossmodReborn's deep dungeon assistant (traps, chests, pomanders, kiting the Troubadour turtles): out of scope.
+// Pilgrim's Traverse trash: the casts whose shape the sheet gets wrong; the rest is left to the cast-bar guess.
+// Side and rear cleaves are drawn straight down the cast's own rotation, which already points where it hits.
+// Second hits with no cast bar and the rings' true holes are BossmodReborn's; the larger sizes are Splatoon's.
+// Rolling Barrage and Incinerating Lahar are drawn less the ground a wall hides from the caster (live only).
+// Not covered: Forgiven Grudge's line-of-sight cast, the Talos and Stone Eater leaps, and Tempestuous Temper and
+// Lightning Bolt beyond the sheet's 8y (Splatoon draws 12 and 10).
 using System;
 using System.Collections.Generic;
 using Minerva;
@@ -45,7 +21,7 @@ public enum AID : uint
     MasterOfLevin = 44732, // Traverse Howler: range 5-30 donut
     WhorlOfHurt = 44729, // the bird of 51-60: donut, 8-28 by Splatoon, 25 by the sheet
     RightSidedShockwave = 42214, // Forgiven Riot: right half, then its left half
-    RightSideHit = 42215, // the right half with no cast: Left-sided Shockwave's second hit (seen 2026-11-22)
+    RightSideHit = 42215, // the right half with no cast: Left-sided Shockwave's second hit
     LeftSidedShockwave = 42216,
     LeftSideHit = 42217, // and the left half, Right-sided's
     GrowingCirclesOfAblution = 42578, // Forgiven Spite: a 10y circle, then a 10-40 donut
@@ -89,25 +65,16 @@ public abstract class PTTrash : ZoneModule
     /// <summary>How long Smoldering Scales' spikes are trusted to last if their status is never seen to go.</summary>
     private const double SpikesSeconds = 10d;
 
-    // Invoked Dahak (floors 93-95) swings its tail at whoever is behind it: Tail Drive (44507), no cast bar, a 30y cone
-    // on the sheet. Korha's recording 2026-11-26 18:26: 6.4s into the pull Saar, 13.0y from it and 178 degrees off its
-    // facing, took about 638,000 and died; the three toons in front were not touched. The sheet's cone is 90 degrees,
-    // as it is for Lithic Breath, which Splatoon measures at 120: the wider is drawn. The community script draws 10.5y,
-    // which the 13y hit rules out, so the sheet's reach from the mob's edge (3.5y) stands.
-    // It was pulled by Korha from 23y and ran at him straight past Saar, who had gone to meet it: 2.3y in front of it
-    // at 5.0s, 4.1y behind at 5.4s, and no walk leaves a cone whose point is running away at 8y a second. So the cone
-    // is also drawn from the toon it is running at, back along its way, until it has arrived.
+    // Invoked Dahak's Tail Drive (44507) has no cast bar: the sheet's 30y from the mob's edge, drawn 120 degrees wide
+    // as Splatoon measures Lithic Breath, not the sheet's 90. The mob runs past a toon that goes to meet it, so the
+    // cone is also drawn from the toon it is running at, back along its way, until it has arrived.
     private const uint InvokedDahak = 0x49A6;
     private const float TailDriveArrived = 5f;
     private static readonly AOEShapeCone TailDrive = new(33.5f, 60f.Degrees());
 
     private static readonly IReadOnlyDictionary<uint, CastCorrections.Entry> Table = new Dictionary<uint, CastCorrections.Entry>
     {
-        // The cast's own rotation already points at the side it hits: the mob turns to its target and the cast faces
-        // 90 off that. Forgiven Petulance, Korha 2026-11-22: Left Tentacle cast at -19 by a mob that ended facing -109;
-        // it hit Korha at -54 and missed three toons at -133 to -158. Turned a further 90 here, it was drawn behind
-        // Korha and he stood in it. Right Tentacle the same (160 on a mob facing -109). The first pair has not been
-        // recorded; it is the same cast family, and BossmodReborn aims its own tentacles straight down the cast.
+        // The cast's own rotation already points at the side it hits, 90 degrees off the mob's facing.
         [(uint)AID.LeftTentacle1] = new(Cone(60f, 90f)),
         [(uint)AID.LeftTentacle2] = new(Cone(60f, 90f)),
         [(uint)AID.RightTentacle1] = new(Cone(60f, 90f)),
@@ -116,8 +83,7 @@ public abstract class PTTrash : ZoneModule
         [(uint)AID.MasterOfLevin] = new(Donut(5f, 30f)),
         // the sheet's outer edge is 25 and Splatoon's 28, its hole 8 and the guess's 6: the larger danger of each
         [(uint)AID.WhorlOfHurt] = new(Donut(6f, 28f)),
-        // Forgiven Riot, Korha 2026-11-22: Left-sided cast at -53 by a mob facing -143; Saar (-91) and Rosa (-113) hit,
-        // Xia and Korha on the half's edges (87 and 90 off) clear. Its second hit, 42215, landed 2.6s later on the other half.
+        // Forgiven Riot: the cast faces the half it hits; the other half follows 2.6s later with no cast.
         [(uint)AID.RightSidedShockwave] = new(Cone(30f, 90f), new CastCorrections.FollowUp(Cone(30f, 90f, 90f), 4d, (uint)AID.LeftSideHit)),
         [(uint)AID.LeftSidedShockwave] = new(Cone(30f, 90f), new CastCorrections.FollowUp(Cone(30f, 90f, -90f), 4d, (uint)AID.RightSideHit)),
         [(uint)AID.GrowingCirclesOfAblution] = new(Circle(10f), new CastCorrections.FollowUp(Donut(10f, 40f), 5d, (uint)AID.GrowingCirclesOfAblutionSecond)),
@@ -125,8 +91,7 @@ public abstract class PTTrash : ZoneModule
         [(uint)AID.HailOfHeels] = new(Cone(8f, 90f), new CastCorrections.FollowUp(Cone(8f, 90f), 8d, (uint)AID.HailOfHeelsRepeat, 3)),
         [(uint)AID.PeripheralLasers] = new(Donut(5f, 60f)),
         [(uint)AID.Accelerate] = new(Circle(6f), new CastCorrections.FollowUp(Donut(5f, 10f), 4d, (uint)AID.Subduction)),
-        // The second hit is 43131, a 10y cone on the sheet. The presets of 2026-10-17 drew a line behind for two seconds;
-        // Nagumo's preset and script (2026-11-24) a 120-degree tail sweep behind, landing about 3s after the cast.
+        // The second hit (43131) is a 120-degree tail sweep behind, about 3s after the cast, as in Nagumo's preset.
         [(uint)AID.ClawAndTail] = new(Rect(8f, 1.5f), new CastCorrections.FollowUp(Cone(10f, 60f, 180f), 3.5d, (uint)AID.ClawAndTailSecond)),
         // Nagumo's script: a second, wider circle about 2s after the cast lands. Three presets draw it at 15y.
         [(uint)AID.Moatmaker] = new(a => new AOEShapeCircle(9f + a.HitboxRadius), new CastCorrections.FollowUp(Circle(15f), 2.5d)),
@@ -135,12 +100,9 @@ public abstract class PTTrash : ZoneModule
         [(uint)AID.LithicBreath] = new(Cone(40f, 60f)),
         [(uint)AID.HoneyedLeft] = new(Cone(30f, 90f)),
         [(uint)AID.HoneyedRight] = new(Cone(30f, 90f)),
-        // The cast is aimed at a point 40y behind the mob and 10y to the side it hits, and the sheet's shape from there
-        // is a line 80y long and 20 wide: a strip from the mob's middle to 20y out on that side. Drawn as half the room
-        // from that point it covered the whole room, so the dodge had nowhere to go and stood. Korha's recording
-        // 2026-11-26 18:43: Left Smite hit Saar (1.1y left of the mob's line) and Korha (on it) for 876k and 523k, both
-        // dead; Rosa, 1.8y right of it, and Xia, 8.9y right, were not touched. The other side followed 3.1s later with
-        // no cast (44346) and hit nobody: its own reach is not measured, so it is drawn as the same strip mirrored.
+        // The cast is aimed at a point 40y behind the mob and 10y to the side it hits, so the sheet's 80 by 20 line
+        // from there is a strip along that side. The other side follows 3.1s later with no cast; its reach is not
+        // measured, so it is drawn as the same strip mirrored.
         [(uint)AID.RightSmite] = new(_ => SmiteStrip, new CastCorrections.FollowUp(_ => SmiteLeftSide, 3.5d, (uint)AID.LeftSmiteSecond)),
         [(uint)AID.LeftSmite] = new(_ => SmiteStrip, new CastCorrections.FollowUp(_ => SmiteRightSide, 3.5d, (uint)AID.RightSmiteSecond)),
         [(uint)AID.HeavySmash] = new(Circle(10f)),
@@ -149,8 +111,7 @@ public abstract class PTTrash : ZoneModule
     };
 
     // a cone or a line starts at a large mob's edge, as in the guess; a circle or a ring is measured from its centre
-    // A toon's own half yalm counts: Korha stood 0.05y on the clear side of the mob's line and was hit, so each strip is
-    // drawn 1.5y over that line.
+    // A toon's own half yalm counts, so each strip is drawn 1.5y over the mob's line.
     private static readonly AOEShapeRect SmiteStrip = new(80f, 11.5f); // from the cast's own point
     private static readonly AOEShapeRect SmiteLeftSide = new(20f, 40f, 1.5f, 90f.Degrees()); // from the mob, sideways
     private static readonly AOEShapeRect SmiteRightSide = new(20f, 40f, 1.5f, -90f.Degrees());
@@ -160,10 +121,7 @@ public abstract class PTTrash : ZoneModule
     private static Func<Actor, AOEShape> Circle(float radius) => _ => new AOEShapeCircle(radius);
     private static Func<Actor, AOEShape> Donut(float inner, float outer) => _ => new AOEShapeDonut(inner, outer);
 
-    // Passions' Heat, 2026-11-24 (Korha, floors 81-90): cast on Saar with Korha 5.4y away, both hit and dead
-    // half a second later; Rosa at 10.07y was not hit. Then Rosa and Xia the same way, then Korha alone. Every one of
-    // them had acted or moved after the cast went off: Pyretic kills on the first action, and the status only shows
-    // on the toon half a second after it has been decided.
+    // Passions' Heat: Pyretic kills on the first action or move, and the status shows half a second after it is decided.
     private const float HeatRadius = 10f;
     /// <summary>Drawn a yalm wider than it is: it is centred on a toon who may still be moving.</summary>
     private const float HeatDrawn = HeatRadius + 1f;
@@ -176,11 +134,8 @@ public abstract class PTTrash : ZoneModule
     /// <summary>How long after the cast a toon it caught stays stopped while the status has yet to show.</summary>
     private const double HeatBridge = 1.5d;
 
-    // Invoked Baal, 2026-11-24 (Korha, floors 81-90): a Baal nobody was fighting cast Incinerating Lahar from the next
-    // room. 16s later Rosa (23.6y off), Saar (34.9y) and Korha (39.8y) took 500-680k each and died; the two melee had
-    // been 46-48y away when it began and followed their mobs in. Xia, 34.4y off on another bearing, was not hit at all:
-    // a wall stood between. The guess leaves a circle this wide alone as a raidwide. The sheet's radius is measured here
-    // from the mob's edge: nobody has stood near the rim to say which it is.
+    // Stopped by walls; Invoked Baal casts Incinerating Lahar from the next room with nobody fighting it. The sheet's
+    // radius is measured from the mob's edge, which is unconfirmed.
     private static readonly IReadOnlyDictionary<uint, SightCasts.Entry> BehindWalls = new Dictionary<uint, SightCasts.Entry>
     {
         [(uint)AID.RollingBarrage] = new(45f),
@@ -244,8 +199,7 @@ public abstract class PTTrash : ZoneModule
         this.sight.AddForbiddenZones(player, hints);
         this.AddPassionsHeat(player, hints);
 
-        // Tail Drive has no cast: behind a Dahak that is fighting is never somewhere to stand. Nor is the lane between
-        // it and the toon it is running at: it stops in front of that toon, and everything it ran past is then behind it.
+        // Tail Drive has no cast: behind a fighting Dahak is forbidden, and so is the lane to the toon it is running at.
         foreach (var a in World.Actors)
         {
             if (a.OID != InvokedDahak || !a.InCombat || a.IsDeadOrDestroyed)
@@ -259,8 +213,7 @@ public abstract class PTTrash : ZoneModule
             }
         }
 
-        // Spikes hurt whoever hits the mob: leave it alone while they are up, by the status or, if that is never seen,
-        // for as long as they are known to last.
+        // Spikes hurt whoever hits the mob: leave it alone while they are up, by the status or else by the timer.
         var now = World.CurrentTime;
         foreach (var e in hints.PotentialTargets)
         {

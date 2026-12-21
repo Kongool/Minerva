@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -53,10 +52,7 @@ public enum AID : uint
 [SkipLocalsInit]
 sealed class SonicHowl(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.SonicHowl);
 
-// Ruby Glow and the two Spinebreaking Stampede ids damage everybody nearby -- 9 or 10 players on every
-// one of them in the 2026-09-06 recording, in a zone with about ten people in it -- and the sheet gives
-// them no shape at all. Nothing watched them, so eight hits in one pull were reported as mechanics the
-// module has no component for, when they are simply unavoidable.
+// The sheet gives these no shape and they hit everybody nearby: unavoidable.
 sealed class UnavoidableDamage(ModuleBase module) : Components.RaidwideCasts(module,
     [(uint)AID.WeaponskillRubyGlow, (uint)AID.SpinebreakingStampedeCast, (uint)AID.SpinebreakingStampedeTeleport1]);
 
@@ -118,15 +114,9 @@ sealed class TopazRay(ModuleBase module) : Components.SimpleAOEGroups(module, [(
     private bool intercept;
     private readonly List<AOEInstance> withChosen = [];
 
-    // The chosen stones jump into place and hold still until they fire, 3 to 21s later, but the rays only get a cast
-    // bar 2.7s out. Their circles are drawn from the moment they are chosen, as a warning only (not dodged), so the
-    // radar shows where the ground will fire; the Stampede push reads the same stones to keep its landing off them.
-    // Atlas Carbuncle, 2026-11-15: the rays' casts started 0.5s before the push landed both toons on one.
-    //
-    // A ray that fires after a circle push still to come is not dodged until the push has landed: where the player
-    // stands now is not where the ray will find them, and the push's own guard already keeps the landing off the stones.
-    // Saar, 2026-11-21, 340.0s: she stood 4.5y from a stone on a start that landed clear, the casts began, the dodge
-    // walked her 1.4y for clearance from that stone, and the push 0.5s later threw her from there onto another.
+    // The chosen stones hold still until they fire, 3 to 21s later, but get a cast bar only 2.7s out: their circles
+    // are drawn from the moment they are chosen, as a warning only. A ray that fires after a circle push still to
+    // come is not dodged until the push has landed.
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
     {
         var cast = base.ActiveAOEs(slot, actor);
@@ -396,7 +386,7 @@ sealed class SpinebreakingStampede(ModuleBase module) : Components.GenericKnockb
                 }
                 break;
             case (uint)AID.SpinebreakingStampedeCircle:
-                // the push starts up to 0.48s after this (14 Atlas pulls, 2026-09-25 to 11-15): hold the guard past it
+                // the push starts up to 0.48s after this: hold the guard past it
                 if (_kbs.Count != 0 && circleHeldUntil == default)
                 {
                     circleHeldUntil = World.FutureTime(CircleHoldSeconds);
@@ -426,8 +416,7 @@ sealed class SpinebreakingStampede(ModuleBase module) : Components.GenericKnockb
         {
             return;
         }
-        // held past its event, the guard stands down once the push has the player: every start that lands on the floor is
-        // within 14y of the origin, and the push adds 30
+        // the held guard stands down once the push has the player: a start that lands on the floor is within 14y of the origin
         if (circleHeldUntil != default && (actor.Position - kbs[len - 1].Origin).LengthSq() > 20f * 20f)
         {
             return;
@@ -475,12 +464,9 @@ sealed class SpinebreakingStampede(ModuleBase module) : Components.GenericKnockb
         }
     }
 
-    // The circle push lands 0.5s after the Topaz Rays start casting and about 2.5s before they fire, and the stones are
-    // in place 18s before that. Atlas Carbuncle, 2026-11-15: the push was exactly 30y away from (238,332) and dropped
-    // Korha 4.2y and Saar 2.0y from one stone, both hit (Saar for 64% of her HP). The landing is kept off the chosen
-    // stones too: the ray's 4y, the player's 0.5y, and 0.5y for where the push really ends (a yalm off at the start is
-    // about four at the landing). Only when some start the player can reach in time lands clear, a yalm wide so the grid
-    // can hold it; otherwise the floor alone, as before, since a push off the floor is worse than a ray.
+    // The circle push lands about 2.5s before the Topaz Rays fire, so its landing is kept off the chosen stones (the
+    // ray's 4y plus a yalm), but only when the player can reach a start that lands clear: otherwise the floor alone,
+    // since a push off the floor is worse than a ray.
     private const float StoneLandingRadius = 5f;
     private const float PocketCell = 0.5f;
     private TopazRay? topaz;

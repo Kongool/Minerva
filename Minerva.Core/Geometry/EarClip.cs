@@ -3,16 +3,14 @@ using System.Collections.Generic;
 namespace Minerva;
 
 /// <summary>
-/// Triangulates a simple polygon that may be concave. The radar fills convex shapes with a triangle fan
-/// from vertex 0, which is wrong the moment a shape has a hollow: a line-of-sight safe zone is built from
-/// annular sectors — a boulder's shadow — and a fan across one paints straight over the hole it must leave
-/// open. Ear clipping is O(n²) but only runs for custom shapes, and it is exact for any simple polygon.
+/// Triangulates a simple polygon that may be concave: a triangle fan from vertex 0 paints over a hollow, such as
+/// the one in a line-of-sight safe zone. O(n²), exact for any simple polygon.
 /// </summary>
 public static class EarClip
 {
     /// <summary>
-    /// Triangle indices into <paramref name="contour"/>. A simple polygon of n vertices always yields
-    /// n-2 triangles; a self-intersecting or degenerate one yields fewer rather than looping forever.
+    /// Triangle indices into <paramref name="contour"/>: n-2 for a simple polygon of n vertices, fewer for a
+    /// self-intersecting or degenerate one.
     /// </summary>
     public static List<(int A, int B, int C)> Triangulate(IReadOnlyList<WPos> contour)
     {

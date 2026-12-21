@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -330,8 +329,6 @@ sealed class RegnantChimeraStates : StateMachineBuilder
 
 [ModuleInfo(Group = ModuleGroup.ForayFATE, GroupID = 1093u, CFCID = 1093u, NameID = 2076u, PrimaryActorOID = (uint)OID.RegnantChimera, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Equilius (ported from BMR)")]
 [SkipLocalsInit]
-// BMR derives this from OpenWorldFate, which follows the boss and gates activation on the player being
-// within 30y. Minerva takes a fixed centre, so the FATE's own centre (from a recording of the fight) plus
-// BMR's own 30y FATE radius stands in for it -- comfortably containing the 30y donut and the 40y duobreath.
+// BMR's arena follows the boss. This is a fixed centre, the FATE's own, with BMR's 30y FATE radius.
 public sealed class RegnantChimera(WorldState ws, Actor primary)
     : ModuleBase(ws, primary, new WPos(91.2f, 471.2f), new ArenaBoundsCircle(30f));

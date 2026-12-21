@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -71,12 +70,8 @@ sealed class FocusedTremor(ModuleBase module) : Components.ConcentricAOEs(module
         }
     }
 
-    // A toon that rides into the FATE while the rings are being cast never sees the casts start: the game sends a cast
-    // once, when it begins, so for a caster that loads in afterwards there is no cast bar, no telegraph, and nothing
-    // above to start or advance a sequence. The casts are 6 to 15.5 seconds long and the rings land in order two
-    // seconds apart, so the first ring seen to land tells where the rest will. Stormcaller, 2026-11-19 21:05: Saar
-    // arrived 5s into a set, walked in under a 20-30y ring and a 10-20y ring nothing had drawn, and died at 8.8s;
-    // 12 of the 23 cast-bar hits in 31 recordings were rings like these, with four deaths.
+    // A caster that loads in mid-cast shows no cast start, so the first ring seen to land starts the sequence: the
+    // rings land in order, two seconds apart.
     public override void OnEventCast(Actor caster, ActorCastEvent spell)
     {
         var order = spell.Action.ID switch
@@ -112,10 +107,8 @@ sealed class FocusedTremor(ModuleBase module) : Components.ConcentricAOEs(module
     }
 }
 
-// Freefall has no cast of its own. The Stormcaller's teleport cast (4s) is followed by three landings 2.85s apart, each a
-// 12y circle, and each on the centre of one of the three Focused Tremor sets cast with it: 2.26s after the 6s ring's
-// cast starts, 5.11s after the 9s ring's, 7.93s after the 11.5s ring's (31 landings in 13 pulls, within 0.16s). Neither
-// this module nor BossmodReborn's drew it, and it hit 16 players in 50 landings.
+// Freefall has no cast of its own: three 12y landings, each on the centre of one of the three Focused Tremor sets,
+// at a fixed time after that set's first ring starts casting (measured). BossmodReborn does not draw it.
 sealed class Freefall(ModuleBase module) : Components.GenericAOEs(module)
 {
     private static readonly AOEShapeCircle circle = new(12f);
@@ -175,8 +168,6 @@ sealed class GaleForceEncounterStates : StateMachineBuilder
 
 [ModuleInfo(Group = ModuleGroup.ForayFATE, GroupID = 1093u, CFCID = 1093u, NameID = 2082u, PrimaryActorOID = (uint)OID.Stormcaller, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Equilius (ported from BMR)")]
 [SkipLocalsInit]
-// BMR derives this from OpenWorldFate, which follows the boss and gates activation on the player being
-// within 30y. Minerva takes a fixed centre, so this is the centre of the cast locations across a real pull
-// (Stormcaller, recording 2026-08-24: 129 ground casts spanning 44x44y) with BMR's own 30y FATE radius.
+// BMR's arena follows the boss. This is a fixed centre, that of a pull's cast locations, with BMR's 30y FATE radius.
 public sealed class GaleForceEncounter(WorldState ws, Actor primary)
     : ModuleBase(ws, primary, new WPos(-857.7f, 478.9f), new ArenaBoundsCircle(30f));

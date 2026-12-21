@@ -1,15 +1,8 @@
 namespace Minerva.Generation;
 
 /// <summary>
-/// Turns an Action row's <c>CastType</c> into a shape.
-/// <para>The numbering is not guessable and not documented — 8 is a charge, 10 is a donut, 7 is a
-/// ground-targeted circle — so it is a table to be copied, not derived. It lived in the plugin project
-/// behind a Lumina sheet, which meant no test could reach it, and two entries were wrong for as long as
-/// the generator existed: donuts fell into the rectangle bucket and came out as
-/// <c>AOEShapeRect(range, XAxisModifier / 2)</c>. A donut carries no <c>XAxisModifier</c>, so the width
-/// was zero and the emitted shape could never contain anything.</para>
-/// <para>Values match BossmodReborn's <c>AIHintsBuilder.GuessShape</c>, which is the only reading of
-/// these numbers with real mileage behind it.</para>
+/// Turns an Action row's <c>CastType</c> into a shape. The numbering is undocumented: the table is copied from
+/// BossmodReborn's <c>AIHintsBuilder.GuessShape</c>.
 /// </summary>
 public static class CastTypeShapes
 {
@@ -17,20 +10,12 @@ public static class CastTypeShapes
     public const float DefaultConeHalfAngleDeg = 45f;
 
     /// <summary>
-    /// A donut's inner radius appears in no sheet, so it is estimated and flagged for review. A fraction
-    /// rather than a constant because inner and outer scale together in practice.
-    ///
-    /// <para>Which way to be wrong is not symmetric, and a death settled it. Eureka Orthos, 2026-09-06:
-    /// the Orthochimera's Dragon's Voice is a 30-yalm donut, so the old 0.4 drew the hole as 0-12; the
-    /// real hole ends somewhere at or under 9.9, which is where a samurai stood, read "safe where you
-    /// stand", never ran in, and died. An estimate that is too LARGE paints lethal ground as the safe
-    /// spot; one that is too SMALL only walks the character further in than it needed to go, which is
-    /// where the mechanic wanted it anyway. So the fraction errs small, and is capped in absolute terms
-    /// as well, because a 40-yalm donut does not have a 16-yalm hole.</para>
+    /// A donut's inner radius is in no sheet, so it is estimated and flagged for review. It errs small: too large
+    /// paints lethal ground as safe (Orthochimera's Dragon's Voice, 30y, has a hole of at most 9.9).
     /// </summary>
     public const float DonutInnerFraction = 0.25f;
 
-    /// <summary>The estimated hole never grows past this, whatever the outer radius (see above).</summary>
+    /// <summary>The estimated hole never grows past this, whatever the outer radius.</summary>
     public const float DonutInnerMax = 8f;
 
     /// <summary>The estimated inner radius of a donut whose outer radius is <paramref name="effectRange"/>.</summary>
@@ -47,13 +32,10 @@ public static class CastTypeShapes
             1 => new ShapeHint(ShapeKind.SingleTarget),
             2 => new ShapeHint(ShapeKind.Circle, Radius: effectRange),
 
-            // a circle round the caster that starts at its edge: 6 on the sheet is 6 + R. Mapped like 2 until 2026-11-16,
-            // so every one was drawn short by the mob's radius: Gardenkeeper's Neck Splinter (6 + 2.55) stopped the dodge
-            // at 7.2y and hit. BossmodReborn's GuessShape adds the caster's hitbox for 5.
+            // A circle that starts at the caster's edge: 6 on the sheet is 6 + R (Gardenkeeper's Neck Splinter, 6 + 2.55).
             5 => new ShapeHint(ShapeKind.Circle, Radius: effectRange, FromCasterEdge: true),
 
-            // BMR leaves 6 commented as "custom shapes". A circle is the common case and the best guess
-            // available, but it is a guess, so it goes out with a TODO rather than silently.
+            // BossmodReborn leaves 6 as "custom shapes"; a circle is the common case, so it is guessed and flagged.
             6 => new ShapeHint(ShapeKind.Circle, Radius: effectRange, NeedsReview: true),
 
             7 => new ShapeHint(ShapeKind.Circle, Radius: effectRange),   // ground-targeted circle, NOT a rect

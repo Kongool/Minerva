@@ -2,8 +2,7 @@ namespace Minerva.Components;
 
 /// <summary>
 /// Breakable chains: a tether pairs two players who must run apart to snap it (or, with
-/// <paramref name="spreadChains"/> false, stay together). <paramref name="chainLength"/> is the minimum
-/// separation the AI aims for, assuming the pair started perfectly stacked. Ported from BossmodReborn
+/// <paramref name="spreadChains"/> false, stay together). Ported from BossmodReborn
 /// (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class Chains(ModuleBase module, uint tetherID, uint aid = default, float chainLength = default, bool spreadChains = true) : CastCounter(module, aid)

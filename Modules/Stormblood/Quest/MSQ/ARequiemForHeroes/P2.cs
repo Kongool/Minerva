@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -82,11 +81,8 @@ class DarkAether(ModuleBase module) : Components.Voidzone(module, 1.5f, GetVoidz
     }
 }
 
-// Dark Aether orbs come out of the middle in pairs every 3.2s and drift outward at about a yalm a second; one that
-// comes within about a yalm of you bursts (Burst, radius 6 on the sheet, no cast bar). DarkAether above draws each orb
-// once it exists, which cannot cover one spawning on top of you: newtoon2 stood in the middle and took four Bursts in
-// 13s (2026-09-30, The Storm recording, 451-465s; every orb that burst was 0.9-1.1y away when it did, and none that
-// stayed 1.3y or more did). So the spawn point is kept clear until the next pair is due, and a little after.
+// A Dark Aether orb bursts within about a yalm of you, and DarkAether cannot cover one spawning on top of you:
+// the spawn point is kept clear until just after the next pair is due.
 class DarkAetherSpawn(ModuleBase module) : Components.GenericAOEs(module)
 {
     private const double Period = 3.2d;
@@ -109,10 +105,8 @@ class DarkAetherSpawn(ModuleBase module) : Components.GenericAOEs(module)
 
 class Adds(ModuleBase module) : Components.AddsMulti(module, [(uint)OID.TheStorm, (uint)OID.TheSwell, (uint)OID.AmeNoHabakiri]);
 
-// Unmoving Troika: an instant frontal cone, then two more from a helper along the same facing, 1.4s and 1.8s after. The
-// first has no tell and Zenos faces whoever he is on, so it lands; the two after are casts, and a step to his flank
-// clears them. 120 degrees and 9+R as in Ala Mhigo's Zenos (BossmodReborn's D063), which casts the same thing. A Requiem
-// for Heroes, 2026-09-30: all three hit, nothing drawn.
+// Unmoving Troika's instant first cone has no tell; the two that follow along the same facing are casts.
+// 120 degrees and 9+R as for Ala Mhigo's Zenos (BossmodReborn's D063).
 abstract class UnmovingTroika(ModuleBase module, uint aid) : Components.SimpleAOEs(module, aid, new AOEShapeCone(9.92f, 60f.Degrees()));
 class UnmovingTroikaSecond(ModuleBase module) : UnmovingTroika(module, (uint)AID.UnmovingTroikaSecond);
 class UnmovingTroikaLast(ModuleBase module) : UnmovingTroika(module, (uint)AID.UnmovingTroikaLast);

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -145,9 +144,8 @@ sealed class WildCharge(ModuleBase module) : Components.GenericAOEs(module)
         {
             ref var aoe = ref nextAOEs[i];
             aoe.Color = i == 0 ? Colors.Danger : Colors.AOE;
-            // The next charge line is danger as well, not only the one firing: Saar, 2026-10-25, walked into the fourth
-            // while the third fired, and had 1.9s to get out. Not the next Arm and Hammer cone: the two face opposite
-            // ways from one spot, and together they cover the floor.
+            // The next charge line is danger too: a toon that walks into it while the last fires has 1.9s to get out.
+            // Not the next Arm and Hammer cone: the two face opposite ways and together cover the floor.
             aoe.Risky = i == 0 || aoe.Shape is AOEShapeRect;
         }
 

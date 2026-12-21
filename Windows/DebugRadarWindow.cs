@@ -9,11 +9,8 @@ using Minerva.Radar;
 namespace Minerva.Windows;
 
 /// <summary>
-/// A game-free radar sandbox for testing the renderer and the auto-dodge solver without a duty.
-/// Draws every AOE shape type on a synthetic arena, lets you click to move the player, and runs the
-/// real <see cref="ArenaPathfinder"/> live so you can watch the dodge target react as you step into
-/// and out of danger. This exercises the exact <see cref="ImGuiArena"/> + <see cref="AIHints"/> code
-/// the in-game radar uses.
+/// A radar sandbox that needs no game: every AOE shape on a synthetic arena, a player moved by clicking, and the
+/// real <see cref="ArenaPathfinder"/> and <see cref="ImGuiArena"/>.
 /// </summary>
 public sealed class DebugRadarWindow : Window, IDisposable
 {
@@ -80,7 +77,6 @@ public sealed class DebugRadarWindow : Window, IDisposable
             ImGui.Checkbox(this.aoes[i].Label, ref this.aoes[i].Enabled);
         }
 
-        // build the frame's danger set
         var bounds = this.MakeBounds();
         var spin = (this.time * 40f).Degrees();
         var hints = new AIHints { Center = this.center, Bounds = bounds, PlayerPosition = this.player };
@@ -98,7 +94,6 @@ public sealed class DebugRadarWindow : Window, IDisposable
         var now = DateTime.UtcNow;
         var solve = ArenaPathfinder.Solve(hints, now, horizonSeconds: 1f);
 
-        // canvas
         var topLeft = ImGui.GetCursorScreenPos();
         var avail = ImGui.GetContentRegionAvail();
         var side = MathF.Max(64f, MathF.Min(avail.X, avail.Y - 4f));
@@ -117,18 +112,15 @@ public sealed class DebugRadarWindow : Window, IDisposable
         this.arena.Bounds = bounds;
         this.arena.Begin(topLeft, size);
 
-        // danger zones
         foreach (var (shape, origin, rot) in active)
             this.arena.ZoneShape(shape, origin, rot, Colors.AOE);
 
         this.arena.DrawBoundary();
 
-        // a "boss" at center + the player
         this.arena.ActorMarker(this.center, spin, 3f, Colors.Enemy);
         var inDanger = hints.InImminentDanger(this.player, now.AddSeconds(1));
         this.arena.ActorMarker(this.player, default, 0.5f, inDanger ? Colors.Danger : Colors.PC);
 
-        // dodge guidance
         if (this.autoDodge && solve.NeedToMove && solve.Found)
         {
             this.arena.AddLine(this.player, solve.Target, Colors.Safe, 3f);
@@ -138,7 +130,6 @@ public sealed class DebugRadarWindow : Window, IDisposable
 
         this.arena.End(); // release the canvas clip before drawing widgets outside it
 
-        // status line
         var status = !solve.NeedToMove ? "SAFE — hold position"
             : solve.Found ? $"DODGE to [{solve.Target.X:f0}, {solve.Target.Z:f0}]"
             : "NO SAFE SPOT";

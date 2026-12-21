@@ -1,12 +1,7 @@
-// Written from two recordings of one pull (Korha and Saar, 2026-10-11, a wipe); BossmodReborn has no module for this
-// dungeon. Every shape here is measured from who was hit and who was not, not read off a datasheet.
-//
-// Not handled:
-//  - The doors. Ruinous Omen has to be answered by opening a matching pair of the eight Diabolical Gates on the wall,
-//    and that pull opened none, so nothing is known about which doors match or what an opened one shows. The cast is
-//    announced and the doors are left to the humans.
-//  - Camisado (the tank's hit) and Noctoshield: nothing to stand out of.
-//  - Where on the wall an orb is best left. One beside a door will be in the way of whoever has to open it.
+// Lost City of Amdapor, Diabolos. Hand-written from one pull; BossmodReborn has no module for this dungeon.
+// The shapes are measured from who was hit, not read off the sheet.
+// Not covered: Ruinous Omen's doors (a matching pair of the eight gates must be opened; which pair is unknown),
+// Camisado, Noctoshield.
 using System;
 using System.Collections.Generic;
 using Minerva;
@@ -38,13 +33,8 @@ sealed class Nightmare(ModuleBase module) : Components.RaidwideCast(module, (uin
 sealed class RuinousOmen(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.RuinousOmen, "Open a matching pair of doors");
 
 /// <summary>
-/// The orb is left where the marked player stands when the cast ends, and it never goes away. Both orbs of the
-/// recorded pull were dropped at the boss's feet, which is the one place it must not be: Ultimate Terror's only clear
-/// ground is the eight yalms around the boss, and an orb there pulses over all of it. So the marked player carries it
-/// out, far enough that the orb's circle and that hole do not touch.
-/// <para>1.7s is about ten yalms of running, so someone marked in melee range leaves it short of that. Ten yalms out
-/// still frees most of the hole, and the zone is real danger rather than an assigned spot so that the run starts at
-/// once and costs a cast: an orb in the middle is paid for all fight.</para>
+/// The orb stays for good where the marked player stands when the cast ends, so it is carried clear of Ultimate
+/// Terror's safe hole round the boss. A danger zone, not an assigned spot, so that the run starts at once.
 /// </summary>
 sealed class Graviball(ModuleBase module) : ModuleComponent(module)
 {
@@ -89,8 +79,7 @@ sealed class Graviball(ModuleBase module) : ModuleComponent(module)
 }
 
 /// <summary>
-/// Each orb pulses on its own clock with no cast bar: 5.0s and 4.9s after appearing, then every 15.0-15.3s. Both
-/// numbers are taken a little short, and a pulse that is late stays due until it is seen.
+/// Each orb pulses with no cast bar: about 5s after appearing, then every 15.0-15.3s. Both are taken a little short.
 /// </summary>
 sealed class CriticalGravity(ModuleBase module) : Components.GenericAOEs(module)
 {

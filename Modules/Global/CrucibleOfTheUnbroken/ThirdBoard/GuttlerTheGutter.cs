@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -115,8 +114,7 @@ sealed class AutoAttack(ModuleBase module) : Components.Cleave(module, (uint)AID
         }
     }
 
-    // The boss swings at the beastmaster about half the time (all 12 runs, 2026-10-31); standing beside the familiar,
-    // the swing cleaved it too. Stand off the familiar's side instead (the user).
+    // The boss swings at the beastmaster about half the time: stand off the familiar's side so it is not cleaved too.
     protected override bool AvoidOwnPet => true;
 }
 
@@ -125,8 +123,7 @@ sealed class GluttonousGoring(ModuleBase module) : Components.SimpleAOEs(module,
 sealed class MoltenMetalBaitAOE(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.MoltenMetalBaitCircle, 6.0f);
 
 // TODo confirm aoe damage size - its a flare - last checks: 30.0f - ~600 damage, 35.0f - ~464 damage, test going further out again
-// It reaches the whole floor and falls off with distance (Korha took it in 20 of 29 recorded casts, 698 on average,
-// 2026-10-31): drawn and dodged as before, and announced as a raidwide so a rotation plugin hears it coming.
+// Reaches the whole floor and falls off with distance: drawn, and announced as a raidwide.
 sealed class BeastlyFlare(ModuleBase module) : Components.ProximityAOEs(module, (uint)AID.BeastlyFlare, 35.0f);
 sealed class GluttonousGutting(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.GluttonousGutting, new AOEShapeRect(50.0f, 20.0f));
 
@@ -229,9 +226,8 @@ sealed class OverpoweringPoint(ModuleBase module) : Components.GenericAOEs(modul
     {
         if (spell.Action.ID == (uint)AID.OverpoweringPoint)
         {
-            // The line's direction is fixed when the boss cast resolves, 4.9s in, though its bar says 8.1s (recordings,
-            // 2026-10-31). These guides are timed to that, not immediate: untimed, the dodge ran out of them at once and
-            // into two Life Claim crosses going off 2s later, and Korha died.
+            // The line's direction is fixed when the boss cast resolves, 4.9s in, though its bar says 8.1s. Timed to
+            // that: untimed, the dodge runs out at once and into whatever goes off next.
             var aim = Module.CastFinishAt(spell, -3.2d);
             aoes.Add(new(cone, Module.Center, Angle.AnglesCardinals[0], aim));
             aoes.Add(new(cone, Module.Center, Angle.AnglesCardinals[3], aim));

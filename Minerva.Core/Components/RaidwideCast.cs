@@ -1,36 +1,19 @@
 namespace Minerva.Components;
 
-/// <summary>
-/// Shows a raid-wide advisory while any of the given casts is in progress — for unavoidable
-/// party damage that has no dodge, just a "mitigate/heal" cue. No arena drawing.
-/// </summary>
+/// <summary>A raid-wide advisory while any of the given casts is in progress: unavoidable party damage with no dodge.</summary>
 public class RaidwideCasts(ModuleBase module, uint[] aids, string hint = "Raidwide") : ModuleComponent(module)
 {
     public readonly uint[] AIDs = aids;
     public readonly string Hint = hint;
     protected int active;
 
-    /// <summary>
-    /// Who is currently casting one of the watched actions. Kept alongside the counter because a count
-    /// cannot answer "which one" — a fight where two helpers cast the same raidwide needs to suppress the
-    /// second hint, and that is a question about identity, not quantity.
-    /// </summary>
+    /// <summary>Who is currently casting one of the watched actions.</summary>
     public readonly List<Actor> Casters = [];
 
-    /// <summary>
-    /// Whether a watched cast is in flight.
-    ///
-    /// <para>BossmodReborn gets this by deriving <c>RaidwideCast</c> from <c>CastHint</c>; Minerva's
-    /// hierarchy roots at <see cref="ModuleComponent"/> instead, so it is defined here. Read off
-    /// <see cref="Casters"/> rather than the <c>active</c> counter beside it: the counter is decremented on
-    /// cast end and can be nudged by a subclass, while the list is the identity record — and a raidwide the
-    /// AI still thinks is live is a mitigation held for nothing.</para>
-    /// </summary>
-    /// <summary>The action this component watches, under BossmodReborn's name for it. Reads the first of
-    /// <see cref="AIDs"/>: the multi-action form has no single answer, and every module asking for this is
-    /// the single-action case.</summary>
+    /// <summary>BossmodReborn's name for the watched action: the first of <see cref="AIDs"/>.</summary>
     public uint WatchedAction => this.AIDs.Length != 0 ? this.AIDs[0] : 0u;
 
+    /// <summary>Read off <see cref="Casters"/> rather than the <c>active</c> counter, which a subclass can nudge.</summary>
     public bool Active => this.Casters.Count != 0;
 
     public override void OnCastStarted(Actor caster, ActorCastInfo cast)
@@ -56,8 +39,7 @@ public class RaidwideCasts(ModuleBase module, uint[] aids, string hint = "Raidwi
             hints.Add(this.Hint);
     }
 
-    // Predicted raidwide damage on the whole party, as BossmodReborn's RaidwideCast records it. The port had
-    // dropped this, so Minerva.Hints.SecondsUntilRaidwide never saw a single raidwide cast (2026-10-26).
+    // Predicted raidwide damage on the whole party, as BossmodReborn's RaidwideCast records it.
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         foreach (var caster in this.Casters)
@@ -70,9 +52,8 @@ public class RaidwideCasts(ModuleBase module, uint[] aids, string hint = "Raidwi
 public class RaidwideCast(ModuleBase module, uint aid, string hint = "Raidwide") : RaidwideCasts(module, [aid], hint);
 
 /// <summary>
-/// Unavoidable instant raidwide expected at <see cref="Activation"/>: a global "mitigate/heal" cue is
-/// shown once armed until the AOE resolves. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
-/// Minerva omits BMR's predicted-damage AI weighting (there is nothing to dodge).
+/// Unavoidable instant raidwide expected at <see cref="Activation"/>.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class RaidwideInstant(ModuleBase module, uint aid, double delay = default, string hint = "Raidwide") : CastCounter(module, aid)
 {
@@ -150,19 +131,16 @@ public class RaidwideCastsDelay(ModuleBase module, uint[] aidsVisual, uint[] aid
     }
 }
 
-/// <summary>
-/// Generic per-actor hint while a specific cast is up — e.g. an interruptible or tankbuster cue.
-/// </summary>
+/// <summary>A hint while a specific cast is up, such as an interruptible or tankbuster cue.</summary>
 public class CastHint(ModuleBase module, uint aid, string hint, bool showCastTimeLeft = false) : CastCounter(module, aid)
 {
     public readonly string Hint = hint;
 
-    /// <summary>Actors currently casting the watched action. Subclasses read this to reach the cast target.</summary>
+    /// <summary>Actors currently casting the watched action.</summary>
     public readonly List<Actor> Casters = [];
 
     protected int active => this.Casters.Count;
 
-    /// <summary>Whether the watched cast is in progress right now.</summary>
     public bool Active => this.Casters.Count != 0;
 
     public override void OnCastStarted(Actor caster, ActorCastInfo cast)
@@ -183,13 +161,7 @@ public class CastHint(ModuleBase module, uint aid, string hint, bool showCastTim
             hints.Add(this.Hint);
     }
 
-    /// <summary>
-    /// What this cast does to whoever it lands on, or <c>None</c> to record nothing.
-    ///
-    /// <para>Set by <see cref="SingleTargetCast"/> and friends, which mean "aimed at one person" — a
-    /// tankbuster in all but name. Left <c>None</c> by the plain hint components, whose casts are anything
-    /// from an interruptible add spell to a phase transition.</para>
-    /// </summary>
+    /// <summary>What this cast does to whoever it lands on, or <c>None</c> to record nothing.</summary>
     protected virtual AIHints.PredictedDamageType DamageType => AIHints.PredictedDamageType.None;
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
@@ -197,9 +169,7 @@ public class CastHint(ModuleBase module, uint aid, string hint, bool showCastTim
         if (this.DamageType == AIHints.PredictedDamageType.None)
             return;
 
-        // The party slot matters as much as the timing. "A buster lands in 6s" tells a rotation to
-        // mitigate; "a buster lands in 6s ON THIS PERSON" is what a tank swap is decided from, and the
-        // second is only a bitmask more work than the first.
+        // The target's party slot goes in the mask: a tank swap is decided from who the buster lands on.
         foreach (var caster in this.Casters)
         {
             var cast = caster.CastInfo;
@@ -242,17 +212,14 @@ public class CastHints(ModuleBase module, uint[] aids, string hint, bool showCas
 
 /// <summary>
 /// Advises interrupting/stunning a specific cast while it is in progress. Ported from BossmodReborn's
-/// CastInterruptHint (BSD-3; see THIRD-PARTY-NOTICES.txt); Minerva shows only the global text cue (its
-/// auto-dodge does not issue interrupt/stun actions).
+/// CastInterruptHint (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class CastInterruptHint(ModuleBase module, uint aid, bool canBeInterrupted = true, bool canBeStunned = false, string hintExtra = "", bool showNameInHint = false) : CastHint(module, aid, BuildHint(canBeInterrupted, canBeStunned, hintExtra))
 {
     public readonly bool CanBeInterrupted = canBeInterrupted;
     public readonly bool CanBeStunned = canBeStunned;
 
-    // Marks the caster for a rotation plugin to interrupt or stun, as BossmodReborn's does. The port kept only the text
-    // cue, so Minerva.Hints.TargetsToInterrupt and TargetsToStun came back empty for all 71 modules that use this (Ymir's
-    // Dreadwash, Administrator's Confound among them); only the ones setting the flags by hand were heard.
+    // Marks the caster for a rotation plugin to interrupt or stun, as BossmodReborn's does.
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         base.AddAIHints(slot, actor, assignment, hints);
@@ -280,8 +247,7 @@ public class CastInterruptHint(ModuleBase module, uint aid, bool canBeInterrupte
     }
 }
 
-/// <summary>A single-target cast cue (e.g. a tankbuster) — a hint with a default label. Mirrors BMR's
-/// <c>SingleTargetCast</c> so ported modules using it compile unchanged.</summary>
+/// <summary>A single-target cast cue (e.g. a tankbuster). Mirrors BMR's <c>SingleTargetCast</c>.</summary>
 public class SingleTargetCast(ModuleBase module, uint aid, string hint = "Tankbuster") : CastHint(module, aid, hint)
 {
     protected override AIHints.PredictedDamageType DamageType => AIHints.PredictedDamageType.Tankbuster;
@@ -297,8 +263,7 @@ public class SingleTargetCastDelay(ModuleBase module, uint actionVisual, uint ac
     public readonly double Delay = delay;
 }
 
-/// <summary>Delayable single-target cast cue. Minerva has no predicted-damage AI, so this behaves like
-/// <see cref="SingleTargetCast"/>. Mirrors BMR's <c>SingleTargetDelayableCast</c> (BSD-3).</summary>
+/// <summary>Delayable single-target cast cue. Mirrors BMR's <c>SingleTargetDelayableCast</c> (BSD-3).</summary>
 public class SingleTargetDelayableCast(ModuleBase module, uint aid, string hint = "Tankbuster") : SingleTargetCastDelay(module, aid, aid, default, hint);
 
 /// <summary>Multi-AID form of <see cref="SingleTargetDelayableCast"/>. Mirrors BMR's <c>SingleTargetDelayableCasts</c> (BSD-3).</summary>
@@ -306,12 +271,11 @@ public class SingleTargetDelayableCasts(ModuleBase module, uint[] aids, string h
 
 /// <summary>
 /// Unavoidable single-target damage initiated by some custom condition and landing after a delay.
-/// Subclasses fill <see cref="Targets"/>. The predicted damage is recorded for modules and analysis;
-/// Minerva does not time mitigation off it. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// Subclasses fill <see cref="Targets"/>. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class SingleTargetInstant(ModuleBase module, uint aid, double delay = default, string hint = "Tankbuster", AIHints.PredictedDamageType damageType = AIHints.PredictedDamageType.Tankbuster) : CastCounter(module, aid)
 {
-    public readonly double Delay = delay; // visual cast end -> cast event
+    public readonly double Delay = delay; // from the visual cast's end to the cast event
     public readonly string Hint = hint;
     public readonly List<(int slot, DateTime activation, ulong instanceID, Actor caster, Actor target)> Targets = [];
 
@@ -383,9 +347,8 @@ public class SingleTargetEventDelay(ModuleBase module, uint actionVisual, uint a
 }
 
 /// <summary>
-/// Unavoidable instant raidwide announced by an NPC yell. NOTE: Minerva has no NpcYell packet hook yet
-/// (category 455 is a PacketID, not an ActorControl category), so <see cref="OnActorNpcYell"/> never
-/// fires and this component is inert until that hook lands. Ported from BossmodReborn (BSD-3).
+/// Unavoidable instant raidwide announced by an NPC yell. Inert: Minerva has no NpcYell packet hook yet, so
+/// <see cref="OnActorNpcYell"/> never fires. Ported from BossmodReborn (BSD-3).
 /// </summary>
 public class RaidwideAfterNPCYell(ModuleBase module, uint aid, uint npcYellID, double delay, string hint = "Raidwide") : RaidwideInstant(module, aid, delay, hint)
 {

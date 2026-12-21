@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -181,9 +180,8 @@ sealed class EchoOfTheLost(ModuleBase module) : Components.SimpleAOEs(module, (u
 
 sealed class EchoOfTheLostCone(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.EchoOfTheLost1, new AOEShapeCone(100f, 45f.Degrees()));
 
-// The cone above is BossmodReborn's estimate. Nagumo's KodakkuAssist script (2026-11-24) draws the swipe as half the
-// arena instead, turned 75 degrees to the side of the raised arm: left for 16739, right for 16740. Neither has been
-// seen in a recording, so both are forbidden; the far side from the arm is clear of both.
+// Nagumo's KodakkuAssist script draws the swipe as half the arena, turned 75 degrees to the raised arm's side.
+// Neither that nor BossmodReborn's cone above has been seen in a recording, so both are forbidden.
 sealed class EchoOfTheLostHalfRight(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.EchoOfTheLost, new AOEShapeCone(100f, 90f.Degrees(), -75f.Degrees()));
 sealed class EchoOfTheLostHalfLeft(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.EchoOfTheLost1, new AOEShapeCone(100f, 90f.Degrees(), 75f.Degrees()));
 

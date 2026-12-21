@@ -1,35 +1,22 @@
 namespace Minerva;
 
 /// <summary>
-/// A geometric operand used to compose custom arenas / AOEs (see <see cref="ArenaBoundsCustom"/> and
-/// <see cref="AOEShapeCustom"/>). Unlike <see cref="AOEShape"/> these carry absolute world positions and
-/// are combined by union/difference. Ported to match BossmodReborn's <c>Shape</c> family (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt) so module arena definitions paste in unchanged. Minerva computes containment
-/// analytically (no polygon clipper), so hit-testing is exact while the drawn outline of a boolean
-/// combination is approximate (each operand is drawn separately).
+/// A piece of a custom arena or AOE (<see cref="ArenaBoundsCustom"/>, <see cref="AOEShapeCustom"/>), in absolute
+/// world positions. Ported to match BossmodReborn's <c>Shape</c> family (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public abstract class Shape
 {
     /// <summary>
-    /// This shape as a polygon relative to <paramref name="center"/>, for boolean composition. The contour
-    /// is already a polygon approximation for curves, so this is exact to the same tessellation the shape
-    /// hit-tests against — a clipped arena cannot disagree with the shape it was built from.
+    /// This shape as a polygon relative to <paramref name="center"/>. Every outline goes round the same way: the
+    /// clipper unions by winding number, and operands wound opposite ways cancel where they overlap.
     /// </summary>
-    /// <remarks>
-    /// Every outline goes round the same way. The clipper unions by winding number, so two overlapping operands
-    /// wound opposite ways cancel where they overlap: a rectangle laid across a circle came out as a hole in it.
-    /// Until 2026-11-21 each shape's outline went in as written, and 15 of the 468 ported custom floors had a
-    /// combined polygon that disagreed with <see cref="Contains"/> by more than 2% of the floor.
-    /// </remarks>
     public virtual RelSimplifiedComplexPolygon ToPolygon(WPos center)
         => new([new RelPolygonWithHoles(Wound(this.Contour(center), true))]);
 
-    /// <summary>The loop, reversed if it does not go round the way asked: <paramref name="positive"/> for an outline,
-    /// the other way for a hole in it.</summary>
-    /// <remarks>A closing point that repeats the first is dropped. The round shapes' outlines end where they began,
-    /// which is right for drawing a closed line, and as a polygon is an edge of no length: where the two ends differed
-    /// by rounding the clipper returned it as a second piece with no area, and where it sat at the top of the outline
-    /// (every circle and regular polygon) the boundary index threw building its rows.</remarks>
+    /// <summary>
+    /// The loop, reversed if needed: <paramref name="positive"/> for an outline, the other way for a hole. A closing
+    /// point that repeats the first is dropped, since an edge of no length breaks the clipper and the boundary index.
+    /// </summary>
     protected static List<WDir> Wound(List<WDir> loop, bool positive)
     {
         if (loop.Count > 3 && (loop[^1] - loop[0]).LengthSq() < 1e-6f)
@@ -42,10 +29,7 @@ public abstract class Shape
         return loop;
     }
 
-    /// <summary>A ring as a polygon: the outer circle with the inner one cut out of it. The outline alone
-    /// (<see cref="ContourWorld"/>, which is what gets drawn) is the outer circle, and built from that the ring was a
-    /// disc: Forgiven Treachery's floor had no hole in the middle, the radar painted zones across it, and the floor
-    /// pulled in from it counted the hole as ground (2026-11-21).</summary>
+    /// <summary>A ring as a polygon with its hole cut out: built from its drawn outline alone it is a disc (Forgiven Treachery's floor).</summary>
     protected RelSimplifiedComplexPolygon RingPolygon(WPos center, WPos ringCenter, float innerRadius, Angle from, int segments)
     {
         var ring = new RelPolygonWithHoles(Wound(this.Contour(center), true));
@@ -62,18 +46,13 @@ public abstract class Shape
 
     protected const int Segments = 60;
 
-    /// <summary>Is the absolute world point inside this shape?</summary>
     public abstract bool Contains(WPos p);
 
-    /// <summary>Closed outline of this shape in absolute world space (for drawing).</summary>
     public abstract IReadOnlyList<WPos> ContourWorld();
 
     /// <summary>
-    /// Signed distance to this shape's boundary — negative inside. The auto-dodge samples this once per grid
-    /// cell per forbidden zone, so the default (walking the contour polygon) is a last resort: a donut
-    /// segment's contour is 120 points, and thirteen of them across a 40x40 grid is over two million edge
-    /// tests per solve. Shapes that can answer analytically should override it, and the ones the dodge meets
-    /// most — circles and the ring segments a line-of-sight safe zone is built from — do.
+    /// Signed distance to the boundary, negative inside. The default walks the contour and is slow: the dodge samples
+    /// this per grid cell, so override it where an exact answer exists.
     /// </summary>
     public virtual float SignedDistance(WPos p)
     {
@@ -171,12 +150,8 @@ public class Rectangle(WPos center, float halfWidth, float halfHeight, Angle rot
     public readonly WPos Center = center;
 
     /// <summary>
-    /// Half-extents, mutable as BossmodReborn has them: a fight that breaks its floor collapses a tile by
-    /// zeroing these rather than rebuilding the shape list.
-    ///
-    /// <para><see cref="Contains"/> and <see cref="ContourWorld"/> recompute from them every call, so a
-    /// mutation takes effect immediately HERE. Anything that cached a polygon built from this shape —
-    /// <c>ArenaBounds</c> does — must be rebuilt by the caller; the shape cannot tell it to.</para>
+    /// Mutable, as in BossmodReborn: a fight that breaks its floor zeroes these. A polygon cached from this shape
+    /// (<c>ArenaBounds</c> keeps one) must then be rebuilt by the caller.
     /// </summary>
     public float HalfWidth = halfWidth;
 
@@ -222,7 +197,6 @@ public sealed class Cross(WPos center, float length, float halfWidth, Angle rota
 
     public override IReadOnlyList<WPos> ContourWorld()
     {
-        // 12-vertex plus-sign outline
         var l = this.Length;
         var w = this.HalfWidth;
         WDir[] local =
@@ -247,12 +221,7 @@ public sealed class Polygon(WPos center, float radius, int edges, Angle rotation
 
     private WPos[]? vertices;
 
-    /// <summary>
-    /// Built once and kept: the shape cannot change, and the pathfinder asks <see cref="Contains"/> for
-    /// every cell of the grid on every rung of every frame. Rebuilding meant 128 sine-cosine pairs and a
-    /// kilobyte of garbage per cell test -- 4 microseconds against a circle's 0.01, which is why a
-    /// critical engagement (whose arena is always a many-sided polygon) solved in 48ms and ran at 15fps.
-    /// </summary>
+    /// <summary>Built once: the pathfinder asks <see cref="Contains"/> for every grid cell every frame.</summary>
     private WPos[] Vertices()
     {
         if (this.vertices != null)
@@ -277,14 +246,7 @@ public sealed class PolygonCustom(WPos[] vertices) : Shape
     public override IReadOnlyList<WPos> ContourWorld() => this.Vertices;
 }
 
-/// <summary>
-/// A polygon given as offsets from a centre rather than as world points.
-///
-/// <para>The form a clipped or shadow-cast polygon comes back in — <c>RelSimplifiedComplexPolygon</c>
-/// works in arena-relative space, so anything derived from it (a line-of-sight visibility region, a
-/// carved-out floor) is naturally relative. Converted to world points against <paramref name="origin"/>
-/// on construction so the rest of the shape machinery, which is world-space, needs no special case.</para>
-/// </summary>
+/// <summary>A polygon given as offsets from <c>origin</c>: the form a clipped polygon comes back in.</summary>
 public sealed class PolygonCustomRel : Shape
 {
     public readonly WDir[] Vertices;
@@ -370,11 +332,7 @@ public class DonutSegment(WPos center, float innerRadius, float outerRadius, Ang
         return pts;
     }
 
-    /// <summary>
-    /// Analytic signed distance. Inside the wedge the nearest boundary is one of the two arcs, so the answer
-    /// is purely radial; outside it, the nearest boundary is one of the two straight edges. Both are O(1),
-    /// which is what keeps a line-of-sight safe zone — thirteen of these unioned — solvable every frame.
-    /// </summary>
+    /// <summary>Exact and constant-time: a line-of-sight safe zone is a union of these, solved every frame.</summary>
     public override float SignedDistance(WPos p)
     {
         var v = p - this.Center;
@@ -388,8 +346,7 @@ public class DonutSegment(WPos center, float innerRadius, float outerRadius, Ang
 
         if (off <= half)
         {
-            // Inside the wedge every boundary is a candidate, not just the two arcs: near an edge the closest
-            // way out is sideways. Both terms are negative in here, so the nearest boundary is the larger.
+            // Near an edge the closest way out is sideways. Both terms are negative here, so the nearer is the larger.
             var toEdge = -dist * MathF.Sin(half - off);
             return MathF.Max(radial, toEdge);
         }
@@ -401,13 +358,7 @@ public class DonutSegment(WPos center, float innerRadius, float outerRadius, Ang
     }
 }
 
-/// <summary>
-/// A donut segment tessellated with an explicit <paramref name="edges"/> count.
-/// <para>Arenas built from boolean operations use it so the polygon they clip against carries exactly the
-/// vertices the fight's geometry needs. Minerva's <see cref="DonutSegment"/> already tessellates at a fixed
-/// resolution, so <paramref name="edges"/> is currently advisory — a segment asking for more detail than
-/// that gets the default. Worth revisiting if a clipped arena ever visibly cuts a corner.</para>
-/// </summary>
+/// <summary><paramref name="edges"/> is ignored: <see cref="DonutSegment"/> tessellates at a fixed resolution.</summary>
 public sealed class DonutSegmentV(WPos center, float innerRadius, float outerRadius, Angle centerDir, Angle halfAngle, int edges)
     : DonutSegment(center, innerRadius, outerRadius, centerDir - halfAngle, centerDir + halfAngle);
 
@@ -415,7 +366,6 @@ public sealed class DonutSegmentV(WPos center, float innerRadius, float outerRad
 public sealed class DonutSegmentHA(WPos center, float innerRadius, float outerRadius, Angle centerDir, Angle halfAngle)
     : DonutSegment(center, innerRadius, outerRadius, centerDir - halfAngle, centerDir + halfAngle);
 
-/// <summary>An axis-aligned-or-rotated ellipse.</summary>
 public sealed class Ellipse(WPos center, float halfWidth, float halfHeight, int edges, Angle rotation = default) : Shape
 {
     public readonly WPos Center = center;

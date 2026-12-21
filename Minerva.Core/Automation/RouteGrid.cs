@@ -1,15 +1,9 @@
 namespace Minerva;
 
 /// <summary>
-/// A walkable-cost map of the arena, built once per solve, answering "what does it actually cost to get
-/// there" instead of "how far away is it in a straight line".
-/// <para>Straight-line distance is a fine tiebreak on open ground and a lie anywhere else. Told to hide
-/// behind a boulder, a nearest-cell solver picks the safe wedge with the smallest euclidean distance and
-/// steers at it — through the boulder casting the wedge, because nothing in the scoring knows the rock is
-/// there. Costing a route rather than a displacement is what makes "go round it" expressible at all.</para>
-/// <para>Obstacles are impassable; imminent danger is passable at a penalty, because it usually has to be.
-/// Line-of-sight mechanics forbid everything except a few shadows, so reaching the next shadow across open
-/// ground is normal and correct — but only when there is no safer way round.</para>
+/// A walkable-cost map of the arena, built once per solve: what it costs to get somewhere, not how far it is in a
+/// straight line. Obstacles are impassable; imminent danger is passable at a penalty, since reaching the next
+/// shadow of a line-of-sight mechanic means crossing it.
 /// </summary>
 public sealed class RouteGrid
 {
@@ -17,25 +11,15 @@ public sealed class RouteGrid
     /// High enough to go the long way when one exists, finite so that crossing is still possible.</summary>
     public const float DangerStepPenalty = 6f;
 
-    /// <summary>
-    /// What a step costs through ground that will have fired before the character can get across it.
-    /// Crossing a telegraph is a normal thing to do -- it fires in four seconds and the walk takes one --
-    /// and <see cref="DangerStepPenalty"/> prices that. Crossing one that fires while you are still in it
-    /// is not a detour, it is the hit: Pallmagia, 2026-09-06, the escape from a 30-yalm circle ran straight
-    /// through a cone with 0.7s left on it, because six yalms of penalty was cheaper than going round.
-    /// </summary>
+    /// <summary>What a step costs through ground that will have fired before the character is across it: that is
+    /// the hit, not a detour (Pallmagia).</summary>
     public const float LethalStepPenalty = 1000f;
 
     /// <summary>
-    /// <see cref="LethalStepPenalty"/> once for every zone over the cell. A cell under two things that will both
-    /// hit is worse than a cell under one. Priced flat, they were equal: escaping a breath cone that fires
-    /// before the walk ends makes every cell of the escape lethal, and cutting through a standing haze inside
-    /// that cone then cost nothing extra (Claret Dragon, 2026-09-14).
-    /// <para>Ground already live counts once however many such zones overlap, and only half where the cell is in its
-    /// safety-margin ring rather than inside it. Wyvern Piece, 2026-10-22: Korha twice took Burns -- a damage over
-    /// time she could not heal through -- crossing a Liquid Hell pool 1.6-2.2y from its centre. Every live zone over
-    /// the cell counted in full, the margin ring included, so the rim of a pool cost what its middle did and two pools
-    /// meeting cost double, and a forced crossing went through the middle of one pool rather than where they meet.</para>
+    /// <see cref="LethalStepPenalty"/> once for every zone over the cell, so cutting through a standing haze inside
+    /// a breath cone costs extra (Claret Dragon). Ground already live counts once however many zones overlap, and
+    /// half in its margin ring, so a forced crossing goes where two pools meet rather than through the middle of
+    /// one (Wyvern Piece's Liquid Hell).
     /// </summary>
     private float LethalPenalty(int c)
     {
@@ -52,14 +36,12 @@ public sealed class RouteGrid
     /// <summary>How much dearer a step that walks into a hit is than any other lethal step (see <see cref="Flood"/>).</summary>
     private const float HitMultiplier = 10f;
 
-    /// <summary>Slack on the arrival estimate, in seconds: the route is a grid path and the character
-    /// accelerates, so a cell is only counted as crossed in time with a little room to spare.</summary>
+    /// <summary>Slack on the arrival estimate, in seconds: the route is a grid path and the character accelerates.</summary>
     private const float ArrivalSlack = 0.3f;
 
     private const float Diagonal = 1.41421356f;
 
-    /// <summary>How far outside the arena, in yalms, the grid still reaches for a character standing there. Further
-    /// out is someone arriving, not someone who stepped over the edge, and routing them would mean a huge grid.</summary>
+    /// <summary>How far outside the arena, in yalms, the grid still reaches for a character standing there.</summary>
     private const float MaxOutsideReach = 10f;
 
     private readonly WPos origin;   // world position of cell (0,0)
@@ -99,16 +81,10 @@ public sealed class RouteGrid
     {
     }
 
-    /// <param name="now">When the solve is happening, so a cell's danger can be compared with the time it
-    /// takes to walk there.</param>
-    /// <param name="moveSpeed">Yalms per second; zero disables the arrival check entirely.</param>
-    /// <param name="liveBy">The real time now. <paramref name="now"/> is the solve's, which a clearance lead moves ahead
-    /// of the clock; a zone that goes off by this is live ground rather than a telegraph still to fire (see
-    /// <see cref="WalksIntoAHit"/>). Defaults to <paramref name="now"/>.</param>
-    /// <param name="floodLimit">How far from the player, in yalms along the route, the search goes on; ground past it
-    /// is unreachable to this grid. The search is nearly all of what a grid costs and it covers the whole floor: on the
-    /// 51y floor of an open-field boss 7ms a grid, three to five grids a solve, a solve every frame the toon is in danger
-    /// (Provenance Watcher, 2026-12-12: 27-40ms a frame on Miso'rry's client, frames of 46ms turned to 95ms).</param>
+    /// <param name="moveSpeed">Yalms per second; zero disables the arrival check.</param>
+    /// <param name="liveBy">The real time, where <paramref name="now"/> is the solve's, ahead of it by the clearance
+    /// lead: a zone gone off by this is live ground, not a telegraph. Defaults to <paramref name="now"/>.</param>
+    /// <param name="floodLimit">How far along the route, in yalms, the search goes; ground past it is unreachable.</param>
     public RouteGrid(AIHints hints, DateTime deadline, WPos player, float cellSize, float margin, DateTime now, float moveSpeed, DateTime liveBy = default, float floodLimit = float.MaxValue)
     {
         this.floodLimit = floodLimit;
@@ -155,18 +131,14 @@ public sealed class RouteGrid
                 this.pending |= 1ul << Math.Min(k, 63);
         }
 
-        // The arena does not change between rungs or between frames, so the floor is rasterised once per
-        // shape and kept on the bounds itself, the way BossmodReborn keeps its pathfinding map. It was
-        // costing a full pass of point-in-polygon over the grid on each of the four grids a solve builds.
+        // The floor is rasterised once per shape and kept on the bounds itself.
         hints.Bounds.CopyOutsideMask(center, this.origin, this.cell, this.w, this.h, this.outside);
         this.brokenSteps = hints.Bounds.BrokenSteps;   // for the grid just asked about; kept by reference, never written
 
-        // Which zones touch which cell is the same for every grid of a solve; only the deadline differs. Measured
-        // once and shared (see AIHints.ZoneTouches) -- it was most of the cost of a solve with many zones up.
+        // Which zones touch which cell is the same for every grid of a solve: measured once and shared.
         var touches = hints.ZoneTouches(this.origin, this.cell, this.w, this.h, margin);
 
-        // Which cells are inside ground already live, the margin not counted: what a step into it is priced on
-        // (LethalPenalty).
+        // Which cells are inside ground already live, the margin not counted (see LethalPenalty).
         var inside = touches != null ? hints.ZoneTouches(this.origin, this.cell, this.w, this.h, 0f) : null;
         if (inside != null)
         {
@@ -210,15 +182,13 @@ public sealed class RouteGrid
 
     public WPos Center(int x, int z) => new(this.origin.X + (x * this.cell), this.origin.Z + (z * this.cell));
 
-    /// <summary>Would a grid built now with these arguments be this one? Within one solve only the floor (a retry on the
-    /// spare bounds) and the obstacles could have changed besides the arguments themselves.</summary>
+    /// <summary>Would a grid built now with these arguments be this one?</summary>
     internal bool BuiltFor(AIHints hints, DateTime deadline, WPos player, float cellSize, float margin, DateTime now, float moveSpeed, DateTime liveBy, float floodLimit = float.MaxValue)
         => this.floodLimit == floodLimit && ReferenceEquals(this.hints, hints) && ReferenceEquals(this.builtBounds, hints.Bounds) && this.builtObstacles == hints.TemporaryObstacles.Count
             && this.builtDeadline == deadline && this.builtPlayer == player && this.cell == cellSize && this.builtMargin == margin
             && this.builtNow == now && this.speed == moveSpeed && this.builtLiveBy == liveBy;
 
-    /// <summary>For each cell outside the floor, how many steps it is from the nearest cell that is not; zero for
-    /// those. A breadth-first flood inward from the floor's own edge.</summary>
+    /// <summary>For each cell outside the floor, how many steps it is from the nearest cell on it; zero for those.</summary>
     private int[] OutsideDepth()
     {
         var n = this.w * this.h;
@@ -260,9 +230,8 @@ public sealed class RouteGrid
         return depth;
     }
 
-    /// <summary>The zones of <paramref name="zoneMask"/> that fire within <paramref name="seconds"/> by the real clock. Not
-    /// <see cref="dangerIn"/> plus the lead: that is clamped at the solve's now, so a zone firing inside the lead would read
-    /// as firing a whole lead away (Abductor, replayed 2026-10-24: a walk through an Aerosnare cone 0.16s from firing).</summary>
+    /// <summary>The zones of <paramref name="zoneMask"/> that fire within <paramref name="seconds"/> by the real clock.
+    /// <see cref="dangerIn"/> will not do: it is clamped at the solve's now (Abductor's Aerosnare cone).</summary>
     private ulong FiringBy(ulong zoneMask, float seconds)
     {
         var firing = 0ul;
@@ -299,38 +268,22 @@ public sealed class RouteGrid
     public bool Blocked(int x, int z) => this.blocked[(z * this.w) + x];
 
     /// <summary>
-    /// Does the route to this cell walk into a telegraph that fires before the character is across it -- one it
-    /// is not already standing in? Leaving a zone about to go off means crossing it, and that is the escape;
-    /// stepping into a different one on the way is the hit. Ground already live (a puddle, a hazard that is
-    /// already out) does not count: that is priced by the route, not refused. See <see cref="Flood"/>.
-    /// <para>By the real clock. A route that is late only by the clearance lead answers <see cref="LateByTheLead"/>.</para>
+    /// Does the route to this cell walk into a telegraph, one the character is not already standing in, that fires
+    /// before it is across? By the real clock. Ground already live does not count: the route prices that.
     /// </summary>
     public bool WalksIntoAHit(int x, int z) => this.intoHit[(z * this.w) + x];
 
-    /// <summary>Does the route to this cell step into a telegraph it is across in real time, but not by the lead's clock?
-    /// Ground for a dodge to take only when nothing reachable is clear by the lead (see ArenaPathfinder.TryNearestSafe).</summary>
+    /// <summary>Does the route to this cell step into a telegraph it is across in real time, but not by the lead's clock?</summary>
     public bool LateByTheLead(int x, int z) => this.intoLate[(z * this.w) + x];
 
-    /// <summary>
-    /// Is this cell off the arena floor?
-    ///
-    /// <para>Distinct from <see cref="Blocked"/> on purpose. The cell the character is standing on is
-    /// force-unblocked below so the flood has somewhere to start -- otherwise a character knocked outside
-    /// could not be routed anywhere at all. That makes it walkable, not standable: without this the search
-    /// happily answers "the nearest safe cell is the one you are on" and the dodge leaves someone stranded
-    /// off the floor, which is what it did.</para>
-    /// </summary>
+    /// <summary>Is this cell off the arena floor? Not the same as <see cref="Blocked"/>: the cell underfoot is
+    /// force-unblocked so the flood can start, which makes it walkable, not standable.</summary>
     public bool Outside(int x, int z) => this.outside[(z * this.w) + x];
 
     public bool Risky(int x, int z) => this.risky[(z * this.w) + x];
 
-    /// <summary>
-    /// How far the character actually walks to reach this cell, in yalms. Infinity when it cannot.
-    /// <para>The route length, not the penalised cost. The penalty exists to choose between routes; letting
-    /// it into the destination score would make a cell that happens to sit past a telegraph look several
-    /// times further away than it is, and every weight tuned against plain distance — goal zones, uptime,
-    /// positionals — would be swamped by it.</para>
-    /// </summary>
+    /// <summary>How far the character walks to reach this cell, in yalms: the route's length, not its penalised cost.
+    /// Infinity when it cannot.</summary>
     public float CostAt(int x, int z)
     {
         var c = this.length[(z * this.w) + x];
@@ -338,13 +291,8 @@ public sealed class RouteGrid
     }
 
     /// <summary>
-    /// The whole route to <paramref name="target"/>, player-exclusive, with every redundant point removed.
-    ///
-    /// <para>A navmesh follower is handed a path and walks it, so it wants the whole thing: give it one point and it walks the straight chord to that point, straight through whatever
-    /// the route was bending around. That is not the follower's fault -- it was told to go there.</para>
-    ///
-    /// <para>String-pulled: from each kept point, skip ahead to the furthest one still reachable in a straight
-    /// line. What survives is the corners. The first corner is also where a mover we steer ourselves aims.</para>
+    /// The whole route to <paramref name="target"/>, player-exclusive, string-pulled down to its corners. The first
+    /// corner is where a mover we steer ourselves aims.
     /// </summary>
     public List<WPos> Route(WPos player, WPos target)
     {
@@ -398,18 +346,10 @@ public sealed class RouteGrid
     }
 
     /// <summary>
-    /// May the route jump straight from <paramref name="from"/> to the path cell <paramref name="toIndex"/>?
-    /// Only if nothing solid is in the way and the straight line costs no more, at the prices the search used,
-    /// than the stretch of path it replaces.
-    /// <para>The simplifier used to ask about walls alone. Danger is not a wall -- it is priced, so the search
-    /// can still cross it when that is the only way -- and so a path that went carefully round a standing
-    /// puddle was handed on as one straight step through it. Cursed Resurgence, 2026-09-13: twice in one pull,
-    /// 2.3 and 4.9 yalms deep. On clean ground the straight line is always the cheaper, so routes shorten
-    /// exactly as before; through danger it is not, so the detour survives.</para>
-    /// <para>Price alone is not enough while escaping ground that fires before the walk ends: then every yalm of
-    /// the path is lethal, and a line trading that ground for a puddle's costs the same. Claret Dragon,
-    /// 2026-09-14, out of a breath cone and 1-2 yalms through a standing haze. So the line may also cross only
-    /// danger the stretch it replaces crosses too (<paramref name="crossed"/>).</para>
+    /// May the route jump straight from <paramref name="from"/> to the path cell <paramref name="toIndex"/>? Only if
+    /// nothing solid is in the way, the line costs no more than the stretch it replaces (or a detour round a puddle
+    /// becomes a step through it: Cursed Resurgence), and it crosses only danger that stretch crosses too
+    /// (<paramref name="crossed"/>; Claret Dragon's haze inside a breath cone).
     /// </summary>
     private bool Shortcut(WPos from, float fromCost, float fromLength, int toIndex, ulong crossed)
     {
@@ -442,18 +382,13 @@ public sealed class RouteGrid
             dearest = MathF.Max(dearest, penalty);
         }
 
-        // One cell of slack at the dearest price the line pays. Sampling a line and stepping a grid disagree by
-        // about a cell, and on lethal ground a cell is a thousand yalms of cost: without this, escaping the
-        // ground underfoot (where the path and the line cross the same danger) was chopped into cell-sized
-        // steps. A real crossing of a puddle is many cells deep and still loses.
+        // One cell of slack at the dearest price the line pays: sampling a line and stepping a grid disagree by about
+        // a cell, which on lethal ground is a thousand yalms of cost.
         return straight <= (this.cost[toIndex] - fromCost) + (this.cell * dearest);
     }
 
-    /// <summary>Does the straight line from <paramref name="from"/> to the path cell <paramref name="toIndex"/> stay on the
-    /// floor itself? The grid knows the floor only at cell centres, so a line it finds walkable can still clip a corner of
-    /// the floor by up to half a cell. Lauda, 2026-11-05 10:35: a leg cut 0.09y into the corner of a notch whose edge is
-    /// fire, and Korha took Burns there. A route kept from frame to frame is held to the same test
-    /// (<see cref="ArenaPathfinder.RouteStaysOnFloor"/>), which such a leg failed.</summary>
+    /// <summary>Does the straight line to the path cell stay on the floor itself? The grid knows the floor only at cell
+    /// centres, so a line it finds walkable can still clip a corner by half a cell (Lauda's notch, edged with fire).</summary>
     private bool StaysOnFloor(WPos from, int toIndex)
         => ArenaPathfinder.RouteStaysOnFloor(this.hints, from, [this.Center(toIndex % this.w, toIndex / this.w)]);
 
@@ -473,28 +408,21 @@ public sealed class RouteGrid
         return true;
     }
 
-    /// <summary>
-    /// Dijkstra outward from the player. A plain queue is not enough — a step into danger costs several
-    /// times a step across clear ground, so cells do not settle in the order they are reached.
-    /// </summary>
+    /// <summary>Dijkstra outward from the player.</summary>
     private void Flood(WPos player)
     {
         if (!this.TryCellOf(player, out var px, out var pz))
             return;
 
-        // standing inside something solid is recoverable: treat the cell we occupy as passable, or the
-        // whole solve returns nothing and the character freezes exactly when it most needs to move
+        // the cell we occupy is passable even inside something solid, or the solve returns nothing
         var start = (pz * this.w) + px;
         this.blocked[start] = false;
         this.cost[start] = 0f;
         this.length[start] = 0f;
         var startZones = this.zones[start];   // what the character is standing in: leaving it is not a new hit
 
-        // ... and what it is only standing beside. A cell holds every zone within the safety margin of it, so a
-        // character a step outside a telegraph has that telegraph among its own, and walking the whole width of it was
-        // "leaving". Elm Gigas, 2026-10-11: Korha stood 0.8y clear of an Ancient Aero line due in a second when another
-        // landed on him, due in three; the way out of the second ran straight across the first, and he was in the
-        // middle of it when it fired. Beside one, stepping into it is the hit, the same as for any other.
+        // ... and what it is only standing beside: a cell holds every zone within the margin of it, but stepping into
+        // one of those is a hit like any other (Elm Gigas: out of one Ancient Aero line across another due sooner).
         var beside = 0ul;
         for (var k = 0; k < Math.Min(this.hints.ForbiddenZones.Count, 63); ++k)
         {
@@ -503,11 +431,8 @@ public sealed class RouteGrid
                 beside |= bit;
         }
 
-        // From outside the floor, outside ground is the way back in and nothing else: each step through it must be
-        // nearer the floor than the last. Priced like floor and walkable in any direction, it was also a way AROUND:
-        // Appalling Behavior, 2026-09-26, Saar stood 0.8y past the 18y floor with a circle about to fire between him and
-        // the safe spot, and the cheapest route ran along the outside at 19-20.5y -- the barrier's ring -- and he
-        // followed it into the barrier.
+        // From outside the floor, each step through outside ground must be nearer the floor than the last, or it is
+        // also a way round, along the barrier's ring (Appalling Behavior).
         var depth = this.outside[start] ? this.OutsideDepth() : null;
 
         var open = new PriorityQueue<int, float>();
@@ -540,10 +465,8 @@ public sealed class RouteGrid
                     if (settled[j])
                         continue;
 
-                    // A character already outside the arena has to cross outside ground to get back in: from the start
-                    // or another outside cell, an outside cell is walkable. Once inside, nothing leads back out. Lost on
-                    // the Wind, 2026-09-14: 1.8 yalms into the death wall, every neighbour was out of bounds, nothing
-                    // inside was reachable, and the dodge stood still in the wall.
+                    // A character outside the arena has to cross outside ground to get back in (Lost on the Wind: 1.8
+                    // yalms into the death wall). Once inside, nothing leads back out.
                     var escaping = (i == start || this.outside[i]) && this.outside[j] && !this.solid[j]
                         && depth != null && depth[j] < depth[i];
                     if (this.blocked[j] && !escaping)
@@ -553,12 +476,8 @@ public sealed class RouteGrid
                     if (this.brokenSteps != null && !this.outside[i] && !this.outside[j] && (this.brokenSteps[i] & ArenaBounds.StepBit(dx, dz)) != 0)
                         continue;
 
-                    // no cutting a diagonal between two solid cells -- that is a corner, not a gap. Off the floor, only a
-                    // real wall is a corner: a step from outside ground back onto the floor between two outside cells is
-                    // the way in. Tiny Terror, 2026-10-03: Xia stood 0.6y past the 18y floor on a cell touching it only
-                    // diagonally; both straight neighbours were outside and no nearer, the diagonal was refused as a
-                    // corner, nothing was reachable, and the dodge said "no safe spot" for 30 seconds while two AOEs
-                    // landed on her.
+                    // No cutting a diagonal between two blocked cells: that is a corner, not a gap. Off the floor only a
+                    // solid cell is a corner, or a cell touching the floor diagonally has no way in (Tiny Terror).
                     var cornerA = (cz * this.w) + nx;
                     var cornerB = (nz * this.w) + cx;
                     var offFloor = escaping || ((i == start || this.outside[i]) && !this.outside[j]);
@@ -571,30 +490,20 @@ public sealed class RouteGrid
                     var lateByLead = false;
                     if (this.risky[j])
                     {
-                        // Would it still be safe to be in that cell when we got there? The route so far is
-                        // this.length[i] yalms, so arrival is that plus this step, divided by walk speed.
+                        // Would the cell still be safe on arrival?
                         penalty = DangerStepPenalty;
                         var arriving = ((this.length[i] + step) / this.speed) + ArrivalSlack;
                         if (this.speed > 0f && this.dangerIn[j] <= arriving)
                         {
                             penalty = this.LethalPenalty(j);
-                            // only a telegraph that has not gone off yet: a puddle or an orbiting hazard that is already
-                            // live is ground to cross at a price, and stepping over one to escape something worse is
-                            // often the right call (Elm Gigas' capsules, 2026-09-26, held a character inside a cyclone)
-                            // -- and only one it fires on by the real clock. A step that is late only by the clearance
-                            // lead is lethal ground at its usual price, not the hit. Wyvern Piece, 2026-10-24: the way
-                            // round a Liquid Hell pool ran through a Buffet line's band and left it 2.1s before the line
-                            // fired; under Korha's 1.7s lead its last cells counted as walking into it, at ten times a
-                            // step of pool, and the route went through the middle of the pool and gave her the Burns
-                            // that killed her.
+                            // Only a telegraph still to fire is a hit: ground already live is crossed at a price (Elm Gigas'
+                            // capsules). And only one that fires on the step by the real clock: late by the lead alone is
+                            // lethal ground at its usual price (Wyvern Piece).
                             var late = this.FiringBy(this.zones[j] & this.pending, arriving);
                             hit = (late & ~startZones) != 0 || this.InsideAny(j, late & beside);
                             lateByLead = !hit && ((this.zones[j] & ~startZones & this.pending) != 0 || this.InsideAny(j, this.zones[j] & beside));
-                            // A route that walks into a hit is no route at all to the search that picks a destination
-                            // (WalksIntoAHit refuses it), so one that crosses live ground instead must win whenever there
-                            // is one. Priced alike, a detour through the edge of a Buffet line that fired before it was
-                            // across beat a yalm of Liquid Hell, the destination was refused, and the dodge held in
-                            // Blazing Trail (Wyvern Piece, 2026-10-22).
+                            // A route that walks into a hit is refused as a destination (WalksIntoAHit), so one that crosses
+                            // live ground instead must cost less (Wyvern Piece).
                             if (hit)
                                 penalty *= HitMultiplier;
                         }

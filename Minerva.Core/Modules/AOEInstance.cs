@@ -1,10 +1,6 @@
 namespace Minerva;
 
-/// <summary>
-/// A concrete danger zone in the world: a <see cref="AOEShape"/> placed at an origin/rotation,
-/// resolving (dealing damage) at <see cref="Activation"/>. Components maintain lists of these and
-/// the radar draws them; hint logic warns when the local player stands inside one.
-/// </summary>
+/// <summary>A danger zone: an <see cref="AOEShape"/> at an origin and rotation, dealing damage at <see cref="Activation"/>.</summary>
 public struct AOEInstance(AOEShape shape, WPos origin, Angle rotation = default, DateTime activation = default, uint color = default, bool risky = true, ulong actorID = default, ShapeDistance? shapeDistance = null, int? arenaProjectionLayer = null, bool? restrictToArenaProjectionLayer = false)
 {
     // mutable (matching BMR) so components like SimpleAOEs can recolour / re-flag instances per frame

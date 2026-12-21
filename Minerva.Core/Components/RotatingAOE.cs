@@ -3,9 +3,8 @@ using System.Runtime.InteropServices;
 namespace Minerva.Components;
 
 /// <summary>
-/// A sequence of same-origin AOEs (typically cones) whose rotation steps by a fixed increment each cast —
-/// e.g. a sweeping laser. The author adds a <see cref="Sequence"/> and advances it as each cast resolves;
-/// this shows the imminent cast plus the next few. Ported from BossmodReborn's GenericRotatingAOE (BSD-3;
+/// A sequence of same-origin AOEs (typically cones) whose rotation steps by a fixed increment each cast,
+/// such as a sweeping laser. Ported from BossmodReborn's GenericRotatingAOE (BSD-3;
 /// see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class GenericRotatingAOE(ModuleBase module) : GenericAOEs(module)
@@ -90,18 +89,9 @@ public class GenericRotatingAOE(ModuleBase module) : GenericAOEs(module)
     private const int MaxStepsAhead = 2;
 
     /// <summary>
-    /// Advance the sequence this cast belongs to: the one it continues exactly, else -- only when none does -- one it
-    /// continues a step or two ahead of where the sequence thought it was, consuming the steps in between.
-    ///
-    /// <para>Steps can arrive out of order within a frame. Imbalanced Diet's Spinning Inhale, 2026-09-26: 75 degrees,
-    /// then 45 and 60 in the same frame. Matched strictly, 45 was refused, 60 was taken, and the sequence then waited
-    /// for a 45 that had already gone by -- so 30, 15 and 0 were refused too, the sequence never finished, and its
-    /// cones and the module's "stay by the middle" hint stayed up for the rest of the fight, holding a melee toon
-    /// fifteen yalms from the boss. Now 45 is taken as the step after next and 60 with it, the late 60 matches
-    /// nothing and is ignored, and the rest complete the sequence.</para>
-    ///
-    /// <para>The exact match is tried against every sequence first, so two sequences sharing an origin (lasers
-    /// turning opposite ways from one boss) cannot steal each other's casts through the lookahead.</para>
+    /// Advance the sequence this cast continues exactly, else one it continues a step or two ahead, consuming the
+    /// steps in between: steps can arrive out of order within a frame (Imbalanced Diet's Spinning Inhale). Exact
+    /// matches are tried against every sequence first, so two sharing an origin cannot steal each other's casts.
     /// </summary>
     private bool AdvanceMatching(WPos origin, Angle rotation, ulong? instanceID, DateTime currentTime, bool removeWhenFinished)
     {
@@ -124,10 +114,7 @@ public class GenericRotatingAOE(ModuleBase module) : GenericAOEs(module)
         return false;
     }
 
-    /// <summary>
-    /// Advance the sequence whose origin, rotation AND caster all match — the form a fight needs when two
-    /// sequences share a spot, where position alone would advance the wrong one.
-    /// </summary>
+    /// <summary>Advance the sequence whose origin, rotation and caster all match, for two sequences sharing a spot.</summary>
     public bool AdvanceSequence(WPos origin, Angle rotation, ulong instanceID, DateTime currentTime, bool removeWhenFinished = true)
         => this.AdvanceMatching(origin, rotation, instanceID, currentTime, removeWhenFinished);
 

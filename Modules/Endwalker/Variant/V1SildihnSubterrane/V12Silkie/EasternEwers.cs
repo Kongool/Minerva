@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,8 +44,8 @@ sealed class EasternEwers(ModuleBase module) : Components.Exaflare(module, 4f)
         }
     }
 
-    // An ewer that goes takes its line with it. This and the yalm of slack above are BossmodReborn's (2026-08-23), which
-    // the port predates: without them a line whose ewer was a little off its predicted step never advanced and stayed.
+    // An ewer that goes takes its line with it. This and the yalm of slack above are BossmodReborn's: without them
+    // a line whose ewer is a little off its predicted step never advances and stays.
     public override void OnActorDestroyed(Actor actor)
     {
         if (actor.OID == (uint)OID.EasternEwer)

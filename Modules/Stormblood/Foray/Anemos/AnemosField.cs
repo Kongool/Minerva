@@ -1,9 +1,5 @@
-// Eureka Anemos: what the cast-bar guess (AutoHints) gets wrong. Everything else in the zone is still the guess, which
-// reads shapes off the game's sheet. BossmodReborn has no Anemos fights (its Anemos.cs is the NM farm list only).
-//  - The Void Garm's Dragon's Voice is an 8-30 ring the sheet calls a 30y circle (CastType 2, no omen), so the guess
-//    dropped it as unavoidable and the dodge never moved. Number, 2026-11-16, from each toon's own effect ring and HP:
-//    hit at 8.5y and 16.3-16.7y, missed at 6.2, 6.7 and 6.9y; all five it hit were paralysed. The hole is between 6.9
-//    and 8.5; 8 is Heaven-on-High's Dragon's Voice (HoHTrash) and every Dragon's Voice in BossmodReborn.
+// Eureka Anemos: the casts the cast-bar guess gets wrong. BossmodReborn has no Anemos fights.
+// The Void Garm's Dragon's Voice is a ring the sheet calls a 30y circle; its hole measured between 6.9y and 8.5y.
 using System.Collections.Generic;
 using Minerva;
 using Minerva.Automation;

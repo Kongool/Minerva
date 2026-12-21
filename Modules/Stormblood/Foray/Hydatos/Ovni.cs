@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -47,22 +46,9 @@ class PullOfTheVoid(ModuleBase module) : Components.SimpleKnockbacks(module, (ui
 class Megastorm(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Megastorm, new AOEShapeDonut(5f, 40f));
 class ConcussiveOscillation(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.ConcussiveOscillation, 24f);
 class VitriolicBarrage(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.VitriolicBarrage);
-// BossmodReborn calls it a raidwide, and for a player at level it is one (400 to 10,000 on twelve strangers,
-// 2026-12-12). On our toons it was 28,000 to 32,000 of 31,000 to 34,000, twice, and the second killed two. The sheet
-// gives it 25y past Ovni's edge, 41y from its middle, so a toon that can be out of that by the end of the cast is
-// sent out: one standing 19.3y or more from the middle when the cast starts (the casters; the two that died stood at
-// 20y to 22y). A toon in melee cannot make it on foot (simulated: hit all the same, and 10 points of uptime gone), so
-// for it nothing is drawn and it keeps hitting. NOT seen to miss anyone yet: everyone recorded was inside 41y.
-// A second pull (16:40) says the same: sixteen hits on ours, 10.7y to 37.6y out, none outside 41y.
-// Barrage is announced, though nothing here uses it yet: in both pulls each of the four came 7s after the start of a
-// Torrential Torment that itself began 4s to 5s after a Rock Hard, and no other Torment was followed by one. A melee
-// toon leaving when that Torment lands would have 6s to get out; it costs about ten seconds on Ovni each time.
-// Under Fluorescence's Damage Up it is no raidwide at all. 2026-12-12 22:39: nobody dispelled the buff for 37s, a
-// Barrage came under it and took 87,000 to 101,000 off every toon inside 41y -- six dead; Korha lived on 3,500 of
-// 47,287 and the bard, already sent out, was not touched. The same cast without the buff 80s later did 15,000. So
-// while Ovni has Damage Up, everyone but a tank is sent out, and early, on the tell above: in seven of eight Barrages
-// over four pulls the cast began 6.7s to 7.2s after a Torrential Torment that began 4.1s to 4.6s after a Rock Hard
-// (the eighth came 4.1s after a Rock Hard that followed a Torment). A tank stays: it holds Ovni and it lived.
+// Vitriolic Barrage nearly kills a toon under level, so one that can run out of its 41y reach in time is sent out.
+// Under Damage Up it kills everyone but a tank: the others leave early, on its tell (a Rock Hard and a Torrential
+// Torment begun close together).
 class VitriolicBarrageReach(ModuleBase module) : Components.GenericAOEs(module, (uint)AID.VitriolicBarrage)
 {
     private const float Reach = 41f;
@@ -121,7 +107,7 @@ class VitriolicBarrageReach(ModuleBase module) : Components.GenericAOEs(module, 
                     expectedAt = now.AddSeconds(LandsAfterRockHard);
                 break;
             default:
-                // whatever else Ovni casts next took the pair's place (Fluorescence did, three times)
+                // any other cast from Ovni means no Barrage follows the pair (Fluorescence)
                 if (caster == Module.PrimaryActor)
                     expectedAt = default;
                 break;
@@ -216,8 +202,7 @@ class OvniStates : StateMachineBuilder
 [ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 8060u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan, Malediktus (ported from BMR)")]
 public class Ovni(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
 {
-    // fought among Hydatos's own mobs, and BossmodReborn's list of what it does has holes (Daphne's far Tentacles):
-    // the cast-bar guess goes on drawing every cast the AID enum above does not name
+    // BossmodReborn's action lists have holes, so the cast-bar guess draws every cast the AID enum does not name
     protected override bool GuessCoversOthers => true;
 
     protected override void DrawEnemies(int pcSlot, Actor pc)

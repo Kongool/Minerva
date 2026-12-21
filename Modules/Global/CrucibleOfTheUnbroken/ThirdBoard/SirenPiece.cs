@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -69,11 +68,8 @@ sealed class DeadMansDirgeOuter(ModuleBase module) : Components.SimpleAOEs(modul
 sealed class DeadMansDirgeInner(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.DeadMansDirgeInner, new AOEShapeDonut(3.0f, 43.0f));
 sealed class Wallop(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Wallop, new AOEShapeRect(5.0f, 1.5f));
 
-// Siren's auto-attack cleaves (BMR: range 9, angle unknown). Measured over Korha's 13 Siren runs (2026-10-31): a
-// bystander was hit out to 45 degrees off the swing and almost never past it, and out to 13 yalms from her centre (her
-// hitbox is 4). Drawn at 13 yalms and 55 degrees, erring wide. As at Guttler: the beastmaster stays out of a swing at
-// the familiar, and keeps the familiar out of a swing at itself (the user). Timed 1.5s out, as Guttler's is, and
-// stands down while any timed mechanic is pending, so it never costs the walk to a safe spot.
+// Siren's auto-attack cleaves: measured 13y and 45 degrees (BossmodReborn: range 9, no angle), drawn a little wide.
+// Stands down while a timed mechanic is pending, so it never costs the walk to a safe spot.
 sealed class AutoAttack(ModuleBase module) : Components.Cleave(module, (uint)AID.AutoAttack, new AOEShapeCone(13.0f, 55.0f.Degrees()))
 {
     protected override bool AvoidOwnPet => true;
@@ -99,16 +95,11 @@ sealed class AutoAttack(ModuleBase module) : Components.Cleave(module, (uint)AID
     }
 }
 
-// Timed from the teleport: the first of the 12 pulses lands 2.30-2.49s after it (49 sets, Korha 10-27 to 11-05). Untimed,
-// the cone did not count as a pending mechanic, so the auto-attack cleave kept the familiar out of the swing with a 100y
-// cone, and the only ground clear of both was across this one. Korha, 11-05 19:13: walked through it, two pulses, 331 HP.
+// Timed from the teleport (first of 12 pulses 2.3-2.5s later): untimed, it would not stand the auto-attack cleave down.
 sealed class UnmooringMelody(ModuleBase module) : Components.GenericAOEs(module)
 {
     private const double FirstPulseAfterTeleport = 2.3d;
-    // The sheet gives no angle, and a 90-degree cone from the teleport spot is a little small: of 33 pulses that hit an
-    // uncovered player (44 recordings, 95 sets), 17 landed outside it, up to 1.28y past its edge at range and up to 58
-    // degrees off its axis within 6y of the boss. The same cone from 1.5y behind the spot leaves 3 outside, the farthest
-    // 0.22y past the edge; set back 2y it would also cover the ground the dodge parked on untouched 291 times.
+    // The sheet gives no angle; a 90-degree cone fits the measured hits only with its apex 1.5y behind the teleport spot.
     private const float ApexSetBack = 1.5f;
     private readonly List<AOEInstance> aoes = [];
     private readonly AOEShapeCone shape = new(50.0f + ApexSetBack, 45.0f.Degrees());
@@ -181,10 +172,7 @@ sealed class Burst(ModuleBase module) : Components.GenericAOEs(module)
     }
 }
 
-// Aimed by the base component: it walks the march from every facing and turns the character onto one that stays on the
-// floor and out of anything drawn. BossmodReborn's override here only forbade marching outward (within 90 degrees of
-// straight out), and replaced that aim. Korha, 2026-10-27 20:28: Left Face, then the 18y march began 18.5y from the
-// centre of this 20y circle and ran along the edge, ending 0.3y from it.
+// BossmodReborn's override (only forbid marching outward) is dropped: the base component's aim keeps further off the edge.
 sealed class InvitingVerse(ModuleBase module) : Components.StatusDrivenForcedMarch(module, 3.0f, (uint)SID.ForwardMarch, (uint)SID.AboutFace, (uint)SID.LeftFace,
     (uint)SID.RightFace);
 

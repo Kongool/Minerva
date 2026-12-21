@@ -1,9 +1,8 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// "Temporary misdirection": a debuff that reverses/randomises movement input, so the auto-dodge must
-/// stop steering while it is up. Subclasses name the cast that applies it; the statuses themselves are
-/// the shared game-wide misdirection ids. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// A debuff that scrambles movement input, so the auto-dodge stops steering while it is up.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public abstract class TemporaryMisdirection(ModuleBase module, uint aid, string hint = "Applies temporary misdirection") : CastHint(module, aid, hint)
 {

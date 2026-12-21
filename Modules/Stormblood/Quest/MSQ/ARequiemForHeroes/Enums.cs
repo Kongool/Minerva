@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -37,15 +36,14 @@ public enum AID : uint
     TheStormUnboundRepeat = 14816, // Helper->self, no cast, range 5 circle
     EntropicFlame = 14833, // Helper->self, 4.0s cast, range 50+R width 8 rect
 
-    // from the recording (2026-09-30, Zenos P2) and the Action sheet; BossmodReborn's module has none of these
+    // from the Action sheet; BossmodReborn's module has none of these
     TheSwordUnbound = 14821, // Helper->self, 5.7s cast, range 20 circle from the arena centre: the whole floor
     UnmovingTroikaFirst = 14829, // Boss->self, no cast, range 9+R 120-degree cone
     UnmovingTroikaSecond = 14830, // Helper->self, 1.4s cast, range 9+R 120-degree cone
     UnmovingTroikaLast = 14831, // Helper->self, 1.8s cast, range 9+R 120-degree cone
     Concentrativity = 14834, // Boss->self, range larger than the arena: raidwide
 
-    // Phase 1, played as Hien: its own ids, none of which P2's components answer to. From the recording (2026-09-30,
-    // newtoon2) and the Action sheet; BossmodReborn's P1 has none of them.
+    // Phase 1 has its own ids, from the Action sheet; BossmodReborn's P1 has none of them
     ConcentrativityP1 = 14795, // BossP1->self, 3.7s cast, range 40 circle: raidwide
     ArtOfTheSwellP1 = 14796, // BossP1->self, 5.7s cast, range 33 circle, knockback
     UnmovingTroikaP1Second = 14792, // Helper->self, 1.4s cast, range 9+R 120-degree cone

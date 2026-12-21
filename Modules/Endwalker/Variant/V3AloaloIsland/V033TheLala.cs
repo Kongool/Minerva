@@ -1,10 +1,6 @@
-// BossmodReborn's components for this fight that Minerva's own module (V3Lala.cs, written from recordings before
-// BossmodReborn had one) has nothing for: Aero II and Volcanic Coordinates. Activated from that module's states. Everything
-// else in BossmodReborn's file covers actions the hand-written module already handles, and on the recorded routes the
-// hand-written handling does better in the closed loop (review/C8.md), so it was left out. Ported 2026-11-26 from
-// BossmodReborn 1aa851810; not seen in a recording unless the hand-written module's notes say so.
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Only the BossmodReborn components the hand-written module (V3Lala.cs) has nothing for: Aero II and Volcanic
+// Coordinates. That module's states activate them; it handles the rest better itself.
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -107,9 +106,8 @@ sealed class EsotericInstruction(ModuleBase module) : Components.GenericAOEs(mod
         }
         else if (id is (uint)AID.BadBreathPallkeeper or (uint)AID.PlaincrackerPallkeeper)
         {
-            // The cast lands at the keeper that fires next: it names the zone (by position) and its exact
-            // time. The list order from the markers is right only until the swap tethers shuffle it, and
-            // the estimated activations drifted ten seconds from the real casts on the 2026-09-05 log.
+            // The cast lands at the keeper that fires next, giving the zone and its exact time: the swap tethers
+            // shuffle the marker order and the estimated times drift.
             var at = spell.LocXZ;
             for (var i = 0; i < _aoes.Count; ++i)
             {
@@ -137,24 +135,12 @@ sealed class EsotericInstruction(ModuleBase module) : Components.GenericAOEs(mod
             for (var i = 0; i < count; ++i)
             {
                 var keeper = _keepers[i];
-                // Within a yalm, not equal: the first set of keepers spawns on whole-number coordinates that
-                // match the marker exactly, later sets stand a few centimetres off (806.973 against 807.000 on
-                // the 2026-09-05 recording), so exact equality silently dropped one zone per later phase --
-                // three dodged, the fourth eaten for uptime, twice in one pull. BossmodReborn has the same test.
+                // Within a yalm, not equal: later sets of keepers stand a few centimetres off their markers.
                 if ((keeper.Position - pos).LengthSq() < 1f)
                 {
-                    // Stamp the predicted time at creation, not only when the boss's cast finishes. A zone
-                    // built with no activation reads as "dangerous NOW" everywhere it is consulted, so
-                    // between the marker appearing and that cast ending all four zones were live at once
-                    // and the arena had almost no legal ground left: the dodge had to cross the room and
-                    // was caught crossing a zone as it fired (2026-09-06, screenshot -- ours solid red where
-                    // BossmodReborn still had the later zones yellow). Same stagger the cast-finish handler
-                    // uses, so the estimate is only ever refined by it, never contradicted.
-                    //
-                    // Counted from the end of Esoteric Instruction when the boss is still casting it, which is when the
-                    // markers appear: counted from the marker, the first zone read as live 12.6s early (2026-09-26:
-                    // markers 47.6-56.7s, cast ends 60.1s, zones fire 66.2/70.8/75.2/79.7s) and the dodge routed round
-                    // a cone that had not gone off, along the arena's edge and into the barrier.
+                    // The predicted time is stamped at creation, since a zone with no activation counts as hitting now.
+                    // It is counted from the end of Esoteric Instruction while the boss is still casting it: counted
+                    // from the marker the first zone reads as live 12.6s early.
                     var cast = Module.PrimaryActor.CastInfo;
                     var from = cast != null && cast.Action.ID is (uint)AID.EsotericInstruction or (uint)AID.EsotericInstructionSwap
                         ? Module.CastFinishAt(cast).AddSeconds(cast.Action.ID == (uint)AID.EsotericInstructionSwap ? 6.6d : 0d)
@@ -247,9 +233,7 @@ sealed class EsotericInstruction(ModuleBase module) : Components.GenericAOEs(mod
 
             var max = count > 2 ? 2 : count;
             var aoeSpan = CollectionsMarshal.AsSpan(_aoes);
-            // Only risky zones become forbidden for the dodge. The flag was set once at creation for the
-            // first two entries and never moved, so after two pops the remaining zones were drawn but never
-            // forbidden -- the third and fourth cast of every phase. The two shown are the two that matter.
+            // Only risky zones are forbidden for the dodge, so the flag follows the two zones shown.
             for (var i = 0; i < max; ++i)
                 aoeSpan[i].Risky = true;
             if (count > 1)
@@ -356,25 +340,14 @@ public sealed class CE204AppallingBehavior(WorldState ws, Actor primary)
     : ModuleBase(ws, primary, new WPos(807f, -562f).Quantized(), new ArenaBoundsCircle(SafeRadius))
 {
     /// <summary>
-    /// The floor the dodge may use, which is deliberately smaller than the ring BossmodReborn draws.
-    ///
-    /// <para>The boundary here is not scenery: actor 0x4D91 sits at the centre and pulses Deathwall
-    /// (49771) about once a second for the whole fight, and it kills. 2026-09-19, one pull, three deaths:
-    /// a toon stood still at 19.0y for a second and a half and was killed; the same toon had stood at
-    /// 19.8y a minute earlier through two pulses and lived; a third died at 21.6y. No circle centred
-    /// anywhere fits those three, so the true edge is not the 20y ring either fork assumes -- and at 20y
-    /// the dodge was parking people with no margin at all against an instant kill.</para>
-    ///
-    /// <para>Eighteen is a yalm inside the closest death we have seen and still inside every part of the
-    /// ground the party actually walked. Where a boundary is guessed, guess it toward more danger: the
-    /// cost of being wrong is a lost yalm of uptime one way and a corpse the other.</para>
+    /// Smaller than BossmodReborn's 20y ring: the Deathwall (49771) has killed at 19.0y, and its true edge is not
+    /// a circle on the centre. Eighteen is a yalm inside the closest death.
     /// </summary>
     private const float SafeRadius = 18f;
 
     /// <summary>The floor above is already the safe one; the general margin would take it to 16.</summary>
     protected override float BarrierMargin => 0f;
 
-    /// <summary>Activation is judged against the real ring, not the shrunken floor: someone standing at
-    /// 19y when the engagement starts is in this fight and needs the module.</summary>
+    /// <summary>Activation is judged against the real 20y ring, not the shrunken floor.</summary>
     protected override bool CheckPull() => base.CheckPull() && Raid.Player()!.Position.InCircle(Module.Center, 20f);
 }

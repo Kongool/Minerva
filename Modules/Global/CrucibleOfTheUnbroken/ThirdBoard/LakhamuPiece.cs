@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -166,10 +165,8 @@ sealed class Landslip(ModuleBase module) : Components.SimpleKnockbacks(module, (
 {
     private readonly Rockslide? rockslide = module.FindComponent<Rockslide>();
 
-    // The push lands about half a second after the cast resolves, from wherever the player is by then (as Ymir's Tsunami), so
-    // each lane is kept a second past its cast. Korha, 2026-10-27 20:25: in a lane pushing 20 west she stood at x=121.8,
-    // landing at 101.8, which is legal; as the cast resolved the dodge stepped 1.8y west out of a Rockslide lane, and the push
-    // carried her from 120.0 to the wall at 100: Bleeding.
+    // The push lands about half a second after the cast resolves, from wherever the player is by then, so each lane is
+    // kept a second past its cast.
     private readonly List<(Knockback knockback, DateTime until)> held = [];
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
@@ -245,7 +242,7 @@ sealed class Landslip(ModuleBase module) : Components.SimpleKnockbacks(module, (
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        // With no golems up the walls still apply: this returned early, so a Landslip without Rockslides was not avoided at all.
+        // With no golems up the walls still apply.
         AOEInstance[] rocks = rockslide != null ? [.. rockslide.aoes] : [];
 
         var knockbacks = CollectionsMarshal.AsSpan(Casters);

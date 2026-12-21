@@ -1,12 +1,9 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// Thin ice: a status makes the player slide a fixed distance forward whenever they move, so every step
-/// must be aimed. Modelled as a forward directional knockback of <paramref name="distance"/>. Ported from
-/// BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt); BMR additionally flips the slide direction to the
-/// camera azimuth in legacy-movement mode, which Minerva's game-free core can't see, so the slide is
-/// always along the player's facing. <paramref name="stopAfterWall"/> is accepted for source
-/// compatibility — Minerva's knockback model stops <i>at</i> the wall, never past it.
+/// A status makes the player slide <paramref name="distance"/> forward on every move: a forward knockback.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). The slide always follows the player's facing
+/// (BMR uses the camera in legacy movement), and <paramref name="stopAfterWall"/> stops at the wall, not past it.
 /// </summary>
 public abstract class ThinIce(ModuleBase module, float distance, bool createForbiddenZones = false, uint statusID = 911u, bool stopAtWall = false, bool stopAfterWall = false)
     : GenericKnockback(module, stopAtWall: stopAtWall || stopAfterWall)

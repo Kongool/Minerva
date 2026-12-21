@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,15 +42,9 @@ public enum IconID : uint
     PitAmbush = 640 // player->self
 }
 
-// The floor is quicksand but for seven rocks. Six Fulms Under comes 0.2-0.7s after stepping in, climbs a stage a second
-// (0x40E, 0x410, 0x412, 0x414) and kills 4.0s after the first (Xia 52.0 -> 56.0, Rosa 52.9 -> 56.9, Korha 132.75 ->
-// 136.66; 2026-11-22). It goes 0.25-0.6s after reaching a rock. BossmodReborn times the sand by the status's expiry,
-// which a recording does not carry (the replay threw) and which was not what killed: with no status the sand had no
-// time at all, so the walk to the boss stood in it (seven deaths in two pulls). The sand is now standing danger, like a
-// puddle, and once the status is on, ground to be off within OutBySeconds of its first stage. Tried and dropped: sand
-// allowed two seconds at a time (2 deaths in 8 closed-loop runs against none).
-// For the two seconds before Biting Wind lands it is the other way about: the sand's Breaker of Wind stops the push
-// (Xia, 172.3s: in the sand and not moved; the three toons on rocks thrown), so the rocks are the forbidden ground.
+// The floor is quicksand but for seven rocks; Six Fulms Under kills 4.0s after its first stage. BossmodReborn times the
+// sand by the status's expiry; here it is standing danger, to be left within OutBySeconds once the status is on.
+// For the two seconds before Biting Wind the rocks are forbidden: the sand's Breaker of Wind stops the push.
 [SkipLocalsInit]
 sealed class Quicksand(ModuleBase module) : Components.GenericAOEs(module, warningText: "GTFO from quicksand!")
 {
@@ -125,11 +118,8 @@ sealed class Quicksand(ModuleBase module) : Components.GenericAOEs(module, warni
         return _aoe;
     }
 
-    // A walk for uptime is a walk through the sand, and the dodge does not count the seconds: in the closed loop it set
-    // off across 20y of sand for a rock nearer the boss and sank on the way, once arriving as a wind's two seconds began
-    // with the sinking already three seconds old. So uptime is walked for only to a rock in reach of the boss that is
-    // the next one over (MaxHop to its middle: about a second of sand), and not at all while a wind is being cast, when
-    // the toon must be on a rock, free of the status, to step in fresh.
+    // An uptime walk crosses sand, so it goes only to the next rock over (about a second of sand), and never while a
+    // wind is being cast.
     private const float MaxHop = 11f;
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
@@ -250,10 +240,8 @@ sealed class Quicksand(ModuleBase module) : Components.GenericAOEs(module, warni
 }
 
 /// <summary>
-/// The quicksand as forbidden ground (everything that is not a rock), or the rocks as forbidden ground for the moments
-/// the sand is the place to be. The drawn shape's own distance measures all seven rocks' 200 edges for every cell the
-/// solver asks about, and the sand is now asked about all fight: 22ms a solve, over 100ms at worst (2026-11-22). A rock
-/// is measured exactly only from within <see cref="Near"/> of the circle round it; further off the circle is near enough.
+/// The quicksand as forbidden ground, or the rocks when the sand is the place to be. For speed, a rock is measured
+/// exactly only from within <see cref="Near"/> of the circle round it; further off the circle is near enough.
 /// </summary>
 sealed class SDSand : ShapeDistance
 {
@@ -383,21 +371,15 @@ sealed class BitingWindKB(ModuleBase module) : Components.SimpleKnockbacks(modul
 
     public override void AddHints(int slot, Actor actor, TextHints hints) { } // hint handled by quicksand component
 
-    // The quicksand component handles this too. Left to the knockback guard, the whole floor is forbidden for the whole
-    // cast (a push from anywhere lands in the sand or the ring), which is no instruction at all: the toon is to be on a
-    // rock until two seconds before the wind and in the sand, immune, when it lands. In the closed loop the guard sent a
-    // chased toon 20y across the sand to no better ground, and it sank.
+    // The quicksand component handles this: the knockback guard would forbid the whole floor for the whole cast.
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints) { }
 }
 
 [SkipLocalsInit]
 sealed class FallingRock(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.FallingRock, 5f);
 
-// Drawn at BossmodReborn's 5y, knowingly a yalm short: the sheet says 6, and Korha was hit three times in two pulls from
-// 5.8-5.95y off the explosion's centre (2026-11-22; an explosion's own event carries the place the boss left, the next
-// one's carries its centre). At 6 the chased toon must keep 11y from the last landing, which from the middle of this
-// floor leaves one rock of the seven: in the closed loop it crossed 20y of sand for it and sank. A hit is 45k; the sand
-// kills. Open: a chased toon that hops to the next rock and takes the graze instead.
+// Drawn at BossmodReborn's 5y, knowingly short: the sheet says 6 and it hits at up to 5.95y, but at 6 the chased
+// toon is left one rock, 20y of sand away. A hit is survivable; the sand kills.
 [SkipLocalsInit]
 sealed class PitAmbush(ModuleBase module) : Components.StandardChasingAOEs(module, 5f, (uint)AID.PitAmbushFirst, default, 5f, 2.1d, 4, true, (uint)IconID.PitAmbush)
 {

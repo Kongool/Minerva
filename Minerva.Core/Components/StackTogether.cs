@@ -1,9 +1,8 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// Icon-marked players who must huddle together. The game only sends a cast event when someone *fails*,
-/// so resolution is guessed from a fixed activation delay. Ported from BossmodReborn (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt).
+/// Icon-marked players who must huddle. The game sends a cast event only on failure, so the end is a fixed delay.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class StackTogether(ModuleBase module, uint iconId, float activationDelay, float radius = 3f) : ModuleComponent(module)
 {

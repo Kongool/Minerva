@@ -1,50 +1,24 @@
 namespace Minerva;
 
-/// <summary>
-/// The playable extent of an arena, centered at the module's arena center. Drives the radar's
-/// world→screen scale (via <see cref="Extent"/>), draws the boundary, and answers whether a point
-/// is inside the field.
-/// </summary>
+/// <summary>The playable floor of an arena, centred on the module's arena centre.</summary>
 public abstract class ArenaBounds(float radius, float extent = -1f)
 {
     /// <summary>
-    /// BossmodReborn's radius, which ported modules compare: a circle's radius, the longer half-side of a square or
-    /// rectangle, the furthest a polygon reaches along either axis.
-    /// <para>It used to be the corner distance (a square's half-diagonal), and a port that asks "is the arena still
-    /// the big one" got the wrong answer on every square. Moko the Restless, 2026-10-18: its arena-change band is
-    /// drawn while <c>Bounds.Radius &gt; 21</c>; after the floor shrank to a 20y square that read 28.3, so every later
-    /// Kenki Release drew the band again, and the floor change that clears it never came twice.</para>
+    /// BossmodReborn's radius, which ported modules compare: a square's longer half-side, not its corner distance
+    /// (Moko the Restless tests <c>Bounds.Radius &gt; 21</c> on a 20y square).
     /// </summary>
     public readonly float Radius = radius;
 
-    /// <summary>How far the floor reaches from its centre at most, corners included: what the radar fits on screen
-    /// and the solver searches. A circle's radius, a square's half-diagonal.</summary>
+    /// <summary>The furthest the floor reaches from its centre, corners included: what the radar fits and the solver searches.</summary>
     public readonly float Extent = extent >= 0f ? extent : radius;
 
-    /// <summary>
-    /// Cell size of the pathfinding grid over this arena, in yalms. Modules read it to size a target cell
-    /// (see <see cref="SDPrecisePosition"/>) so "stand here" means one cell rather than an exact point the
-    /// search can never land on.
-    /// </summary>
+    /// <summary>Cell size of the pathfinding grid, in yalms. Modules size a "stand here" cell by it (<see cref="SDPrecisePosition"/>).</summary>
     public float MapResolution { get; init; } = 0.5f;
 
-    /// <summary>
-    /// How far a tessellated curve may sit from the true one, in yalms — the error budget a module uses when
-    /// it builds its own polygon and needs it to agree with the arena's outline.
-    ///
-    /// <para>Scales with the arena, since a fixed tolerance that looks fine at 20y is visibly wrong at 50y,
-    /// and with <see cref="MapResolution"/>, because approximating finer than the grid the pathfinder
-    /// samples on buys nothing.</para>
-    /// </summary>
+    /// <summary>How far a tessellated curve may sit from the true one, in yalms.</summary>
     public float MaxApproxError => this.MapResolution * 0.05f * this.Radius;
 
-    /// <summary>
-    /// The boundary as a polygon, relative to the arena centre. Knockback resolution needs it: "would this
-    /// knockback throw me off the edge" is a containment test against the real outline, which for anything
-    /// but a circle cannot be answered by a radius.
-    /// <para>Built once on first use from <see cref="Contour"/>, so it costs the same tessellation the
-    /// shape already hit-tests against and cannot disagree with it.</para>
-    /// </summary>
+    /// <summary>The boundary as a polygon relative to the arena centre, built once from <see cref="Contour"/>.</summary>
     public RelSimplifiedComplexPolygon Shape
         => field ??= new([new RelPolygonWithHoles([.. ContourOffsets(this.Contour(default))])]);
 
@@ -54,8 +28,7 @@ public abstract class ArenaBounds(float radius, float extent = -1f)
             yield return new WDir(p.X, p.Z);
     }
 
-    /// <summary>The nearest point inside the arena, walking in from <paramref name="offset"/> relative to the
-    /// centre. Returns the offset unchanged when it is already inside.</summary>
+    /// <summary>An offset from the centre, pulled back to the boundary when it is outside.</summary>
     public WDir ClampToBounds(WDir offset)
     {
         var len = offset.Length();
@@ -72,15 +45,8 @@ public abstract class ArenaBounds(float radius, float extent = -1f)
     private int maskW, maskH;
 
     /// <summary>
-    /// Fill <paramref name="into"/> with "this cell is off the floor", for a grid of
-    /// <paramref name="w"/> x <paramref name="h"/> cells of <paramref name="cell"/> yalms starting at
-    /// <paramref name="origin"/>.
-    ///
-    /// <para>Worked out once and kept. The shape cannot change -- a module that opens or closes part of its
-    /// floor swaps the whole bounds object, which brings a fresh cache with it -- while the pathfinder asks
-    /// for this on every grid it builds, four of them per solve, on every frame. Against a many-sided
-    /// polygon that was a point-in-polygon test per cell per grid, which is the single biggest fixed cost
-    /// in a critical engagement.</para>
+    /// Fill <paramref name="into"/> with "this cell is off the floor". Cached: the pathfinder asks every frame and a
+    /// bounds object never changes shape.
     /// </summary>
     public void CopyOutsideMask(WPos center, WPos origin, float cell, int w, int h, bool[] into)
     {
@@ -112,14 +78,9 @@ public abstract class ArenaBounds(float radius, float extent = -1f)
     private byte[]? brokenSteps;
 
     /// <summary>
-    /// For the grid last given to <see cref="CopyOutsideMask"/>: per cell, a bit (<see cref="StepBit"/>) for each
-    /// neighbour that is on the floor while the straight step to it is not. Null when the floor has no such step, which
-    /// is every convex floor.
-    /// <para>The grid knows the floor at cell centres, and two neighbouring centres can both be floor with the floor's
-    /// edge between them: the notch where a round platform meets a ring. A search that steps cell to cell walked
-    /// through it. Forgiven Treachery, 2026-11-21: Saar's way from the west platform onto the ring ran through that
-    /// notch, he stood pressed into the corner for 6.6s and took the cone he was leaving, and Korha did the same at the
-    /// east platform.</para>
+    /// For the grid last given to <see cref="CopyOutsideMask"/>: per cell, a <see cref="StepBit"/> for each neighbour on
+    /// the floor whose straight step leaves it, as at the notch where a round platform meets a ring (Forgiven
+    /// Treachery). Null when the floor has no such step.
     /// </summary>
     public byte[]? BrokenSteps => this.brokenSteps;
 
@@ -197,13 +158,9 @@ public abstract class ArenaBounds(float radius, float extent = -1f)
     private int latticeSteps;
 
     /// <summary>
-    /// Which points of the lattice from -<see cref="Extent"/> to +<see cref="Extent"/> round <paramref name="center"/>,
-    /// <paramref name="cell"/> apart, are on the floor: index (i * steps) + j for the i-th x and j-th z. The points are
-    /// made by the same repeated addition as the loops that read them, so each answer is <see cref="Contains"/> of the
-    /// very point asked about.
-    /// <para>Kept on the bounds like <see cref="CopyOutsideMask"/>. The last-resort search asked it of every point,
-    /// for each of two margins and again for each door: on Forbidden Folios' polygon floor, 2026-10-19, that was half
-    /// of a 25ms solve.</para>
+    /// Which lattice points from -<see cref="Extent"/> to +<see cref="Extent"/> round <paramref name="center"/> are on
+    /// the floor: index (i * steps) + j for the i-th x and j-th z. Built by the same repeated addition as the loops
+    /// that read it, and cached.
     /// </summary>
     internal bool[] LatticeInside(WPos center, float cell, out int steps)
     {
@@ -235,35 +192,17 @@ public abstract class ArenaBounds(float radius, float extent = -1f)
     public abstract bool Contains(WPos center, WPos point);
 
     /// <summary>
-    /// The same floor with its outer edge pulled in by <paramref name="margin"/> yalms: where the dodge may stand
-    /// when that edge is a wall that kills (see <c>ModuleBase.BarrierMargin</c>). Obstacles inside the floor are
-    /// not moved. Shapes that do not say how to shrink come back unchanged.
+    /// The floor with its outer edge pulled in by <paramref name="margin"/> yalms, for an edge that kills (see
+    /// <c>ModuleBase.BarrierMargin</c>). Inner obstacles stay; a shape that cannot shrink comes back unchanged.
     /// </summary>
     public virtual ArenaBounds Inset(float margin) => this;
 
-    /// <summary>
-    /// Is a point inside, given as an OFFSET from the arena centre? BossmodReborn's form, which its
-    /// modules call as <c>Bounds.Contains(pc.Position - Center)</c>.
-    ///
-    /// <para>Minerva's own form takes the centre explicitly because its shapes are described in world
-    /// space, which is why this cannot simply be the same method: for the ordinary bounds the centre is
-    /// only a reference point and passing the origin gives the right answer, but a custom arena's shapes
-    /// carry their own absolute coordinates and it overrides this accordingly.</para>
-    /// </summary>
+    /// <summary>BossmodReborn's form: is an offset from the arena centre inside?</summary>
     public virtual bool Contains(in WDir offset) => this.Contains(default, new WPos(offset.X, offset.Z));
 
     /// <summary>
-    /// Distance from <paramref name="origin"/> along <paramref name="dir"/> to the boundary. Solved
-    /// generically off <see cref="Contains"/> — march out to find the first outside sample, then bisect —
-    /// so it works for every bounds shape including custom polygons, at the cost of being approximate
-    /// (~1cm). Returns 0 if the origin is already outside.
-    /// </summary>
-    /// <summary>
-    /// Distance from an arena-relative offset to the boundary along <paramref name="dir"/>.
-    ///
-    /// <para>BossmodReborn's shape: its bounds are always expressed relative to the arena centre, so a
-    /// module asking "how far to the wall from here" passes an offset rather than a world position. The
-    /// three-argument form below is the same query in absolute coordinates.</para>
+    /// BossmodReborn's form: distance from an offset from the arena centre to the boundary along
+    /// <paramref name="dir"/>, to about a centimetre. 0 if the origin is outside.
     /// </summary>
     public float IntersectRay(WDir originOffset, WDir dir)
     {
@@ -278,7 +217,6 @@ public abstract class ArenaBounds(float radius, float extent = -1f)
         var far = this.Extent * 2f + 1f;
         var lo = 0f;
         var hi = far;
-        // if even the far sample is inside (shouldn't happen for sane bounds), report the far distance
         if (this.Contains(center, origin + far * dir))
             return far;
         for (var i = 0; i < 24; ++i) // 24 halvings of <=81y is well under a centimetre
@@ -298,12 +236,7 @@ public abstract class ArenaBounds(float radius, float extent = -1f)
     /// <summary>Inner boundary loop for ring arenas (a donut hole), or null when the field is solid.</summary>
     public virtual IReadOnlyList<WPos>? InnerContour(WPos center) => null;
 
-    /// <summary>
-    /// Interior cut-outs the field excludes — boulders, pillars, rubble. A ring arena's single hole is
-    /// <see cref="InnerContour"/>; this carries an arbitrary number of them, so the radar can draw every
-    /// obstacle rather than just one. Fights where the mechanic *is* the obstacle (hide behind a rock to
-    /// break line of sight) are unplayable if the player can only see the first.
-    /// </summary>
+    /// <summary>Holes in the floor, such as boulders and pillars; a ring's one hole is <see cref="InnerContour"/>.</summary>
     public virtual IReadOnlyList<IReadOnlyList<WPos>> Obstacles(WPos center) => [];
 
     protected static List<WPos> Circle(WPos center, float radius, int segments = 60)
@@ -326,19 +259,13 @@ public sealed class ArenaBoundsCircle(float radius) : ArenaBounds(radius)
     public override ArenaBounds Inset(float margin) => new ArenaBoundsCircle(MathF.Max(this.Radius - margin, 0f)) { MapResolution = this.MapResolution };
 }
 
-/// <remarks>
-/// <paramref name="rotation"/> turns the square; the remaining parameters exist for source compatibility
-/// with BossmodReborn and are not acted on — Minerva has no obstacle-map layer, and it rasterises the
-/// pathfinding grid at a cell size the solver chooses rather than one baked into the bounds.
-/// </remarks>
+/// <summary><c>mapResolution</c> and <c>allowObstacleMap</c> are BossmodReborn's and ignored.</summary>
 public sealed class ArenaBoundsSquare(float halfWidth, Angle rotation = default, float mapResolution = 0.5f, bool allowObstacleMap = false) : ArenaBounds(halfWidth, halfWidth * 1.41421356f)
 {
     public readonly float HalfWidth = halfWidth;
     public readonly Angle Rotation = rotation;
 
-    // The square's own axes. The rotation was taken and dropped until 2026-11-26, so a diamond was an upright square:
-    // its corners were wall and the ground past the middle of each edge was floor. Malacoda (Pilgrim's Traverse 90)
-    // stands on the middle of an edge for Skinflayer, and three toons dodged a Hot Iron to 2-4y behind it, outside.
+    // The square's own axes, so a turned square is not tested as an upright one (Malacoda, Pilgrim's Traverse 90).
     private readonly WDir axisZ = rotation.ToDirection();
     private readonly WDir axisX = rotation.ToDirection().OrthoL();
 
@@ -382,10 +309,6 @@ public sealed class ArenaBoundsRect(float halfWidth, float halfHeight)
     }
 }
 
-/// <summary>
-/// A ring arena: inside the outer radius but outside the inner radius. Common for fights that put a
-/// hazard (or a pit) in the middle so players fight along the rim.
-/// </summary>
 public sealed class ArenaBoundsDonut(float innerRadius, float outerRadius) : ArenaBounds(outerRadius)
 {
     public readonly float InnerRadius = innerRadius;
@@ -396,11 +319,7 @@ public sealed class ArenaBoundsDonut(float innerRadius, float outerRadius) : Are
     public override IReadOnlyList<WPos> InnerContour(WPos center) => Circle(center, this.InnerRadius);
 }
 
-/// <summary>
-/// An arbitrary-polygon arena, defined by vertices given as offsets from the arena center (the same
-/// "relative bounds" model BMR uses, so a boss's real arena outline can be pasted in). Handles convex
-/// and concave shapes; <see cref="Contains"/> is an even-odd ray cast.
-/// </summary>
+/// <summary>A polygon arena, convex or concave. Vertices are offsets from the arena centre, as in BossmodReborn.</summary>
 public sealed class ArenaBoundsPolygon(params WDir[] offsets) : ArenaBounds(MaxAxisOf(offsets), MaxRadiusOf(offsets))
 {
     public readonly WDir[] Offsets = offsets;
@@ -447,20 +366,16 @@ public sealed class ArenaBoundsPolygon(params WDir[] offsets) : ArenaBounds(MaxA
 }
 
 /// <summary>
-/// A mesh arena composed of absolute-world <see cref="Shape"/>s: the field is inside any of the
-/// <c>UnionShapes</c> and outside every <c>DifferenceShape</c> (holes/pits). Matches BossmodReborn's
-/// <c>ArenaBoundsCustom</c> constructor (BSD-3; see THIRD-PARTY-NOTICES.txt) so DT arena definitions paste
-/// in unchanged. Containment is exact (analytic per shape). <see cref="Contour"/> is only the largest union
-/// operand's outline; the radar draws and masks the combined floor (<see cref="Polygon"/>, via ZoneMeshes).
-/// Because the operands carry absolute coordinates, the arena center passed by the module is ignored here.
+/// An arena of absolute-world <see cref="Shape"/>s: inside any union shape and outside every difference shape. Matches
+/// BossmodReborn's <c>ArenaBoundsCustom</c> constructor (BSD-3; see THIRD-PARTY-NOTICES.txt). The centre a module
+/// passes is ignored, and <see cref="Contour"/> is only the largest union shape's outline.
 /// </summary>
 public sealed class ArenaBoundsCustom : ArenaBounds
 {
     public readonly Shape[] UnionShapes;
     public readonly Shape[] DifferenceShapes;
 
-    /// <summary>Pieces put back after the differences are cut: an island in the middle of a hole. BossmodReborn's
-    /// third array. It was taken and dropped until 2026-11-21, so the seven floors that pass one had no islands.</summary>
+    /// <summary>BossmodReborn's third array: pieces put back after the differences are cut, such as an island in a hole.</summary>
     public readonly Shape[] AdditionalShapes;
 
     /// <summary>The player's hitbox: how far BossmodReborn's AdjustForHitbox flags move a floor's edge.</summary>
@@ -471,21 +386,11 @@ public sealed class ArenaBoundsCustom : ArenaBounds
 
     private RelSimplifiedComplexPolygon? polygon;
 
-    /// <summary>
-    /// The union minus the differences, clipped into one polygon in arena-relative space.
-    ///
-    /// <para>Built on first use. Minerva answers <c>Contains</c> by testing the source shapes directly, so
-    /// most arenas never need the clip; the ones that ask are the modules that manipulate the floor
-    /// themselves — shrinking it for a knockback, carving out a collapsed section — and BossmodReborn's
-    /// code for those is written against this representation.</para>
-    /// </summary>
+    /// <summary>The union minus the differences as one polygon relative to <see cref="Center"/>, built on first use.</summary>
     public RelSimplifiedComplexPolygon Polygon
         => this.polygon ??= PolygonClipper.GetCombinedPolygon(this.Center, this.UnionShapes, this.DifferenceShapes, this.AdditionalShapes.Length > 0 ? this.AdditionalShapes : null);
 
-    /// <summary>
-    /// The union is a many-sided polygon standing in for a circle. Set by modules that build a round arena
-    /// out of a <c>Polygon</c>, so a renderer can draw one smooth curve instead of 64 line segments.
-    /// </summary>
+    /// <summary>The union is a many-sided polygon standing in for a circle, so a renderer can draw one smooth curve.</summary>
     public bool IsCircle { get; init; }
 
     public ArenaBoundsCustom(Shape[] UnionShapes, Shape[]? DifferenceShapes = null, Shape[]? AdditionalShapes = null, float MapResolution = 0.5f, float ScaleFactor = 1f, bool AllowObstacleMap = false, float Offset = default, bool AdjustForHitboxInwards = false, bool AdjustForHitboxOutwards = false)
@@ -495,14 +400,10 @@ public sealed class ArenaBoundsCustom : ArenaBounds
         this.DifferenceShapes = DifferenceShapes ?? [];
         this.AdditionalShapes = AdditionalShapes ?? [];
         this.Center = ComputeCenter(All(UnionShapes, AdditionalShapes));
-        this.MapResolution = MapResolution; // the caller's grid size was being accepted and dropped
+        this.MapResolution = MapResolution;
 
-        // BossmodReborn's hitbox flags: the pieces are drawn to the walls, and a character's centre stops half a yalm
-        // short of a wall. Both were taken and ignored until 2026-11-21, so such a floor was half a yalm wider than
-        // anyone can stand on: Forgiven Treachery's walkway reached 19 where every recorded position is within 18.54,
-        // its platforms 7.5 where they stop at 7.03, and a route stepped through the notch between the two. As
-        // BossmodReborn does it: the union less the differences, every edge moved, corners rounded; the additional
-        // pieces are not moved.
+        // BossmodReborn's hitbox flags: pieces are drawn to the walls, but a character's centre stops half a yalm short
+        // (Forgiven Treachery's walkway). Every edge of the union less the differences moves; additional pieces do not.
         var move = HitboxMove(AdjustForHitboxInwards, AdjustForHitboxOutwards);
         if (move != 0f)
         {
@@ -518,9 +419,8 @@ public sealed class ArenaBoundsCustom : ArenaBounds
     }
 
     /// <summary>
-    /// What <paramref name="union"/> less <paramref name="differences"/> covers with every edge moved by
-    /// <paramref name="by"/> yalms (negative shrinks the floor: outlines come in and holes widen), as outlines and
-    /// holes. A piece of floor standing inside a hole comes back as an island, to be added after the holes are cut.
+    /// <paramref name="union"/> less <paramref name="differences"/> with every edge moved by <paramref name="by"/> yalms;
+    /// negative shrinks the floor. Floor standing inside a hole comes back as an island.
     /// </summary>
     private static (Shape[] Outlines, Shape[] Holes, Shape[] Islands) MoveEdges(WPos center, Shape[] union, Shape[] differences, float by)
     {
@@ -565,10 +465,8 @@ public sealed class ArenaBoundsCustom : ArenaBounds
     private static Shape[] All(Shape[] union, Shape[]? additional) => additional is { Length: > 0 } ? [.. union, .. additional] : union;
 
     /// <summary>
-    /// The outline of what <paramref name="union"/> covers, moved by <paramref name="by"/> yalms (negative pulls it in),
-    /// with the holes left where they are: the differences as given, and any hole the pieces leave between them (a
-    /// ring's middle) as it is, where offsetting the whole polygon would widen it by the same amount. The outlines go
-    /// through the offset together: on its own, a piece with no area has no inside to shrink into and came back bigger.
+    /// The outline of <paramref name="union"/> moved by <paramref name="by"/> yalms (negative pulls it in), holes left
+    /// where they are. The outlines are offset together: alone, a piece with no area comes back bigger.
     /// </summary>
     private static (Shape[] Outlines, Shape[] Holes) MoveOutline(WPos center, Shape[] union, Shape[] differences, float by, Clipper2Lib.JoinType join)
     {
@@ -603,9 +501,7 @@ public sealed class ArenaBoundsCustom : ArenaBounds
         return min + (max - min) * 0.5f;
     }
 
-    /// <inheritdoc/>
-    /// <remarks>Resolved against this arena's own <see cref="Center"/>: the shapes are world-space, so the
-    /// origin is not a meaningful reference for them the way it is for a circle or a rectangle.</remarks>
+    /// <summary>Measured from this arena's own <see cref="Center"/>, since the shapes are in world space.</summary>
     public override bool Contains(in WDir offset) => this.Contains(this.Center, this.Center + offset);
 
     public override bool Contains(WPos center, WPos point)
@@ -626,10 +522,10 @@ public sealed class ArenaBoundsCustom : ArenaBounds
 
     public override IReadOnlyList<WPos> Contour(WPos center) => LargestShape(this.UnionShapes).ContourWorld();
 
-    /// <summary>The floor's edge pulled in, the holes left where they are. A floor built from <see cref="Polygon"/>s,
-    /// which is every custom Occult Crescent arena, shrinks each about its own centre. Any other floor shrinks as one
-    /// outline: shrinking its pieces one by one would cut apart pieces that only touch, as Lauda's side nubs touch the
-    /// rectangle they hang off. Until 2026-11-05 such a floor came back unchanged, so a margin on it did nothing.</summary>
+    /// <summary>
+    /// A floor built of <see cref="Polygon"/>s shrinks each about its own centre. Any other floor shrinks as one
+    /// outline: piece by piece would cut apart pieces that only touch (Lauda's side nubs).
+    /// </summary>
     public override ArenaBounds Inset(float margin)
     {
         var union = new Shape[this.UnionShapes.Length];
@@ -672,13 +568,6 @@ public sealed class ArenaBoundsCustom : ArenaBounds
         return best;
     }
 
-    /// <summary>
-    /// True circumradius about the arena centre — the farthest any boundary point sits from it. The radar
-    /// scales the canvas by this, so it has to be the real extent: half the bounding-box *diagonal*
-    /// over-states a circular field by sqrt(2), rendering a 19.5y arena as though it were 27.6y and
-    /// shrinking it to 71% of the canvas. A square is unaffected either way, since its farthest boundary
-    /// point is the corner.
-    /// </summary>
     // BossmodReborn's radius for a custom floor: the furthest its outline reaches along either axis from the centre
     private static float ComputeAxisExtent(Shape[] shapes)
     {
@@ -693,6 +582,7 @@ public sealed class ArenaBoundsCustom : ArenaBounds
         return extent;
     }
 
+    /// <summary>The furthest any boundary point sits from the centre; half the bounding box's diagonal would overstate a circle.</summary>
     private static float ComputeRadius(Shape[] shapes)
     {
         var center = ComputeCenter(shapes);

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,8 +12,7 @@ class AlluringOrder(ModuleBase module) : Components.RaidwideCast(module, (uint)A
 
 class AlluringOrderForcedMarch(ModuleBase module) : Components.StatusDrivenForcedMarch(module, 3.0f, (uint)SID.ForwardMarch, (uint)SID.AboutFace, (uint)SID.LeftFace, (uint)SID.RightFace);
 
-// TODO add priority order to this - DPS flex, but add configuration to module so it can be picked by the player
-//  - No need to decide who goes with what stack, just highlight their safe spot? - always 2 spots -> this way we can just check if one side has two stacks or not
+// TODO: add a configurable priority order (DPS flex), or just highlight the safe spots: there are always two.
 class Tidalspout(ModuleBase module) : Components.StatusStackSpread(module, (uint)SID.TidalspoutTarget, 0, 6, 0)
 {
     public override void OnStatusGain(Actor actor, ref ActorStatus status)

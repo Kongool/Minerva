@@ -1,31 +1,17 @@
 namespace Minerva;
 
 /// <summary>
-/// The radar's filled zones as triangle meshes: offsets from the arena centre, cut to the field, and kept from one
-/// frame to the next while a zone stays where it is.
-///
-/// <para>The radar used to rebuild every zone every frame: contour, clip, triangulate. Measured against fourteen
-/// recordings (2026-11-01), that was up to 1.75 ms a frame with Borgny's twenty clouds up, and most of it was
-/// avoidable:</para>
-/// <list type="bullet">
-/// <item>Most zones never move. They are kept, keyed by the shape's values rather than the object, because
-/// <c>Arena.ZoneCircle</c> and the swept-path forecasts make a new shape every frame. Loosefrox's six sand pits were
-/// rebuilt sixty times a second for that alone.</item>
-/// <item>Each shape is triangulated the way its outline is laid out: fans, and strips for the ring shapes. The general
-/// ear-clipper spent about 700 us on one orbiting puddle (an arc capsule), and Elm Gigas has ten.</item>
-/// <item>On a convex field (circle, square, rect, a one-ring polygon) a zone is cut with Sutherland-Hodgman, only
-/// against the edges it can reach. Every zone on an Occult Crescent polygon arena used to go through Clipper2, at
-/// 40-60 us each. Fields with holes or dents still do.</item>
-/// </list>
-/// <para>Game-free so the self-test can hold every fast path against Clipper2 (<see cref="BuildWithClipper"/>).</para>
+/// The radar's filled zones as triangle meshes: offsets from the arena centre, cut to the field, and kept between
+/// frames, keyed by the shape's values because many callers make a new shape every frame. Each shape has its own
+/// fast triangulation and a convex field its own cut; the self-test holds both against Clipper2
+/// (<see cref="BuildWithClipper"/>).
 /// </summary>
 public sealed class ZoneMeshes
 {
     /// <summary>An outline run, offsets from the arena centre. Open where the field cut the shape.</summary>
     public readonly record struct Outline(WDir[] Points, bool Closed);
 
-    /// <summary>Triangles (three indices each into <see cref="Vertices"/>) and outlines, offsets from the arena
-    /// centre.</summary>
+    /// <summary>Triangles (three indices each into <see cref="Vertices"/>) and outlines, offsets from the arena centre.</summary>
     public sealed class Mesh(WDir[] vertices, int[] indices, Outline[] outlines)
     {
         public readonly WDir[] Vertices = vertices;
@@ -78,10 +64,9 @@ public sealed class ZoneMeshes
     public int CachedCount => this.cache.Count;
 
     /// <summary>
-    /// Start a frame. A different centre, bounds object or clip setting drops everything kept (bounds are treated as
-    /// immutable, as the clipper's field operand always was: a module swaps in a new one). A new
-    /// <paramref name="frameId"/> drops meshes not used in the previous frame; a window that begins twice in one
-    /// frame (a hit-test pass, then the drawing) passes the same id both times.
+    /// Start a frame. A different centre, bounds object or clip setting drops everything kept; a new
+    /// <paramref name="frameId"/> drops meshes not used in the previous frame. A window that begins twice in one frame
+    /// passes the same id both times.
     /// </summary>
     public void BeginFrame(int frameId, WPos center, ArenaBounds bounds, bool clip)
     {
@@ -133,8 +118,8 @@ public sealed class ZoneMeshes
     }
 
     /// <summary>
-    /// The geometry that decides a shape's mesh, or null for one that is rebuilt every time. A custom shape can be
-    /// rewritten in place (<c>ReplacePolygon</c>), and a type not listed here has fields this cannot see.
+    /// The geometry that decides a shape's mesh, or null for one rebuilt every time: a custom shape can be rewritten
+    /// in place, and an unlisted type has fields this cannot see.
     /// </summary>
     private static object? ShapeKey(AOEShape shape) => shape switch
     {
@@ -170,10 +155,7 @@ public sealed class ZoneMeshes
         return this.BuildLoops(loops, layout, convex, splitRing: shape is AOEShapeDonut);
     }
 
-    /// <summary>
-    /// The same zone through Clipper2 alone, as the radar drew every zone before 2026-11-01: simplified, or intersected
-    /// with the field when any of it leaves. What the self-test holds the fast paths against.
-    /// </summary>
+    /// <summary>The same zone through Clipper2 alone: what the self-test holds the fast paths against.</summary>
     public Mesh BuildWithClipper(AOEShape shape, WPos origin, Angle rotation)
     {
         if (shape is AOEShapeCustom custom)
@@ -257,8 +239,6 @@ public sealed class ZoneMeshes
         return new Mesh([.. verts], [.. idx], [.. outlines]);
     }
 
-    // --------------------------------------------------------------------------------------------- triangulation
-
     // AOEShape.ArcSegments is 40: a ring (donut, donut sector) is 41 points out and 41 back; an arc capsule adds a
     // 21-point cap at each end. Any other count is not the layout these strips assume, and gets the general path.
     private const int RingLength = 82;
@@ -328,8 +308,6 @@ public sealed class ZoneMeshes
         }
     }
 
-    // --------------------------------------------------------------------------------------------- the field
-
     /// <summary>Whether any of the loops reaches outside the field.</summary>
     private bool Leaves(IReadOnlyList<IReadOnlyList<WPos>> loops)
     {
@@ -344,7 +322,7 @@ public sealed class ZoneMeshes
         }
 
         // a donut, polygon or custom field can be crossed by an edge whose ends are both inside, so only the convex
-        // bounds with holes or pillars trust the vertex test (as the radar always did)
+        // bounds with holes or pillars trust the vertex test
         if (this.bounds is not (ArenaBoundsCircle or ArenaBoundsSquare or ArenaBoundsRect))
             return true;
         foreach (var loop in loops)
@@ -354,8 +332,7 @@ public sealed class ZoneMeshes
         return false;
     }
 
-    /// <summary>The field as one convex ring, offsets from the centre, or null (holes, pillars, dents): those cut
-    /// through Clipper2.</summary>
+    /// <summary>The field as one convex ring, offsets from the centre, or null (holes, pillars, dents).</summary>
     private WDir[]? ConvexField()
     {
         if (this.fieldClassified)
@@ -465,8 +442,7 @@ public sealed class ZoneMeshes
         return true;
     }
 
-    /// <summary>Sutherland-Hodgman: <paramref name="n"/> points of polyA against the near edges. Returns the count left
-    /// in polyA.</summary>
+    /// <summary>Sutherland-Hodgman: <paramref name="n"/> points of polyA against the near edges. Returns the count left in polyA.</summary>
     private int CutPolygon(int n, WDir[] field, List<int> near)
     {
         var src = this.polyA;
@@ -626,8 +602,6 @@ public sealed class ZoneMeshes
         }
     }
 
-    // --------------------------------------------------------------------------------------------- Clipper2
-
     private Mesh FromOperand(PolygonClipper.Operand subject, bool cut)
         => MeshOf(cut ? this.clipper.Intersect(subject, this.FieldOperand()) : this.clipper.Simplify(subject));
 
@@ -655,9 +629,8 @@ public sealed class ZoneMeshes
     }
 
     /// <summary>
-    /// Every ring of the field, offsets from the arena centre: its outer edge, its holes, each separate platform. The
-    /// radar's border for a custom arena, whose own <c>Contour</c> is only its largest piece: Lauda's floor is a 20x40
-    /// rectangle with six 5y nubs, and the nubs were filled with danger but never outlined (2026-11-04).
+    /// Every ring of the field, offsets from the arena centre: the radar's border for a custom arena, whose own
+    /// <c>Contour</c> is only its largest piece.
     /// </summary>
     public Outline[] FieldOutlines()
     {
@@ -674,10 +647,8 @@ public sealed class ZoneMeshes
     }
 
     /// <summary>
-    /// Everything off the field within a square reaching <paramref name="reach"/> from the centre, as triangles: what the
-    /// radar paints over to hide the overspill. Pushing each boundary edge straight out from the centre only works when
-    /// the centre can see all of the floor, and on Lauda's it cannot: a nub's side edge, pushed out, covered part of the
-    /// nub behind it. Kept until the field changes or a longer reach is asked for.
+    /// Everything off the field within a square reaching <paramref name="reach"/> from the centre, as triangles: what
+    /// the radar paints over to hide the overspill. Kept until the field changes or a longer reach is asked for.
     /// </summary>
     public Mesh OutsideField(float reach)
     {
@@ -689,8 +660,7 @@ public sealed class ZoneMeshes
         return this.outsideMesh = MeshOf(this.clipper.Difference(new PolygonClipper.Operand(square), this.FieldOperand()));
     }
 
-    /// <summary>The field for Clipper2: the outer contour minus the donut hole and any pillars, built with the clipper
-    /// so hole orientation is its problem.</summary>
+    /// <summary>The field for Clipper2: the outer contour minus the donut hole and any pillars.</summary>
     private PolygonClipper.Operand FieldOperand()
         => this.fieldOperand ??= new PolygonClipper.Operand(this.FieldPolygon());
 

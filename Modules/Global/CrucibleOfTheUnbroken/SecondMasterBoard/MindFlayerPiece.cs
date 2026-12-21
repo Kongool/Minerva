@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -56,7 +55,7 @@ public enum TetherID : uint {
 }
 
 sealed class VoidThunderIII(ModuleBase module) : Components.SpreadFromIcon(module, (uint)IconID.VoidThunderIIITankBuster, (uint)AID.VoidThunderIIITB, 6.0f, 5.1f);
-// Both ids: the cross is cast as 50939 as well as 49207 (the only recording, 2026-10-31, has it as 50939 both times).
+// Both ids: the cross is cast as 50939 as well as 49207.
 sealed class VoidThunderIIICross(ModuleBase module) : Components.SimpleAOEGroups(module, [(uint)AID.VoidThunderIIICross, (uint)AID.VoidThunderIIICross1], new AOEShapeCross(50.0f, 5.0f));
 sealed class VoidParalyzeIII(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.VoidParalyzeIII, "Raidwide + Applies Paralysis");
 

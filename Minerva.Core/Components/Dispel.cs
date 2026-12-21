@@ -1,8 +1,8 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// A buff on an enemy that the party must dispel. Highlights the holder and flags it for the AI's target
-/// list. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// A buff on an enemy that the party must dispel.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class Dispel(ModuleBase module, uint statusID, uint action = default) : CastHint(module, action, "Prepare to dispel!")
 {

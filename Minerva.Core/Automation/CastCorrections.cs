@@ -4,27 +4,19 @@ using System.Collections.Generic;
 namespace Minerva.Automation;
 
 /// <summary>
-/// What a content's author knows about casts the game's sheet describes wrongly, for content with no module.
-/// <para>The cast-bar guess (<see cref="AutoHints"/>) reads a cast's shape off the sheet, and the sheet has no side: a
-/// right-sided and a left-sided cleave are the same 180-degree cone, so both are drawn in front of the mob, and one of
-/// them sends the character into the hit. It does not carry a ring's safe hole either, and a hit that follows a cast
-/// with no cast bar of its own is not on it at all. Pilgrim's Traverse, 2026-10-17, against Splatoon's presets: six
-/// side or rear cleaves drawn in front, five follow-up hits never drawn, three rings with the hole guessed too big.</para>
-/// <para>A zone module builds one of these from its table. The guess stands aside for every cast listed
-/// (<see cref="Replaces"/>) and this draws them instead, with what each leaves behind.</para>
+/// What a zone module knows about casts the game's sheet describes wrongly, for content with no module: the sheet
+/// has no side for a cleave, no safe hole for a ring, and no follow-up hit without a cast bar (Pilgrim's Traverse
+/// has all three). The cast-bar guess stands aside for every cast listed (<see cref="Replaces"/>).
 /// </summary>
 public sealed class CastCorrections : IDisposable
 {
-    /// <summary>
-    /// One cast's real shape, built for the caster that casts it (a cone or a line starts at a large mob's edge), and
-    /// the hits that follow it.
-    /// </summary>
+    /// <summary>One cast's real shape, built for its caster (a cone or a line starts at a large mob's edge), and the
+    /// hits that follow it.</summary>
     public sealed record class Entry(Func<Actor, AOEShape> Shape, params FollowUp[] Then);
 
     /// <summary>
-    /// A hit after the cast with no cast bar: drawn on the caster from the moment the cast lands, until
-    /// <paramref name="EndedBy"/> lands <paramref name="Count"/> times or <paramref name="Seconds"/> pass, whichever
-    /// is first. A follow-up whose own action is not known has only the time.
+    /// A hit after the cast with no cast bar: drawn on the caster from when the cast lands until
+    /// <paramref name="EndedBy"/> lands <paramref name="Count"/> times or <paramref name="Seconds"/> pass.
     /// </summary>
     public sealed record class FollowUp(Func<Actor, AOEShape> Shape, double Seconds, uint EndedBy = 0, int Count = 1);
 

@@ -14,15 +14,11 @@ public enum PreviewKind
     Tether,   // shape on the tethered target (TetherAOEs), else on the caster
 }
 
-/// <summary>A previewed cast: the shape to draw and how to place it.</summary>
 public readonly record struct PreviewCast(AOEShape Shape, PreviewKind Kind, uint TetherID = 0);
 
 /// <summary>
-/// Drives interactive playback of a recorded fight. It steps a <see cref="ReplayTimeline"/> through a
-/// private <see cref="WorldState"/> on a real-time cursor (play/pause/speed/seek), activating the
-/// matching boss module against that world so real AOE shapes and boundaries replay exactly as they
-/// did live. Seeking rebuilds from the start to the target (ops are cheap and forward-only). The
-/// <see cref="Minerva.Windows.ReplayTab"/> renders it; this class owns the world, module, cursor, and arena.
+/// Plays a recorded fight through a private <see cref="WorldState"/> with the matching boss module active.
+/// Seeking rebuilds from the start, since ops only run forward.
 /// </summary>
 public sealed class ReplayPlayer : IDisposable
 {
@@ -126,8 +122,7 @@ public sealed class ReplayPlayer : IDisposable
 
     private void TryActivateModule()
     {
-        // the live manager's lifetime (ModuleLifetime): a module with an end of its own outlives its boss, and gives way
-        // to another whose boss turns up
+        // the live manager's rules (ModuleLifetime)
         if (this.module != null)
         {
             if (ModuleLifetime.Ended(this.module.Finished, ModuleLifetime.LeftDuty(this.moduleCFC, this.moduleZone, this.world.CurrentCFCID, this.world.CurrentZone), this.module.HasOwnEnd, this.module.PrimaryActor.IsDestroyed, false))
@@ -154,7 +149,7 @@ public sealed class ReplayPlayer : IDisposable
                 }
     }
 
-    /// <summary>Show a generated draft's AOEs without compiling it: map each cast to its classified shape.</summary>
+    /// <summary>Show a generated draft's AOEs without compiling it.</summary>
     public void SetPreview(Dictionary<uint, PreviewCast> shapes, WPos center, ArenaBounds bounds)
     {
         this.previewShapes = shapes;
@@ -164,7 +159,6 @@ public sealed class ReplayPlayer : IDisposable
 
     public void ClearPreview() => this.previewShapes = null;
 
-    /// <summary>Render the current playback frame into a square canvas.</summary>
     public void DrawArena(Vector2 canvasTopLeft, Vector2 canvasSize)
     {
         if (this.previewShapes != null)
@@ -189,8 +183,7 @@ public sealed class ReplayPlayer : IDisposable
 
             if (pc != null)
             {
-                // the decision Minerva actually took at this moment, when the recording carries one; else the
-                // old recompute, which is a guess about what it would have done
+                // the recorded decision when there is one; else a recompute, which is only a guess
                 if (this.world.LastDodge.Known)
                     this.DrawRecordedDecision(pc);
                 else
@@ -200,8 +193,7 @@ public sealed class ReplayPlayer : IDisposable
             return;
         }
 
-        // no authored module: a personal-radar view centred on the fight at a usable zoom, clipping far
-        // actors so nothing spills outside the circle (there's no real arena to draw here)
+        // no module, so no arena: a fixed-zoom view centred on the fight, far actors left out
         var (center, radius) = this.EstimateArena();
         this.arena.Center = center;
         this.arena.Bounds = new ArenaBoundsCircle(radius);
@@ -223,19 +215,12 @@ public sealed class ReplayPlayer : IDisposable
         this.arena.End();
     }
 
-    /// <summary>
-    /// Mask everything drawn outside the boundary, then restate the frame on top, so a 40-yalm rect cast from
-    /// the arena edge stops at the border instead of painting across the view. Follows the same
-    /// <see cref="Configuration.ClipToArena"/> switch as the live radar. The mask is confined to the drawing
-    /// canvas by <see cref="ImGuiArena.ClipOutsideArena"/>, which is what keeps it off the playback toolbar.
-    /// The compass draws either way — it costs nothing and orients you.
-    /// </summary>
+    /// <summary>Mask what was drawn outside the boundary, then redraw the frame over the mask.</summary>
     private void ClipAndFrame()
     {
         if (this.config.ClipToArena)
         {
-            // Playback stays solid: this is a review panel, not an overlay on the world, and a
-            // see-through field would only make a recording harder to read.
+            // Opaque: a see-through field would make a recording harder to read.
             this.arena.ClipOutsideArena(ImGui.GetColorU32(ImGuiCol.WindowBg) | 0xFF000000u);
             this.arena.DrawBoundary();
         }
@@ -243,8 +228,7 @@ public sealed class ReplayPlayer : IDisposable
         this.arena.DrawCompass();
     }
 
-    // without an authored module we don't know AOE shapes, but we can still show a cast is happening and
-    // where it's aimed: a filled marker + ring at the aim point and a line from the caster. Within view only.
+    // With no module the shapes are unknown: mark each cast's aim point and join it to its caster.
     private void DrawCasts(WPos center, float radius)
     {
         foreach (var a in this.world.Actors)
@@ -262,7 +246,7 @@ public sealed class ReplayPlayer : IDisposable
         }
     }
 
-    // preview: draw each active cast's classified shape (what the generated SimpleAOEs/etc. would draw)
+    // each active cast's classified shape: what the generated module would draw
     private void DrawPreview(Vector2 topLeft, Vector2 size)
     {
         this.arena.Center = this.previewCenter;
@@ -308,7 +292,7 @@ public sealed class ReplayPlayer : IDisposable
         this.arena.End();
     }
 
-    // a tether-driven AOE lands on the tethered target(s); if the tether already resolved, it erupts on the caster
+    // on the tethered targets, or on the caster once the tether has gone
     private void DrawTetherPreview(Actor caster, AOEShape shape, uint tetherID)
     {
         var drew = false;
@@ -327,11 +311,9 @@ public sealed class ReplayPlayer : IDisposable
             this.arena.ZoneShape(shape, caster.Position, caster.Rotation, Colors.AOE);
     }
 
-    // run the auto-dodge solver on the module's active AOEs and mark the nearest safe cell in green
     /// <summary>The dodge decision at the cursor, from the recording; <c>Known</c> false on older logs.</summary>
     public DodgeDecision Decision => this.world.LastDodge;
 
-    /// <summary>Where the POV stands at the cursor, for reading the decision's distance.</summary>
     public WPos? PlayerPosition => this.FindPlayer()?.Position;
 
     private void DrawRecordedDecision(Actor pc)
@@ -366,8 +348,7 @@ public sealed class ReplayPlayer : IDisposable
         return null;
     }
 
-    // no authored module = no real arena. Centre on the fight (biggest enemy, else a player) at a fixed,
-    // usable zoom — a personal-radar view. Far actors are clipped by the caller, not shrunk into it.
+    // the view radius when no module gives an arena
     private const float ViewRadius = 25f;
 
     private (WPos center, float radius) EstimateArena()

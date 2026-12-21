@@ -1,9 +1,6 @@
 namespace Minerva;
 
-/// <summary>One polygon edge, stored as origin + delta with the inverse squared length precomputed.
-/// <para>The reciprocal is cached because the point-to-segment projection divides by it on every query, and
-/// these are queried per grid cell per rasterisation step. The epsilon keeps a degenerate (zero-length)
-/// edge from producing an infinity rather than a large finite number.</para></summary>
+/// <summary>One polygon edge as origin and delta. The epsilon keeps a zero-length edge's reciprocal finite.</summary>
 public readonly struct Edge(float ax, float ay, float dx, float dy)
 {
     private const float Epsilon = 1e-8f;
@@ -12,17 +9,9 @@ public readonly struct Edge(float ax, float ay, float dx, float dy)
 }
 
 /// <summary>
-/// A uniform grid over a polygon's edges: given a point, hand back only the edges in its cell.
-///
-/// <para>Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Coarser than
-/// <c>PolygonBoundaryIndex2D</c> and deliberately so — the distance query it serves samples several points
-/// per arena cell anyway, so exactness per query buys nothing that the sampling does not already average
-/// out.</para>
-///
-/// <para><b>Locality is load-bearing, not just an optimisation.</b> A point far from every edge lands in an
-/// empty cell and gets back nothing, so a caller that loops over the result without handling "no edges
-/// here" reads a distance of infinity. That is why the distance functions in
-/// <see cref="SDPolygonWithHolesBase"/> answer the inside/outside test first and only then measure.</para>
+/// A uniform grid over a polygon's edges: a point gets back only the edges in its cell.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// A point far from every edge gets back nothing, so a caller must settle inside or outside before measuring.
 /// </summary>
 public sealed class SpatialIndex
 {

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,9 +12,7 @@ sealed class EmptySalvation(ModuleBase module) : Components.RaidwideCast(module,
 
 sealed class Explosion(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Explosion, 16f);
 
-// Wheel of Impregnability: a 13-yalm circle on the boss that fires 12.7s after the boss's cast starts
-// (2026-09-06 recording, four instances of it and the donut: 12.68, 12.66, 12.58, 12.72). The port computed
-// the activation as "10.5s from now" on every frame, so the dodge never saw it as urgent and never moved.
+// Fires 12.7s after the boss's cast starts (measured).
 sealed class WheelofImpregnability(ModuleBase module) : Components.GenericAOEs(module, (uint)AID.WheelOfImpregnabilityFire)
 {
     private DateTime _activation;
@@ -40,10 +37,8 @@ sealed class WheelofImpregnability(ModuleBase module) : Components.GenericAOEs(m
     }
 }
 
-// Bastion of Twilight: an 8-50 donut on the boss, on the same 12.7s clock. While an Explosion is being cast
-// the donut's hole sits under the explosions, so the donut is drawn but not forbidden (Veyn's rule): the
-// dodge clears the explosions first, then has the six seconds after they land to get into the hole. The
-// port also watched the Wheel's action here, a copy-paste slip.
+// Same 12.7s clock as the Wheel. Explosions cover the donut's hole, so during them the donut is drawn but not
+// forbidden: there are six seconds to get into the hole after they land.
 sealed class BastionOfTwilight(ModuleBase module) : Components.GenericAOEs(module, (uint)AID.BastionOfTwilightFire)
 {
     private DateTime _activation;
@@ -134,14 +129,9 @@ sealed class ArenaChanges(ModuleBase module) : ModuleComponent(module)
     private static readonly WPos _arenacentre = new(-820f, -820f);
     private static readonly ArenaBoundsCircle _startingboundscircle = new(25f);
 
-    /// <summary>Half-side of one platform.</summary>
     private const float PlatformHalf = 6.5f;
 
-    /// <summary>
-    /// The three platforms False Genesis leaves behind. One table, used for the bounds that replace the
-    /// floor, for the ground the dodge is told to be standing on before they do, and for the outline drawn
-    /// while the cast runs -- so the warning and the floor can never describe different platforms.
-    /// </summary>
+    /// <summary>The three platforms False Genesis leaves behind.</summary>
     private static readonly (WPos Centre, Angle Rotation)[] Platforms =
     [
         (new(-820f, -807f), default),
@@ -160,11 +150,7 @@ sealed class ArenaChanges(ModuleBase module) : ModuleComponent(module)
         return new ArenaBoundsCustom(shapes);
     }
 
-    /// <summary>
-    /// Everything that is not a platform, as one zone. A real signed distance rather than a containment
-    /// test, so a cell just inside a ledge reads as marginal and the dodge keeps the safety margin it is
-    /// configured with away from the drop, without the platform being hand-shrunk to fake it.
-    /// </summary>
+    /// <summary>Everything off the platforms, as a signed distance so the dodge keeps its margin from the ledges.</summary>
     private static ShapeDistance BuildOffThePlatforms()
     {
         var zones = new ShapeDistance[Platforms.Length];
@@ -179,14 +165,8 @@ sealed class ArenaChanges(ModuleBase module) : ModuleComponent(module)
     private bool Pending => this.falls != default;
 
     /// <summary>
-    /// The floor does not shrink at a moment the dodge can work out for itself -- the character is standing
-    /// on ground that stops existing when False Genesis finishes. Swapping the bounds on the cast end is
-    /// right and too late: by then anyone off a platform is already falling.
-    ///
-    /// <para>The cast runs 9.7 seconds (2026-09-20: 119.3s to 128.8s), so while it runs everything that is
-    /// not a platform is forbidden ground with the cast end as its activation. The dodge then walks across
-    /// during the cast and the swap lands under the character rather than out from under it -- the same
-    /// answer as Ultima's shelter, which walks in with two seconds to spare.</para>
+    /// The floor falls when False Genesis finishes, too late to swap the bounds and walk, so everything off the
+    /// platforms is forbidden for the length of the cast.
     /// </summary>
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
@@ -243,10 +223,7 @@ sealed class ArenaChanges(ModuleBase module) : ModuleComponent(module)
     }
 }
 
-/// <summary>The floor going out from under the alliance: a 25-yalm circle on the arena centre, which is
-/// every inch of the old floor. Nobody dodges it -- the platforms are about not falling afterwards, not
-/// about this hit -- so it is recorded as the raidwide it is rather than left for the dodge to be blamed
-/// for.</summary>
+/// <summary>Covers the whole old floor, so it is a raidwide, not a dodge.</summary>
 sealed class FalseGenesisHit(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.FalseGenesis1);
 
 sealed class MemoryReceptacle(ModuleBase module) : Components.Adds(module, (uint)OID.MemoryReceptacle);
@@ -360,9 +337,7 @@ sealed class Meteor(ModuleBase module) : Components.SpreadFromIcon(module, (uint
 
 sealed class DeadlyRebirth(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.DeadlyRebirth);
 
-// The raidwide also shoves everyone 20 yalms along the boss's facing (2026-09-06 recording: 16 yalms in
-// 0.3s, Down for the Count on landing). Forbid the ground the shove would carry off the arena, Veyn's way:
-// stay inside the arena's circle shifted 20 yalms against the push.
+// The raidwide also pushes everyone 20 yalms along the boss's facing; ground it would carry off the arena is forbidden.
 sealed class DeadlyRebirthKnockback(ModuleBase module) : Components.GenericKnockback(module, (uint)AID.DeadlyRebirth1)
 {
     private DateTime _activation;

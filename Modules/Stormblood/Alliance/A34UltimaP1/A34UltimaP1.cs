@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,19 +26,14 @@ class CrushWeapon(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.C
 class Searchlight(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Searchlight, 6f);
 class HallowedBolt(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.HallowedBolt, 6f);
 
-// Ultimate Illusion: a 22-second cast, then the arena is struck about once a second for twenty seconds (a range-80
-// circle, so there is no edge to walk out of). The survivors are the ones standing in the shelter -- always the same
-// spot, and on 2026-09-15 all eight living players were packed into a four-yalm patch there, taking about 950 of
-// 28230 HP a tick and being healed straight back. Confirmed by the user: always that spot, every Ultimate Illusion.
-// Nothing in BossmodReborn points at it.
+// Ultimate Illusion strikes the whole arena about once a second for twenty seconds; only the shelter, always the same
+// spot, is survivable. BossmodReborn has nothing for it.
 sealed class UltimateIllusion(ModuleBase module) : ModuleComponent(module)
 {
-    /// <summary>The shelter. An event object (0x1EA1A1, radius 2) sits here; three more of its kind sit elsewhere in
-    /// the arena and do nothing, so the position is taken rather than the object.</summary>
+    /// <summary>The shelter's event object (0x1EA1A1) has three idle twins elsewhere, so the position is used.</summary>
     private static readonly WPos Shelter = new(600f, -620f);
 
-    /// <summary>Kept to the object's own radius. Players as far as 3.2 yalms from its centre survived, so this asks
-    /// for less room than the shelter really gives.</summary>
+    /// <summary>The object's own radius; players survived out to 3.2y.</summary>
     private const float Radius = 2f;
 
     /// <summary>How long after the last strike the shelter stops being the only safe ground.</summary>

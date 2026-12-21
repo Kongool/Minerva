@@ -3,30 +3,23 @@ using System.Runtime.InteropServices;
 namespace Minerva.Components;
 
 /// <summary>
-/// An "exaflare": one or more lines of same-shaped AOEs that march across the arena, each explosion
-/// stepping a fixed distance along the line at a fixed cadence. The imminent explosion of each line is
-/// drawn as dangerous; a few upcoming steps are previewed but not counted as immediate danger. Authors
-/// drive it directly with <see cref="Lines"/>, or use <see cref="SimpleExaflare"/> for the common
+/// An "exaflare": lines of same-shaped AOEs that march across the arena, each explosion stepping a fixed
+/// distance at a fixed cadence. Drive it with <see cref="Lines"/>, or use <see cref="SimpleExaflare"/> for the
 /// cast-driven case.
 /// </summary>
 public class Exaflare(ModuleBase module, AOEShape shape, uint aid = default) : GenericAOEs(module, aid, warningText: "GTFO from exaflare!")
 {
-    /// <summary>A circular exaflare, the common case.</summary>
     public Exaflare(ModuleBase module, float radius, uint aid = default) : this(module, new AOEShapeCircle(radius), aid) { }
 
-    // Cache counters a subclass bumps when it rebuilds its AOE list, spelled as BossmodReborn spells them
-    // (lowercase, protected) so a ported override compiles unedited. Owned entirely by the subclass: the
-    // base never reads them, it only has to declare them.
+    // Spelled as BossmodReborn spells them so a ported override compiles unedited. The base never reads them.
 #pragma warning disable SA1300, IDE1006 // BossmodReborn member spelling, deliberate
     protected int currentVersion, lastVersion, lastCount;
 #pragma warning restore SA1300, IDE1006
 
-    /// <summary>Colour for the line that is about to go off, and for the ones after it. Modules
-    /// override them where a fight distinguishes its exaflares by colour.</summary>
+    /// <summary>Colour for the line that is about to go off, and for the ones after it.</summary>
     public uint ImminentColor = Colors.Danger;
     public uint FutureColor = Colors.AOE;
 
-    /// <summary>One marching line: its next explosion point, step vector, cadence and steps remaining.</summary>
     public sealed class Line(WPos next, WDir advance, DateTime nextExplosion, double timeToMove, int explosionsLeft, int maxShownExplosions, Angle rotation = default)
     {
         public WPos Next = next;
@@ -36,9 +29,7 @@ public class Exaflare(ModuleBase module, AOEShape shape, uint aid = default) : G
         public int ExplosionsLeft = explosionsLeft;
         public int MaxShown = maxShownExplosions; // how many upcoming steps to preview
 
-        /// <summary>BossmodReborn's name for <see cref="MaxShown"/>; its modules read it by this name.</summary>
-        /// <summary>How many future explosions to draw. Settable because a module tunes it per fight —
-        /// a long exaflare line drawn in full is unreadable, a short one drawn partially is a trap.</summary>
+        /// <summary>BossmodReborn's name for <see cref="MaxShown"/>.</summary>
         public int MaxShownExplosions { get => this.MaxShown; set => this.MaxShown = value; }
         public Angle Rotation = rotation; // facing for directional shapes (rects/cones); irrelevant for circles
     }
@@ -52,12 +43,8 @@ public class Exaflare(ModuleBase module, AOEShape shape, uint aid = default) : G
     public bool Active => this.Lines.Count > 0;
 
     /// <summary>
-    /// The next explosion of each of the first <paramref name="count"/> lines, as (where, when, facing).
-    ///
-    /// <para>Modules that draw an exaflare themselves — usually to merge it with another mechanic — want
-    /// the imminent step of every line at once rather than the flattened AOE list. A line with nothing
-    /// left contributes a default entry so the caller can index by line number, which is what makes the
-    /// merge readable at the call site.</para>
+    /// The next explosion of each of the first <paramref name="count"/> lines, as (where, when, facing). A finished
+    /// line gives a default entry, so the caller can index by line number.
     /// </summary>
     protected (WPos, DateTime, Angle)[] ImminentAOEs(int count)
     {
@@ -71,14 +58,7 @@ public class Exaflare(ModuleBase module, AOEShape shape, uint aid = default) : G
         return result;
     }
 
-    /// <summary>
-    /// Where the first <paramref name="count"/> lines will explode next, with when and at what facing.
-    ///
-    /// <para>Skips each line's IMMINENT explosion and reports only the ones after it — the component
-    /// already draws the imminent one, so a subclass rebuilding its AOE list from this would otherwise
-    /// double it. Times are clamped to now, because a line whose next hop is already overdue should read as
-    /// "about to happen" rather than as a moment in the past.</para>
-    /// </summary>
+    /// <summary>The explosions after the imminent one, for the first <paramref name="count"/> lines. Times are clamped to now.</summary>
     protected List<(WPos Position, DateTime Time, Angle Rotation)> FutureAOEs(int count)
     {
         var res = new List<(WPos, DateTime, Angle)>(count);
@@ -100,14 +80,7 @@ public class Exaflare(ModuleBase module, AOEShape shape, uint aid = default) : G
         return res;
     }
 
-    /// <summary>
-    /// A precomputed AOE list. Null means "derive it from <see cref="Lines"/>", which is the normal case.
-    ///
-    /// <para>BossmodReborn's Exaflare caches into a field and returns it; Minerva recomputes on demand. A
-    /// ported subclass that overrides <c>Update</c> to build a merged future/imminent list assigns this
-    /// instead, and it wins — without it the assignment would compile against nothing and the subclass's
-    /// whole computation would be silently discarded.</para>
-    /// </summary>
+    /// <summary>A list a ported subclass builds in <c>Update</c>; it wins. Null derives the list from <see cref="Lines"/>.</summary>
     protected AOEInstance[]? Aoes;
 
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
@@ -120,7 +93,6 @@ public class Exaflare(ModuleBase module, AOEShape shape, uint aid = default) : G
         {
             if (l.ExplosionsLeft <= 0)
                 continue;
-            // the imminent explosion at the current position is the real danger
             this.active.Add(new AOEInstance(this.Shape, l.Next, l.Rotation, l.NextExplosion));
             // preview a few upcoming steps marching along Advance (drawn, but not "you're in danger" yet)
             var preview = Math.Min(l.ExplosionsLeft, l.MaxShown);
@@ -137,13 +109,8 @@ public class Exaflare(ModuleBase module, AOEShape shape, uint aid = default) : G
     }
 
     /// <summary>
-    /// Every step drawn, not only the next, as danger at its own time.
-    /// <para>The previews are drawn "not risky" so the radar does not paint the whole lane red, and the generic hint
-    /// path skips anything not risky -- so the dodge saw only the next step. A line that marches faster than a player
-    /// walks cannot be outrun along it: the way out is sideways, which only shows once the steps behind the next one
-    /// are danger too. Moko the Restless, 2026-10-18: Spearman's Orders lines step 3.5y every 0.6s; with the next step
-    /// alone forbidden the dodge stepped forward along the lane, into the step after it, twice. Each step keeps its own
-    /// activation, so a later one is no reason to move until it is near.</para>
+    /// Every step drawn, not only the next, is danger at its own time: a line that marches faster than a player
+    /// walks is only escaped sideways (Moko the Restless's Spearman's Orders steps 3.5y every 0.6s).
     /// </summary>
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
@@ -152,8 +119,7 @@ public class Exaflare(ModuleBase module, AOEShape shape, uint aid = default) : G
                 hints.AddForbiddenZone(aoe);
     }
 
-    /// <summary>Step <paramref name="line"/> one explosion forward from an observed position, rather
-    /// than from its own bookkeeping — use this when the game tells you where the step actually landed.
+    /// <summary>Step <paramref name="line"/> one explosion forward from where the step was seen to land.
     /// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).</summary>
     protected void AdvanceLine(Line line, WPos pos)
     {
@@ -162,7 +128,6 @@ public class Exaflare(ModuleBase module, AOEShape shape, uint aid = default) : G
         line.ExplosionsLeft--;
     }
 
-    /// <summary>Step <paramref name="line"/> one explosion forward along its path.</summary>
     protected void Advance(Line line)
     {
         line.Next += line.Advance;
@@ -172,9 +137,8 @@ public class Exaflare(ModuleBase module, AOEShape shape, uint aid = default) : G
 }
 
 /// <summary>
-/// Cast-driven exaflare: the first explosion of each line casts <paramref name="aidFirst"/>, every
-/// subsequent step casts <paramref name="aidRest"/>. Each first cast spawns a line advancing
-/// <paramref name="distance"/> along the caster's facing; matching casts step the nearest line.
+/// Cast-driven exaflare: each cast of <paramref name="aidFirst"/> spawns a line advancing
+/// <paramref name="distance"/> along the caster's facing; every later step casts <paramref name="aidRest"/>.
 /// </summary>
 public class SimpleExaflare(ModuleBase module, AOEShape shape, uint aidFirst, uint aidRest, float distance, double timeToMove, int explosionsLeft, int maxShown = 3, bool locationBased = true)
     : Exaflare(module, shape)
@@ -190,8 +154,7 @@ public class SimpleExaflare(ModuleBase module, AOEShape shape, uint aidFirst, ui
     public SimpleExaflare(ModuleBase module, float radius, uint aidFirst, uint aidRest, float distance, double timeToMove, int explosionsLeft, int maxShown = 3, bool locationBased = true)
         : this(module, new AOEShapeCircle(radius), aidFirst, aidRest, distance, timeToMove, explosionsLeft, maxShown, locationBased) { }
 
-    /// <summary>How many exaflare lines have run to completion. Modules gate a later mechanic on it —
-    /// "after the third line finishes" is a phase boundary a state machine cannot see.</summary>
+    /// <summary>How many exaflare lines have run to completion.</summary>
     public int NumLinesFinished;
 
     private WPos CastPos(Actor caster, ActorCastInfo cast) => this.LocationBased && cast.LocXZ != default ? cast.LocXZ : caster.Position;

@@ -1,11 +1,9 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// Line stack: a long rectangle aimed from its source through a marked player, which the party must line
-/// up inside to share. The marker arrives either as a telegraph cast (<paramref name="aidMarker"/>), an
-/// overhead icon (<paramref name="iconID"/>), or — when neither is given — the resolve cast itself, and
-/// the bait clears when <paramref name="aidResolve"/> lands. The rectangle follows live positions, so it
-/// reads correctly as the marked player moves. Ported from BossmodReborn's LineStack (BSD-3; see
+/// Line stack: a rectangle from its source through a marked player, which the party lines up inside to share.
+/// The marker is a telegraph cast (<paramref name="aidMarker"/>), an icon (<paramref name="iconID"/>), or, with
+/// neither, the resolve cast itself. Ported from BossmodReborn's LineStack (BSD-3; see
 /// THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class LineStack(ModuleBase module, uint aidMarker, uint aidResolve, double activationDelay = 5.1d, float range = 50f, float halfWidth = 4f, int minStackSize = 4, int maxStackSize = int.MaxValue, int maxCasts = 1, bool markerIsFinalTarget = true, uint iconID = default) : GenericBaitStack(module)
@@ -68,9 +66,8 @@ public class LineStack(ModuleBase module, uint aidMarker, uint aidResolve, doubl
     }
 
     /// <summary>
-    /// Clear the bait that just resolved. When the marked player is the final target, the bait is matched
-    /// by target id (and a lone bait is re-pointed if the game picked someone else); otherwise the resolve
-    /// casts are simply counted off the front of the queue.
+    /// Clear the bait that just resolved: matched by target when the marked player is the final target, otherwise
+    /// counted off the front of the queue.
     /// </summary>
     private void Resolve(ulong targetID)
     {

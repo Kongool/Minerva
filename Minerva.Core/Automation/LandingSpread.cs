@@ -1,12 +1,9 @@
 namespace Minerva;
 
 /// <summary>
-/// A character's own taste in landing spots. The solver takes the cheapest safe cell and the cost is mostly the walk,
-/// so characters that start together all pick the same cell and move as one block. The user, 2026-10-11: "so we all
-/// dont just huddle and move to same spot as our other bots".
-/// <para>Each cell is worth some yalms of walking less to a given character, by a fixed hash of the character and the
-/// cell: the same character always likes the same cells, different characters like different ones, and nothing needs
-/// setting up per character. It only chooses among cells the solver already accepts as safe and reachable.</para>
+/// A character's own taste in landing spots, so characters that start together do not all pick the same cheapest
+/// cell: each cell is worth some yalms of walking less to a character, by a fixed hash of the two. It only chooses
+/// among cells the solver already accepts.
 /// </summary>
 public static class LandingSpread
 {
@@ -29,12 +26,9 @@ public static class LandingSpread
     }
 
     /// <summary>
-    /// What the cell is worth on this walk: never more than half the walk, so a short hop stays short and standing
-    /// still is never traded for a shuffle; and never more than half the distance to spare, so a dodge that is tight
-    /// still takes the nearest spot. The spare is what is left of the solver's budget, which the clearance lead has
-    /// already shortened: the spread spends walking, never the margin the lead buys. Measured on four recordings,
-    /// 2026-10-11, eight characters on one spot: about a yalm apart on average for 0.3y more walking, more where
-    /// there is room and time, nothing where the floor leaves one pocket; no spot lost.
+    /// What the cell is worth on this walk: never more than half the walk, so a short hop stays short, and never
+    /// more than half the distance to spare, so a tight dodge still takes the nearest spot. Eight characters on one
+    /// spot land about a yalm apart for 0.3y more walking.
     /// </summary>
     public static float Discount(AIHints hints, WPos p, float travel, float spareYalms)
     {

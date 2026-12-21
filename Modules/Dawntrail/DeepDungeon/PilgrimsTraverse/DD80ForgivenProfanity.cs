@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -207,16 +206,11 @@ sealed class NowhereToRun(ModuleBase module) : ModuleComponent(module)
         {
             return;
         }
-        // Every 0.7s of walking is a stack and the eighth kills (Rosa, 2026-11-23: 2 to 8 in 6.6s). Dodges are
-        // worth their stacks; the walk back to the boss is not.
+        // Every 0.7s of walking is a stack and the eighth kills, so no walking back to the boss.
         hints.UptimeHeld = true;
         if (numStacks[slot] >= 6)
         {
-            // BossmodReborn writes ForcedMovement = null here, which its own controller reads as "no forced
-            // movement" rather than "do not move" -- the comment states the intent, the assignment does not
-            // carry it. Minerva has the mechanism: NoMovement is what MustNotMove reads, and the dodge parks
-            // itself while it holds. Open-ended (no finish) because the stacks decide when it lifts, and it
-            // is re-stated every frame the condition holds.
+            // BossmodReborn sets ForcedMovement = null here, which does not stop movement; NoMovement does.
             hints.AddSpecialMode(AIHints.SpecialMode.NoMovement, World.CurrentTime);
         }
     }

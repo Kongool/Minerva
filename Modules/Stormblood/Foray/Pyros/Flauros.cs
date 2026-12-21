@@ -1,4 +1,4 @@
-// Eureka Pyros, Flauros (NM, R4.2). Written from one pull of 14s, 2026-12-07 19:17; BossmodReborn has no Pyros fights.
+// Eureka Pyros, Flauros (NM, R4.2). Written from one pull; BossmodReborn has no Pyros fights.
 //  - Wild Charge: the sheet's line (hit 3.5y to the side, missed at 6.3y).
 //  - Electrification: cast on a player; drawn as a circle on them to keep out of. It never landed in the pull.
 //  - Not drawn: Erratic Blaster, which reached all 15 in the fight for no damage; what it leaves is not known.

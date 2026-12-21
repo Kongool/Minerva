@@ -3,35 +3,24 @@ using System.Reflection;
 namespace Minerva;
 
 /// <summary>
-/// Where a critical encounter lets a character be when no module is running its fight for them. Two sides of one wall:
-/// <list type="bullet">
-/// <item>While it is open to join, inside its circle. Whoever is in the circle when the screen fades is in the fight;
-/// whoever is not is put outside. Quarried Away, 2026-10-03: someone dragged two Crescent Rot-eyes through as it was
-/// about to start, and Korha and Saar went after them or away from them, to 27.2y and 27.5y from the centre of a 27y
-/// circle. Rosa and Xia, at 20y, fought it; Korha and Saar watched from outside.</item>
-/// <item>Once it has started without them (<see cref="ModuleBase.ShutOut"/>), outside its wall. Saar, the same fight: the
-/// dodge picked spots inside, the walk followed a Light Aether in, and she slid along the wall for both.</item>
-/// </list>
-/// Either way it is ground the dodge and the walk to a target may not use, and a target on the far side is out of reach.
+/// Where a critical encounter lets a character be when no module runs its fight for them: inside its circle while
+/// it is open to join, and outside its wall once it has started without them (<see cref="ModuleBase.ShutOut"/>).
 /// </summary>
 public static class CriticalEncounterGround
 {
-    /// <summary>How far inside the join circle a waiting character is kept. A dodge stops a little past where it aims,
-    /// and the circle is the whole difference between fighting and watching.</summary>
+    /// <summary>How far inside the join circle a waiting character is kept: a dodge stops a little past where it aims.</summary>
     public const float JoinMargin = 3f;
 
     /// <summary>How far past the floor the wall reaches, seen from outside, for an encounter whose join circle is not
-    /// known. Where it is, the wall is the circle: Saar stood against Quarried Away's at 27.6y from the centre, its 27y
-    /// circle plus her half-yalm, three past the 24.5y floor.</summary>
+    /// known. Where it is, the wall is the circle: Quarried Away's 27y circle stops a character at 27.6y.</summary>
     public const float WallThickness = 2f;
 
     // A character's own radius: how far from a wall its centre stops.
     private const float HalfYalm = 0.5f;
 
     /// <summary>
-    /// The join circles of North Horn's critical encounters, by DynamicEvent row, as BOCCHI reads them from each one's
-    /// map range in the zone layout (dalamud.log, 2026-10-03). The floor a module draws does not predict them: Tiny
-    /// Terror fights on 20y and joins at 27, Lost on the Wind 24 and 32.
+    /// The join circles of North Horn's critical encounters, by DynamicEvent row, as BOCCHI reads them from the zone
+    /// layout. A module's floor does not predict them: Tiny Terror fights on 20y and joins at 27.
     /// </summary>
     private static readonly Dictionary<uint, (WPos Center, float Radius)> KnownJoinCircles = new()
     {
@@ -49,14 +38,13 @@ public static class CriticalEncounterGround
         [64] = (new WPos(-320f, 422f), 20f),
     };
 
-    /// <summary>The smallest join circle known. An encounter not in the table is given this, so a character held in it
-    /// is inside whatever the real one is.</summary>
+    /// <summary>The smallest join circle known, given to an encounter not in the table: a character held in it is
+    /// inside whatever the real one is.</summary>
     public const float SmallestJoinRadius = 20f;
 
     /// <summary>
     /// An encounter's join circle: the known one, else its map marker's centre with <see cref="SmallestJoinRadius"/>.
-    /// The marker's own radius is no help: Dark Artistry's, 2026-10-03, read 0 against BOCCHI's 27y, though its centre
-    /// matched to the yalm.
+    /// The marker's own radius is no help: Dark Artistry's reads 0.
     /// </summary>
     public static (WPos Center, float Radius)? JoinCircle(uint dynamicEventId, WPos markerCenter)
     {

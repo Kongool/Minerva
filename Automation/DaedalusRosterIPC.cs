@@ -4,25 +4,9 @@ using Dalamud.Plugin.Ipc;
 namespace Minerva.Automation;
 
 /// <summary>
-/// Fills <see cref="PartyRolesConfig"/> from Daedalus's LAN roster, so role-based mechanics resolve
-/// without anyone assigning roles by hand.
-/// <para>
-/// Minerva inherited BossmodReborn's role-CONSUMING half — every component's <c>AddAIHints</c> takes an
-/// <see cref="PartyRolesConfig.Assignment"/> — but none of its producing half: no auto-assign, no
-/// priority tables, no config UI. Nothing wrote <c>Assignments</c>, so every member resolved to
-/// <see cref="PartyRolesConfig.Assignment.Unassigned"/> and anything keyed on a role (tower soaks,
-/// tether pairs, "H2 takes the west tower") silently did nothing.
-/// </para>
-/// <para>
-/// Daedalus is the one plugin that can answer it: it runs the rotation for every toon, so it knows each
-/// job, and its roster spans machines, so a multibox fleet resolves as one party. It publishes the eight
-/// standard slots already ordered by BossMod's own rules — Warrior over Paladin for main tank, White Mage
-/// over Sage for H1 — so a box also running BossMod agrees with us rather than fighting us.
-/// </para>
-/// <para>
-/// Everything is guarded: the gate throws when Daedalus is absent, so presence is probed on a timer and
-/// a missing plugin simply leaves every member unassigned — exactly the behaviour before this existed.
-/// </para>
+/// Fills <see cref="PartyRolesConfig"/> from Daedalus's LAN roster, so role-based mechanics resolve without anyone
+/// assigning roles by hand. The roster arrives ordered by BossMod's own rules. The gate throws when Daedalus is
+/// absent, so presence is probed on a timer.
 /// </summary>
 public sealed class DaedalusRosterIPC
 {
@@ -34,7 +18,7 @@ public sealed class DaedalusRosterIPC
     private bool everLogged;
     private int lastAssignedCount = -1;
 
-    /// <summary>The roles as last read. Empty until Daedalus answers, which is the safe default.</summary>
+    /// <summary>The roles as last read; empty until Daedalus answers.</summary>
     public PartyRolesConfig Roles { get; } = new();
 
     public DaedalusRosterIPC()
@@ -55,8 +39,7 @@ public sealed class DaedalusRosterIPC
         }
         catch
         {
-            // Daedalus not loaded. Keep whatever we had rather than clearing: a roster that blinks
-            // out for one poll must not drop the party's roles mid-pull.
+            // Daedalus not loaded: keep what we had, so a roster that blinks out for one poll does not drop roles mid-pull.
             return;
         }
 
@@ -87,8 +70,8 @@ public sealed class DaedalusRosterIPC
     }
 
     /// <summary>
-    /// The role of the actor the hints are being built for. Resolved through the PARTY SLOT rather than
-    /// the actor, because the assignment is keyed on content id and only the party list carries it.
+    /// The role of an actor, found through its party slot: the assignment is keyed on content id, which only the
+    /// party list carries.
     /// </summary>
     public PartyRolesConfig.Assignment AssignmentFor(PartyState party, Actor? actor)
     {

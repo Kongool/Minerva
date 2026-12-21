@@ -1,13 +1,8 @@
-// Eureka Pyros, Dux (NM, R6.0). Written from one pull of 71s, 2026-12-10 18:57; BossmodReborn has no Pyros fights.
-//  - Spark: the sheet calls it a circle of 24 from its edge, 30 from its middle (hit at 27.1y, missed at 29.9y). Its
-//    telegraph is a ring (omen gl_sircle_3014), and BossmodReborn draws the two other Sparks with that omen (Sugriva,
-//    Gymnasiou Pithekos) as a ring of 14 to 30; so is this one. Nobody of ours stood nearer than 22.9y in three casts,
-//    so the hole is not measured here. With a 2.2s cast it is also the only place a melee toon can reach.
-//  - Plasma Drop: two helpers 8y apart, 30y each, and it weakens with distance (Grakur 9,378 at 13.9y, Xia 3,011 at
-//    28.2y). Miso'rry died to the pair. Drawn as the full circles: there is ground outside both, and running that way
-//    is right even for a toon that will not get out.
-//  - Rake: a cone at its target, no angle on the sheet; drawn at 120 degrees.
-//  - Matanga Castaways wander into this fight; their Spin is drawn by PyrosField.
+// Eureka Pyros, Dux (NM). Hand-written from one pull; BossmodReborn has no Pyros fights.
+// Spark is a circle on the sheet but its omen is a ring: drawn 14 to 30, as BossmodReborn draws other Sparks with that
+// omen. The hole is not measured.
+// Plasma Drop weakens with distance; drawn as the full circles. Rake has no angle on the sheet: 120 degrees.
+// The Matanga Castaways' Spin is drawn by PyrosField.
 using Minerva;
 
 namespace Minerva.Stormblood.Foray.Pyros.Dux;

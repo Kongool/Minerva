@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,9 +13,7 @@ sealed class SurgingCurrent(ModuleBase module) : Components.SimpleAOEs(module, (
 sealed class AquaBall(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.AquaBall, 5f);
 sealed class Hydrocannon(ModuleBase module) : Components.BaitAwayIcon(module, new AOEShapeRect(70f, 3f), (uint)IconID.TankLaserLockon, (uint)AID.Hydrocannon);
 sealed class HydrobulletSpread(ModuleBase module) : Components.SpreadFromCastTargets(module, (uint)AID.HydrobulletSpread, 15f);
-// The march is aimed by StatusDrivenForcedMarch's shared facing search, which keeps the walk inside the arena --
-// the TODO this class carried from BossmodReborn. Still open from that TODO: each player's hydrobullet resolves
-// after the walk, around wherever the walk ends, so a walk ending beside another player's can clip them.
+// TODO: each hydrobullet lands where its player's walk ends, so two walks ending side by side can clip each other.
 sealed class AlluringOrder(ModuleBase module) : Components.StatusDrivenForcedMarch(module, 3f, default, (uint)SID.AboutFace, (uint)SID.LeftFace, (uint)SID.RightFace);
 sealed class TidalSpout(ModuleBase module) : Components.StackWithCastTargets(module, (uint)AID.Tidalspout, 6f, 1, 3)
 {

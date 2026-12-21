@@ -1,14 +1,7 @@
-// Eureka Pyros, Lesath (NM, R3.6). Written from the pull of 2026-12-08 18:48 (54s, recorded from four clients);
-// BossmodReborn has no Pyros fights. Shapes are the game's sheet held against where the recorded toons stood.
-//  - Magma (8.7s, six circles of 8 laid round Lesath after its instant Borehole) and Flying Press (1.7s, a push of
-//    18y from Lesath for everyone, which resolves 1.7s before Magma): Saar and Grakur stood clear of every circle for
-//    the whole cast and were thrown into one. The push starts 1.13-1.15s after the cast (all four toons) and is 16.6y
-//    along when Magma goes off, so there is no walking out: the start has to be one whose landing is clear.
-//  - Molten Silk: two 270-degree cones (toons 6-8y out in the quarter opposite the cast's rotation were missed by
-//    both) and a ring (a toon 0.5y from the centre was missed; nobody stood in the ring, so its hole is the sheet's
-//    guess of 2 and its reach is taken from Lesath's edge).
-//  - Not seen: Exaflare (13880). Bird Eaters are the trash it stands among; their two casts are here because the
-//    cast-bar guess stands down while a boss module runs.
+// Eureka Pyros, Lesath (NM). Hand-written from one pull; BossmodReborn has no Pyros fights.
+// Flying Press pushes everyone 18y just as Magma's circles go off, so the place to stand is one whose landing is clear.
+// Molten Silk's ring was not measured: its hole is the sheet's guess of 2.
+// Not seen: Exaflare (13880). Silkscreen and Deadly Thrust are the Bird Eaters', the trash it stands among.
 using System;
 using Minerva;
 using Minerva.Automation;
@@ -103,10 +96,8 @@ sealed class FlyingPress(ModuleBase module) : Components.GenericKnockback(module
         hints.AddForbiddenZone(new SDThrownIntoMagma(push[0].Origin, circles), push[0].Activation);
     }
 
-    // "Standing here, the push carries you through a Magma circle as it goes off." Magma lands with the push 16.6y of
-    // its 18 along, so the last stretch of the path is tested, not the landing alone. A circle is its 8y and the toon's
-    // 0.5y, and half a yalm of doubt about the start, which the push levers up: half a yalm 6y from Lesath is 2y at the
-    // landing, and next to its centre the push could go anywhere.
+    // Magma lands with the push 16.6y of its 18 along, so the end of the path is tested, not the landing alone.
+    // The radius adds the toon's 0.5y and half a yalm of doubt about the start, which grows along the push.
     private sealed class SDThrownIntoMagma(WPos origin, WPos[] circles) : ShapeDistance
     {
         private const float PathFrom = 14f;

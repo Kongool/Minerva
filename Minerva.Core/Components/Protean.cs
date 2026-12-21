@@ -2,8 +2,7 @@ namespace Minerva.Components;
 
 /// <summary>
 /// Protean: a fan of AOEs, one aimed at each player, where every player must take their own and no one
-/// else's. Subclasses say which source/target pairs are live. Ported from BossmodReborn (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt).
+/// else's. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public abstract class GenericProtean(ModuleBase module, uint aid, AOEShape shape) : CastCounter(module, aid)
 {

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,10 +14,8 @@ sealed class GuardianArkveldStates : StateMachineBuilder
     public GuardianArkveldStates(ModuleBase module) : base(module)
     {
         TrivialPhase()
-            // Raidwides
             .ActivateOnEnter<Roar>()
             .ActivateOnEnter<ForgedFury>()
-            // Major tells
             .ActivateOnEnter<ChainbladeBlowLines>()
             .ActivateOnEnter<WyvernsRadianceCleave>()
             .ActivateOnEnter<GuardianResonanceRect>()
@@ -29,12 +26,10 @@ sealed class GuardianArkveldStates : StateMachineBuilder
             .ActivateOnEnter<Concentric4>()
             .ActivateOnEnter<WyvernsOuroblade>()
             .ActivateOnEnter<SteeltailThrust>()
-            // Player mechanics
             .ActivateOnEnter<WildEnergy>()
             .ActivateOnEnter<ChainbladeCharge>()
             .ActivateOnEnter<ResonanceTowerSmall>()
             .ActivateOnEnter<ResonanceTowerLarge>()
-            // Arena hazards
             .ActivateOnEnter<CrackedCrystalSmall>()
             .ActivateOnEnter<CrackedCrystalLarge>()
             .ActivateOnEnter<WyvernsVengeance>()

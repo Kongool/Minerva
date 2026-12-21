@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -71,21 +70,18 @@ sealed class BurningWardPuddle(ModuleBase module) : Components.Voidzone(module, 
 sealed class WispAdds(ModuleBase module)
     : Components.AddsMulti(module, [(uint)OID.WispPiece, (uint)OID.GreatWispPiece], 1);
 
-// Unlisted until 2026-11-03 (19:34), when it killed Korha: 237 on 214 HP left, at 163.5, with every familiar dead. Announced
-// as a tankbuster so the rotation plugin can Snarl it onto a familiar, or keep a defensive for it.
+// Announced as a tankbuster so the rotation plugin can Snarl it onto a familiar, or keep a defensive for it.
 sealed class StraightPunch(ModuleBase module) : Components.SingleTargetCast(module, (uint)AID.StraightPunch);
 
 sealed class RaidWideFires(ModuleBase module)
     : Components.RaidwideCasts(module, [(uint)AID.Allfire, (uint)AID.ScorchedEarth, (uint)AID.ScorchedEarth1]);
 
-// Each Wisp that reaches the Ogre blasts the whole arena (Scorched Earth, no cast bar). A wave blasts all at once,
-// 19.12-19.54s after its first Wisp appears however far each starts (26 waves, 2026-10-22 to 11-07). RaidWideFires only
-// hears cast bars, so nothing counted down to it, and Korha's two Great Wisp blasts in Third Degree (319 and 342, 11-07
-// 17:38) came unannounced. Announced from the spawn, at the earliest seen, while any Wisp of the wave lives.
+// Each Wisp that reaches the Ogre blasts the arena with no cast bar, the whole wave at once about 19.1s after its
+// first Wisp appears. Announced from the spawn while any Wisp of the wave lives.
 sealed class ScorchedEarthAhead(ModuleBase module) : ModuleComponent(module)
 {
     private const double BlastAfterSeconds = 19.1d;
-    /// <summary>A Wisp seen this soon after another belongs to its wave (one was seen 0.3s after its wave-mates).</summary>
+    /// <summary>A Wisp seen this soon after another belongs to its wave.</summary>
     private const double SameWaveSeconds = 2d;
     private readonly List<(Actor Wisp, DateTime Blast)> wisps = [];
 
@@ -120,16 +116,12 @@ sealed class ScorchedEarthAhead(ModuleBase module) : ModuleComponent(module)
 // Ball of Fire will be treated as a moving void zone in order to avoid it blowing up on pc. May need to increase size if it isn't enough room to avoid.
 sealed class BallOfFireVoidZone(ModuleBase module) : Components.Voidzone(module, 6.0f, m => m.Enemies((uint)OID.BallOfFire).Where(z => z.EventState != 7));
 
-// When Ball of Fire explodes it is a large r10 circle -- 11 in effect, the ball's own 1y counting: Korha was hit at
-// 10.0-11.0y and clean at 10.5-10.9y (2026-10-22, 10-25).
+// When Ball of Fire explodes it is a large r10 circle: 11 in effect, the ball's own 1y counting.
 sealed class ArmOfPurgatory(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.ArmOfPurgatory, 11f);
 
-// The Ball of Fire trails its tethered player at about 3y/s and, when the tether ends 12.9-14.9s after it appears, casts
-// Arm of Purgatory (0.7s) where it stands. Drawn only from that cast, the circle came too late: the ball keeps 6-7y from
-// her, and she was caught at 10.0-11.0y five times in two days, twice fatally (Korha, 2026-10-22 and 10-25). So from the
-// ball's appearance its blast is ahead, timed from the earliest tether end seen; the dodge keeps her out of it as the ball
-// follows, and a later end only means she was clear early. Carried 3y ahead along the ball's heading (it faces her and
-// closes at 3y/s): from a circle where it stood, the dodge parked her 3.6y away with the ball still coming.
+// The ball trails its tethered player and, when the tether ends, casts Arm of Purgatory (0.7s) where it stands: too
+// late to dodge from the cast. So the blast is drawn from the ball's appearance, timed to the earliest tether end,
+// and carried 3y ahead along the ball's heading, since it is still closing.
 sealed class ArmOfPurgatoryAhead(ModuleBase module) : Components.GenericAOEs(module)
 {
     private readonly List<(Actor Ball, DateTime Blast)> balls = [];
@@ -188,11 +180,8 @@ sealed class OgrePieceStates : StateMachineBuilder
 
 public sealed class OgrePiece(WorldState ws, Actor primary) : ModuleBase(ws, primary, new(120f, -420f), new ArenaBoundsCircle(20f))
 {
-    // The Wisps walk to the Ogre and Scorched Earth when they reach it, 19.0-19.3s after they turn targetable however far
-    // they start, and each one that arrives gives the beastmaster and her familiar a Vulnerability Up stack. A wave is
-    // three Wisps (171 HP) and a Great Wisp (1,575). Both were one priority (and AddsMulti applies none), so the Great Wisp
-    // took 11-17s of the 19 and two or three Wisps arrived a wave (Korha, 2026-10-25: 4, 5 and 5 in three pulls). The
-    // Wisps first -- nearest first, which PriorityTargets orders -- then the Great Wisp.
+    // Each Wisp that reaches the Ogre gives a Vulnerability Up stack, and at one priority the Great Wisp takes most
+    // of the 19s they need to arrive. So the Wisps first, then the Great Wisp.
     protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         foreach (var e in hints.PotentialTargets)

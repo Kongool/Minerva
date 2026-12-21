@@ -3,11 +3,9 @@ using System.Runtime.InteropServices;
 namespace Minerva.Components;
 
 /// <summary>
-/// Like <see cref="SimpleAOEs"/> but watches several actions that all share one shape — the single most
-/// common AOE component in ported modules. Add one line listing the action ids:
-/// <c>sealed class Rings(ModuleBase m) : Components.SimpleAOEGroups(m, [(uint)AID.RingA, (uint)AID.RingB], 6f);</c>
-/// When <paramref name="expectedNumCasters"/> instances have started, the list is sorted by activation
-/// so staggered groups resolve in order. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// Like <see cref="SimpleAOEs"/> but watches several actions that all share one shape. When
+/// <paramref name="expectedNumCasters"/> instances have started, the list is sorted by activation.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class SimpleAOEGroups(ModuleBase module, uint[] aids, AOEShape shape, int maxCasts = int.MaxValue, int expectedNumCasters = 99, double riskyWithSecondsLeft = default)
     : SimpleAOEs(module, default, shape, maxCasts, riskyWithSecondsLeft)
@@ -55,9 +53,8 @@ public class SimpleAOEGroups(ModuleBase module, uint[] aids, AOEShape shape, int
 }
 
 /// <summary>
-/// A <see cref="SimpleAOEGroups"/> that only treats the earliest activation-window of casts as active:
-/// everything within <paramref name="timeWindowInSeconds"/> of the first pending instance. Useful when a
-/// group's cast count varies. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// A <see cref="SimpleAOEGroups"/> that only treats casts within <paramref name="timeWindowInSeconds"/> of the
+/// first pending one as active. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class SimpleAOEGroupsByTimewindow(ModuleBase module, uint[] aids, AOEShape shape, double timeWindowInSeconds = 1d, int expectedNumCasters = 99, double riskyWithSecondsLeft = default)
     : SimpleAOEGroups(module, aids, shape, int.MaxValue, expectedNumCasters, riskyWithSecondsLeft)

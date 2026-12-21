@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -202,17 +201,14 @@ sealed class SmashingStampBait(ModuleBase module) : Components.GenericBaitProxim
     }
 }
 sealed class SmashingStamp(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.SmashingStamp, new AOEShapeRect(40.0f, 4.0f));
-// Keyed on the bait's own cast. It was on the 40y Smashing Stamp, so the bait rectangles were never drawn.
+// Keyed on the bait's own cast, not the 40y Smashing Stamp.
 sealed class SmashingStampBaitAOE(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.SmashingStampBait, new AOEShapeRect(7.0f, 2.0f));
 
 sealed class GiganticRageCircle(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.GiganticRageCircle, 15.0f);
 sealed class GiganticRageCone(ModuleBase module) : Components.SimpleAOEGroups(module, [(uint)AID.GiganticRageCone, (uint)AID.GiganticRageCone1],
     new AOEShapeCone(40.0f, 90.0f.Degrees()));
-// The tower appears under the player and must be soaked, or Afterspark (49365) hits the whole floor for 310-638. The
-// shared tower component only keeps a player out of a tower they must not soak; nothing tells the one who should soak
-// to stay. In 39 recordings 30 of 87 towers were soaked by nobody: the toon stood 0-2.7y from each as it appeared and
-// was 2.5-14.5y away when it went off, most often on the walk back to the boss after Gigantic Rage. So everything
-// outside the nearest tower is forbidden until it resolves.
+// The tower appears under the player and must be soaked, or Afterspark hits the whole floor. The shared tower
+// component does not keep a soaker in, so everything outside the nearest tower is forbidden until it resolves.
 sealed class AftersparkTower(ModuleBase module) : Components.CastTowers(module, (uint)AID.AftersparkTower, 2.0f) {
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints) {
         base.AddAIHints(slot, actor, assignment, hints);
@@ -324,12 +320,10 @@ sealed class SlimesInterrupt(ModuleBase module) : Components.CastInterruptHint(m
         }
     }
 
-    // Upstream rebuilds the interrupt hint every update from mutable fields. Minerva's CastInterruptHint
-    // builds the same sentence once, in its constructor, from the same inputs -- so the override that did
-    // it by hand is dropped rather than translated.
+    // BossmodReborn's hand-built interrupt hint is dropped: CastInterruptHint builds the same sentence.
 }
 
-// Interruptible per the Crucible research (wiki and Icy Veins; Daedalus, 2026-10-26). BossmodReborn shows no cue.
+// Interruptible; BossmodReborn shows no cue.
 sealed class Camaraderie(ModuleBase module) : Components.CastInterruptHint(module, (uint)AID.Camaraderie, showNameInHint: true);
 
 sealed class GigantisPieceStates : StateMachineBuilder {

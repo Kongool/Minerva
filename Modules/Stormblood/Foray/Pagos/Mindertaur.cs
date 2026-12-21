@@ -1,4 +1,4 @@
-// Eureka Pagos, Mindertaur (NM, R3.64). Written from two pulls of 37s and 44s, 2026-12-05 18:48 and 2026-12-06 19:20; BossmodReborn has no Pagos fights.
+// Eureka Pagos, Mindertaur (NM, R3.64). Written from two pulls; BossmodReborn has no Pagos fights.
 //  - Mindertaur and Eldertaur are one fight; this loads on Mindertaur and ends with it.
 //  - Mow: the sheet's 120-degree cone from each (eight casts, nobody of ours in one).
 //  - Not drawn: Blood Brother, a 7.7s cast by each that never landed in three pulls; what it does is not known.

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -551,8 +550,7 @@ sealed class AbyssalBlaze(ModuleBase module) : Components.Exaflare(module, 5f)
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        // The spot stands unless this toon's buff is about to run out, or something else lands on the spot: a Ball of
-        // Fire baited there killed Korha standing on it (2026-11-26 22:54). Then the single blasts are dodged instead.
+        // The spot stands unless this toon's buff is about to run out or something else (a baited Ball of Fire) lands on it.
         if (Lanes.Up(World.CurrentTime) && !Lanes.SpotTaken(hints, World.CurrentTime) && !(Module.FindComponent<LightAndDark>() is { } pools && pools.MustRefresh(slot)))
             Lanes.AddHints(hints);
         else
@@ -673,11 +671,8 @@ public class DD99EminentGrief : ModuleBase // module also works in Final Verse n
     }
 }
 
-// The Final Verse (invoked from the same menu as Pilgrim's Traverse, duty 1065) is a fight of its own: the same two
-// bosses and floor, but its own order, its own variants of the casts (Drain Aether 44088/44093 where floor 99 has
-// 44089/44091) and a Vodoriga Minion. BMR wrote this module for both and it is driven by casts, not by a timeline, so
-// both sets of ids are here. Modules are found by duty, so floor 99's alone left it with no module at all: no floor
-// edge, and the cast-bar guess walked all four toons off it (2026-11-26, a wipe in 85s).
+// The Final Verse (duty 1065) has the same two bosses and floor with its own cast ids, which this cast-driven module
+// also holds. Modules are found by duty, so it needs its own entry.
 [ModuleInfo(Group = ModuleGroup.CFC, GroupID = 1065u, CFCID = 1065u, NameID = 14037u, PrimaryActorOID = (uint)OID.EminentGrief, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "The Combat Reborn Team (Malediktus) (ported from BMR)")]
 [SkipLocalsInit]
 public sealed class FinalVerse(WorldState ws, Actor primary) : DD99EminentGrief(ws, primary);

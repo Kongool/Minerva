@@ -1,8 +1,8 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// Tankbuster delivered along a tether: a tank must grab it and carry the AOE away from the raid, while
-/// everyone else stays clear. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// Tankbuster along a tether, which a tank must grab and carry away from the raid.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class TankbusterTether(ModuleBase module, uint aid, uint tetherID, AOEShape shape, double activationDelay = default, bool centerAtTarget = false) : CastCounter(module, aid)
 {
@@ -67,7 +67,6 @@ public class TankbusterTether(ModuleBase module, uint aid, uint tetherID, AOESha
             return;
         }
 
-        // carrying it: warn if anyone else is standing in our own AOE
         foreach (var t in this.tethers)
         {
             if (t.Player != actor)
@@ -132,7 +131,7 @@ public class TankbusterTether(ModuleBase module, uint aid, uint tetherID, AOESha
             this.Activation = default;
     }
 
-    /// <summary>Both player-to-enemy and enemy-to-player tether directions are supported.</summary>
+    /// <summary>Either end can be the source.</summary>
     private (int PlayerSlot, Actor Player, Actor Enemy)? DetermineTetherSides(Actor source, ActorTetherInfo tether)
     {
         if (tether.ID != this.TID || this.World.Actors.Find(tether.Target) is not { } target)
@@ -144,8 +143,8 @@ public class TankbusterTether(ModuleBase module, uint aid, uint tetherID, AOESha
 }
 
 /// <summary>
-/// A tether someone must intercept (run into) so it does not resolve on the wrong person. Two ids mark
-/// "not yet grabbed" and "grabbed". Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// A tether someone must run into, with one tether id for not yet grabbed and one for grabbed.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class InterceptTether(ModuleBase module, uint aid, uint tetherIDBad = 84u, uint tetherIDGood = 17u, uint[]? excludedAllies = null) : CastCounter(module, aid)
 {

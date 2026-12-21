@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,15 +40,9 @@ sealed class GardenersHymn(ModuleBase module) : Components.SimpleAOEs(module, (u
 sealed class OdeOfTheUnderfoot(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.OdeOfTheUnderfoot, 10f);
 
 /// <summary>
-/// Iambic March, aimed by the shared facing search -- told only that the boss's own circle is coming.
-///
-/// <para>Ode of the Underfoot, a ten-yalm circle on the boss, lands 2.2 seconds after every walk (both 2026-09-25
-/// pulls: the march resolves 6.5s ahead, the walk, then Ode). So the walk must end clear of it. BossmodReborn's
-/// rule said so by pointing every character straight away from the boss, which is right about the circle and
-/// blind to what is behind: all eight walks that night went outward and two ended outside the FATE. Declaring the
-/// circle unsafe instead lets the search pick any facing that clears it and stays on the floor -- a toon already
-/// out near the edge walks round the boss rather than off the far side. Declared rather than read, because Ode's
-/// cast only begins 2.8s before the walk, and the march is decided before that.</para>
+/// Iambic March, aimed by the shared facing search. Ode of the Underfoot lands on the boss 2.2s after every walk,
+/// and its cast begins after the march is decided, so its circle is declared unsafe here. BossmodReborn points
+/// every character straight away from the boss, which can end a walk outside the FATE.
 /// </summary>
 sealed class IambicMarch(ModuleBase module) : Components.StatusDrivenForcedMarch(module, 2.0f, (uint)SID.ForwardMarch, (uint)SID.AboutFace, default, default)
 {
@@ -111,7 +104,5 @@ sealed class InconstantGardenerStates : StateMachineBuilder
 
 [ModuleInfo(Group = ModuleGroup.ForayFATE, GroupID = 1093u, CFCID = 1093u, NameID = 2079u, PrimaryActorOID = (uint)OID.Iambe, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Equilius (ported from BMR)")]
 [SkipLocalsInit]
-// The FATE's own circle, as BMR has it. This used to be a fixed centre fitted to one pull's cast locations
-// (2026-08-24), 3.9y off the circle the game reports -- (-170, -500), 30y, in both 2026-09-25 recordings --
-// and the march is aimed against these bounds, so a walk kept "inside" could still end outside the FATE.
+// The FATE's own circle as in BMR, not a centre fitted to cast locations: the march is aimed against these bounds.
 public sealed class InconstantGardener(WorldState ws, Actor primary) : OpenWorldFate(ws, primary);

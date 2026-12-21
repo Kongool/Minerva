@@ -3,17 +3,11 @@ using System.Text;
 
 namespace Minerva.Generation;
 
-/// <summary>Outcome of a generation run: the module source plus a coverage summary.</summary>
 public sealed record GenerationResult(string Code, string Report, int Total, int Drawn, int Special, int NeedsReview);
 
 /// <summary>
-/// Turns correlated replay facts into a compilable Minerva module. It names enums from game data
-/// (<see cref="INameResolver"/>), sizes shapes from game data (<see cref="IShapeResolver"/>), and
-/// classifies each cast using the correlation the analyzer produced — cast shape, player-target
-/// counts, preceding icons/tethers, and object lifetimes — into the right component
-/// (SimpleAOEs / RaidwideCast / Spread / Stack / Bait / Tankbuster / Voidzone). Detected phases are
-/// grouped in the state machine. Anything the rules can't pin down is a compiling stub with a TODO,
-/// never a silent guess. Deterministic and offline — no LLM.
+/// Turns correlated replay facts into a compilable Minerva module, offline and deterministic. What the rules
+/// cannot classify becomes a compiling stub with a TODO, never a guess.
 /// </summary>
 public sealed class ModuleGenerator(IShapeResolver? shapeResolver = null, INameResolver? nameResolver = null)
 {
@@ -70,8 +64,7 @@ public sealed class ModuleGenerator(IShapeResolver? shapeResolver = null, INameR
 
     public GenerationResult Generate(GenerationInput input)
     {
-        // named after the boss rather than the duty: several bosses share one CFC, and two drafts that
-        // agree on class name and namespace cannot be compiled together at all
+        // named after the boss, not the duty: bosses share a CFC, and drafts with one name cannot compile together
         var className = input.DraftIdentifier();
         var ns = $"Minerva.Generated.{className}";
         this.arenaHalfExtent = input.Arena.HalfExtent;
@@ -93,7 +86,6 @@ public sealed class ModuleGenerator(IShapeResolver? shapeResolver = null, INameR
             list.Add(name);
         }
 
-        // per-cast components
         foreach (var act in input.Actions)
         {
             var member = aidMember[act.AID];
@@ -112,7 +104,6 @@ public sealed class ModuleGenerator(IShapeResolver? shapeResolver = null, INameR
             }
         }
 
-        // voidzone components from lingering hazard objects
         var oidNames = new NameAllocator();
         oidNames.Alloc("Boss", "Boss"); // reserve
         var oidMember = new Dictionary<uint, string>();
@@ -134,8 +125,7 @@ public sealed class ModuleGenerator(IShapeResolver? shapeResolver = null, INameR
             todos.Add($"{vz}: voidzone radius is an estimate from hitbox");
         }
 
-        // arena-change scaffold: an environment object appeared mid-fight — a replay can't tell us the new
-        // bounds, so emit a commented ArenaChange for the author to fill in, never a fabricated one
+        // a replay cannot give the new bounds, so the ArenaChange is emitted commented out for the author to fill in
         foreach (var o in input.Objects)
         {
             if (!o.IsArenaMarker)
@@ -172,9 +162,7 @@ public sealed class ModuleGenerator(IShapeResolver? shapeResolver = null, INameR
         var aidRef = $"(uint)AID.{name}";
         var hint = this.shapes.Resolve(act.AID);
 
-        // A charge cannot be emitted as a shape at all: its length is how far the caster travels, which is
-        // known only at cast time. The author has to write a small GenericAOEs that measures it, so say so
-        // rather than emit a plausible-looking rect of the wrong length.
+        // A charge's length is how far the caster travels, known only at cast time: emit a stub, not a wrong rect.
         if (hint.Kind == ShapeKind.Charge)
         {
             var w = hint.HalfWidth > 0f ? F(hint.HalfWidth) : "?";
@@ -183,7 +171,6 @@ public sealed class ModuleGenerator(IShapeResolver? shapeResolver = null, INameR
                 + " that builds AOEShapeRect((target - caster).Length(), halfWidth) at the caster on cast.", "stub", true);
         }
 
-        // player-targeted mechanics classified from correlation
         if (act.Target == TargetKind.Player)
         {
             // a rectangle aimed at a player is a line-stack — the party lines up to share it
@@ -213,11 +200,8 @@ public sealed class ModuleGenerator(IShapeResolver? shapeResolver = null, INameR
             }
         }
 
-        // A circle too big to escape is a raidwide, wherever it is aimed. Requiring it to be self-targeted
-        // was the wrong test: Arch Kelpie's Water IV is a 60 yalm circle aimed at a location, in an arena
-        // 30 yalms across, and it came out as an ordinary avoidable AOE — which tells the dodge every inch
-        // of the floor is lethal and leaves it nowhere to stand. The fixed threshold stays as a floor for
-        // fights whose arena could not be estimated.
+        // A circle too big to escape is a raidwide wherever it is aimed (Arch Kelpie's Water IV: 60y in a 30y arena).
+        // The fixed threshold covers fights whose arena could not be estimated.
         var unescapable = hint.Radius >= RaidwideCircleRadius
             || (this.arenaHalfExtent > 0.1f && hint.Radius >= this.arenaHalfExtent);
         if (hint.Kind == ShapeKind.Circle && unescapable)
@@ -227,21 +211,16 @@ public sealed class ModuleGenerator(IShapeResolver? shapeResolver = null, INameR
         if (shapeExpr != null)
         {
             var confirm = hint.NeedsReview ? " (confirm shape)" : "";
-            // tether-telegraphed AOE (leash, then the tethered target erupts) — draws on the target, not the caster
             if (act.PrecedingTether != 0)
                 return ($"sealed class {name}(ModuleBase module) : Components.TetherAOEs(module, {act.PrecedingTether}u, {aidRef}, {shapeExpr}); // tether {act.PrecedingTether}: erupts on the tether target — confirm target vs source + delay{confirm}", "special", true);
-            // one ring of a same-origin bullseye — draws fine per-cast, flag it for optional merging
             if (act.ConcentricCandidate)
                 return ($"sealed class {name}(ModuleBase module) : Components.SimpleAOEs(module, {aidRef}, {shapeExpr}); // concentric? one ring of a same-origin bullseye — consider merging into Components.ConcentricAOEs{confirm}", "draw", true);
-            // a marching line of location casts draws fine as per-cast AOEs, but flag it so the author
-            // can upgrade to SimpleExaflare for genuine look-ahead
             if (act.ExaflareCandidate)
                 return ($"sealed class {name}(ModuleBase module) : Components.SimpleAOEs(module, {aidRef}, {shapeExpr}); // exaflare? repeated marching casts — consider Components.SimpleExaflare for look-ahead{confirm}", "draw", true);
             var todo = hint.NeedsReview ? " // TODO: confirm shape" : "";
             return ($"sealed class {name}(ModuleBase module) : Components.SimpleAOEs(module, {aidRef}, {shapeExpr});{todo}", "draw", hint.NeedsReview);
         }
 
-        // no ground shape resolved, but correlation points at a positional knockback or a look-away gaze
         if (act.KnockbackDistance > 0f)
             return ($"sealed class {name}(ModuleBase module) : Components.SimpleKnockbacks(module, {aidRef}, {F(act.KnockbackDistance)}f); // TODO: confirm knockback distance", "special", true);
         if (act.GazeCandidate)
@@ -299,13 +278,11 @@ public sealed class ModuleGenerator(IShapeResolver? shapeResolver = null, INameR
         var body = new StringBuilder();
         for (var p = 0; p < phaseCount; ++p)
         {
-            // a single phase keeps the old "everything on" TrivialPhase; multiple phases are named + transitioned
             body.Append("        ").Append(phaseCount == 1 ? "this.TrivialPhase()" : $"this.Phase(\"P{p + 1}\")");
             if (byPhase.TryGetValue(p, out var list))
                 foreach (var name in list)
                     body.Append("\n            .").Append($"ActivateOnEnter<{name}>()");
-            // transition into the next phase from the signal that started it: a new boss form becoming
-            // targetable, or the boss reaching an HP threshold (it went untargetable there and returned)
+            // transition on the signal that started the next phase
             string? comment = null;
             if (p + 1 < phaseCount)
             {

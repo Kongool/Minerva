@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -50,10 +49,7 @@ class Spellwind(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.S
 class Upburst(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Upburst, 8f);
 class RoilingReach(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.RoilingReach, new AOEShapeCross(32f, 3.5f));
 class Wallop(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Wallop, new AOEShapeRect(50f, 3.5f));
-// Four Tentacles of another kind come up 20y to 30y out, stand nine seconds, turn, and each hit a line across the fight.
-// BossmodReborn has neither them nor the action, so nothing was drawn on 2026-12-12: three lines crossed where the
-// party stood and seven of eight toons died (29,000 to 43,000 a line; two toons were under two lines). Hits were
-// measured out to 3.6y off the line and the nearest miss at 4.0y, so half a yalm wider than the sheet's 7.
+// The far Tentacles' line is not in BossmodReborn. Hits measured 3.6y off the line: half a yalm wider than the sheet's 7.
 class WallopFar(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.WallopFar, new AOEShapeRect(50f, 4f));
 class ChillingGlare(ModuleBase module) : Components.CastGaze(module, (uint)AID.ChillingGlare);
 class Netherwater(ModuleBase module) : Components.StackWithIcon(module, (uint)IconID.Stackmarker, (uint)AID.Netherwater, 6, 4.9f, 4, 24);
@@ -78,8 +74,7 @@ class DaphneStates : StateMachineBuilder
 [ModuleInfo(Group = ModuleGroup.EurekaNM, CFCID = 639u, NameID = 7967u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan, Malediktus (ported from BMR)")]
 public class Daphne(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
 {
-    // fought among Hydatos's own mobs, and BossmodReborn's list of what it does has holes (Daphne's far Tentacles):
-    // the cast-bar guess goes on drawing every cast the AID enum above does not name
+    // BossmodReborn's action list has holes (the far Tentacles), so the cast-bar guess draws every cast the AID enum does not name
     protected override bool GuessCoversOthers => true;
 
     protected override void DrawEnemies(int pcSlot, Actor pc)

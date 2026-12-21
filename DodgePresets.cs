@@ -5,10 +5,8 @@ using System.Linq;
 namespace Minerva;
 
 /// <summary>
-/// A named bundle of dodge behaviour.
-/// <para>Presets carry how hard Minerva tries to keep you alive — nothing about identity or environment.
-/// Whether the radar is on, which way it points, and whether you are recording all stay out, so a preset
-/// applied by another plugin can never silently turn your radar off or end a recording mid-pull.</para>
+/// A named bundle of dodge behaviour. Radar and recording settings stay out, so a preset applied by another plugin
+/// cannot turn the radar off or end a recording.
 /// </summary>
 public sealed class DodgePreset
 {
@@ -31,7 +29,7 @@ public sealed class DodgePreset
         PositionalArcMarginDeg = this.PositionalArcMarginDeg,
     };
 
-    /// <summary>Same behaviour, ignoring the name — used to tell "on a preset" from "edited since".</summary>
+    /// <summary>Same behaviour, ignoring the name.</summary>
     public bool SameSettings(DodgePreset other)
         => this.AutoDodgeEnabled == other.AutoDodgeEnabled
         && this.AutoDodgeGuidance == other.AutoDodgeGuidance
@@ -42,12 +40,8 @@ public sealed class DodgePreset
 }
 
 /// <summary>
-/// Keeps the preset list, applies one to the live configuration, and records who asked for it.
-/// <para>There is exactly one active slot. That is what lets another plugin (Daedalus drives BossmodReborn
-/// this way) claim it, hand it back, and stay visible while it holds it — a plugin quietly writing
-/// individual settings is indistinguishable from the user's own config drifting.</para>
-/// <para>Whoever claims the slot must release it and nothing more. Writing settings back on release is
-/// what makes two preset managers fight, so <see cref="Release"/> only acts if the caller still holds it.</para>
+/// Keeps the preset list, applies one to the live configuration, and records who asked for it. There is one active
+/// slot, which another plugin can claim and hand back; <see cref="Release"/> only acts if the caller still holds it.
 /// </summary>
 public sealed class DodgePresets(Configuration config)
 {
@@ -55,19 +49,16 @@ public sealed class DodgePresets(Configuration config)
 
     private readonly Configuration config = config;
 
-    /// <summary>Plugin that claimed the active slot, or null when the user is driving.</summary>
+    /// <summary>Plugin that claimed the active slot, or null when the player is driving.</summary>
     public string? Owner { get; private set; }
 
     /// <summary>
-    /// The user's own live settings from the moment a plugin claimed the slot, put back when it lets go.
-    /// <para>Release used to apply the built-in Default, which has auto-dodge and trash guessing off. Someone who runs
-    /// with both on and never saved a preset lost them every time a driver finished a fight: Odysseus, 2026-09-30, after
-    /// A Requiem for Heroes ("somethign keeps turning off ai and trash dodge").</para>
+    /// The player's live settings from the moment a plugin claimed the slot, put back when it lets go. Releasing to
+    /// the built-in Default would turn auto-dodge and trash guessing off.
     /// </summary>
     private DodgePreset? beforeClaim;
 
-    // A plugin taking the slot from the user: remember what the user had. One plugin taking it from another keeps the
-    // user's settings from before the first.
+    // One plugin taking the slot from another keeps the player's settings from before the first.
     private void NoteClaim()
     {
         if (this.Owner == null)
@@ -118,8 +109,8 @@ public sealed class DodgePresets(Configuration config)
     public bool Modified => this.Find(this.config.ActivePreset) is { } p && !p.SameSettings(this.Current());
 
     /// <summary>
-    /// Copy a preset into the live configuration. <paramref name="owner"/> names the plugin claiming the
-    /// slot, or null for the user.
+    /// Copy a preset into the live configuration. <paramref name="owner"/> names the plugin claiming the slot, or
+    /// null for the player.
     /// </summary>
     public bool Apply(string name, string? owner = null)
     {
@@ -129,7 +120,7 @@ public sealed class DodgePresets(Configuration config)
         if (owner != null)
             this.NoteClaim();
         else
-            this.beforeClaim = null; // the user chose; there is nothing to go back to
+            this.beforeClaim = null; // the player chose; there is nothing to go back to
 
         this.Write(preset);
         this.Owner = owner;
@@ -137,7 +128,6 @@ public sealed class DodgePresets(Configuration config)
         return true;
     }
 
-    // Copy a preset's settings into the live configuration.
     private void Write(DodgePreset preset)
     {
         this.config.AutoDodgeEnabled = preset.AutoDodgeEnabled;
@@ -149,10 +139,7 @@ public sealed class DodgePresets(Configuration config)
         this.config.ActivePreset = preset.Name;
     }
 
-    /// <summary>
-    /// Save the live settings as a preset. An existing name is overwritten, which is what "save" means to
-    /// someone who has just adjusted a slider on a preset they already have.
-    /// </summary>
+    /// <summary>Save the live settings as a preset. An existing name is overwritten.</summary>
     public bool Save(string name)
     {
         name = name.Trim();
@@ -186,14 +173,8 @@ public sealed class DodgePresets(Configuration config)
     }
 
     /// <summary>
-    /// Turn auto-dodge on for a plugin that is driving, and off again.
-    /// <para>The slot's rule applies unchanged: turning it on claims the slot, a plugin cannot take it from
-    /// another that already holds it, and turning it off is <see cref="Release"/> — so the user's own settings
-    /// come back rather than whatever the driver happened to leave behind.</para>
-    /// <para>This exists because a duty runner wants one thing ("fight this, then stop") and has nothing to
-    /// say about clearance or positional arcs. Making it name a preset would force every caller to create
-    /// one in Minerva first, and a caller that writes <c>AutoDodgeEnabled</c> directly is indistinguishable
-    /// from the user's own config drifting, which is the thing the owned slot exists to prevent.</para>
+    /// Turn auto-dodge on for a plugin that is driving, and off again. On claims the slot, refused while another
+    /// plugin holds it; off is <see cref="Release"/>, so the player's own settings come back.
     /// </summary>
     public bool SetAutoDodge(string owner, bool on)
     {
@@ -202,7 +183,7 @@ public sealed class DodgePresets(Configuration config)
         if (!on)
             return this.Release(owner);
         if (this.Owner is { } held && !string.Equals(held, owner, StringComparison.Ordinal))
-            return false; // someone else is driving; two managers fighting over the slot is the failure mode
+            return false; // someone else is driving
 
         this.NoteClaim();
         this.Owner = owner;
@@ -211,10 +192,7 @@ public sealed class DodgePresets(Configuration config)
         return true;
     }
 
-    /// <summary>
-    /// Give the slot back. Only the holder may release it: a caller that has already been superseded must
-    /// not undo whatever replaced it, or two managers end up fighting over the slot several times a second.
-    /// </summary>
+    /// <summary>Give the slot back. Only the holder may: a superseded caller must not undo whatever replaced it.</summary>
     public bool Release(string owner)
     {
         if (this.Owner != owner)
@@ -223,7 +201,7 @@ public sealed class DodgePresets(Configuration config)
         if (this.beforeClaim is not { } mine)
             return this.Apply(DefaultName);
 
-        // the user's own settings, exactly as they were, under the name they had
+        // the player's own settings, under the name they had
         this.beforeClaim = null;
         this.Write(mine);
         this.config.Save();

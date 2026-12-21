@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -74,8 +73,7 @@ class MindJack(ModuleBase module) : ModuleComponent(module)
                 var t = _tethers[i];
                 if (t.target == id)
                 {
-                    // this player's entry, not the first one: removing [0] (as BossmodReborn does) left a toon that was
-                    // already back in its body pinned to it, and the one still out with no way back drawn
+                    // this player's entry: BossmodReborn removes [0], which may be another player's
                     _tethers.RemoveAt(i);
                     return;
                 }
@@ -104,13 +102,10 @@ class MindJack(ModuleBase module) : ModuleComponent(module)
             var t = _tethers[i];
             if (t.target == id)
             {
-                // "Back to your body" is somewhere to go, not a hit: at MaxValue it is a positioning instruction, and the
-                // Magitek Rays still come first. Added as live danger (BossmodReborn's way), everything but the body was
-                // lethal, so whenever a ray crossed the body no cell was safe and the solver stood still -- Think Twice,
-                // 2026-09-27, three rounds of rays out of his body, walked back by hand.
+                // At MaxValue it is somewhere to go, not a hit: as live danger (BossmodReborn's way) a Magitek Ray across the
+                // body leaves no safe cell.
                 hints.AddForbiddenZone(new SDInvertedCircle(t.vessel.Position, 2f), DateTime.MaxValue);
-                // Walking there is not the whole of it: the body has to be interacted with. Minerva presses nothing, so
-                // this is recorded for whatever does (and the radar says it, below).
+                // The body must also be interacted with; Minerva presses nothing, so this is for whatever does.
                 hints.InteractWithTarget = t.vessel;
                 return;
             }

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -142,5 +141,5 @@ sealed class DivineArrowCircles(ModuleBase module) : Components.SimpleAOEGroups(
 }
 
 // Ten lines start together in two waves of five, two seconds apart, and the two waves cover the whole
-// floor between them (2026-09-06 recording). Show one wave: the dodge clears it, the next wave appears.
+// floor between them. Show one wave: the dodge clears it, the next wave appears.
 sealed class DivineArrowLines(ModuleBase module) : Components.SimpleAOEGroups(module, [(uint)AID.DivineArrowLines, (uint)AID.DivineArrowLines2], new AOEShapeRect(60f, 5f), 5, 5);

@@ -1,9 +1,7 @@
-// Eureka Pyros, Lumber Jack (NM, R3.3). Written from one pull of 89s, 2026-12-10 20:47; BossmodReborn has no Pyros fights.
-//  - Orogeny: the middle, then the ring round it, then the outer ring, 4s apart, each its own 2.7s cast from a helper.
-//  - The rings' holes are the omens' (gl_sircle_2010, gl_sircle_3020); the sheet carries none and the guess had 5 and 8.
-//  - The middle ring agrees: hit at 14.7y to 18.2y, missed at 4.7y and at 20.1y. The centre hit at 7.7y, missed at 11.4y.
-//  - Subsidence: the boss's cast names no ground and a helper hits everyone just after (13,471 at most).
-//  - The Weeping Willow that comes before him in the same FATE has no module.
+// Eureka Pyros, Lumber Jack (NM). Hand-written from one pull; BossmodReborn has no Pyros fights.
+// Orogeny's ring holes are the omens' (10 and 20); the sheet carries none.
+// Subsidence's cast names no ground; a helper hits everyone just after.
+// Not covered: the Weeping Willow that comes before it in the same FATE.
 using Minerva;
 
 namespace Minerva.Stormblood.Foray.Pyros.LumberJack;

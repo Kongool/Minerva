@@ -102,7 +102,7 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
             {
                 loZ = oz - this.radius;
             }
-            // These bounds are only used for culling. Expand by one representable float so rounding cannot make the broad phase reject a true boundary hit
+            // Culling bounds: widened by one representable float so rounding cannot reject a true boundary hit
             minX = MathF.BitDecrement(loX);
             minZ = MathF.BitDecrement(loZ);
             maxX = MathF.BitIncrement(hiX);
@@ -166,7 +166,7 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
             {
                 loZ = cz - outer;
             }
-            // These bounds are only used for culling. Expand by one representable float so rounding cannot make the broad phase reject a true boundary hit
+            // Culling bounds: widened by one representable float so rounding cannot reject a true boundary hit
             minX = MathF.BitDecrement(loX);
             minZ = MathF.BitDecrement(loZ);
             maxX = MathF.BitIncrement(hiX);
@@ -237,8 +237,7 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
     private readonly float _minY, _cellH, _invCellH;
     private readonly float _bbMinX, _bbMinY, _bbMaxX, _bbMaxY;
 
-    // One point on every source contour (exteriors and holes). These are used to
-    // detect source contours completely enclosed by a query polygon without any edge crossing.
+    // One point on every source contour (exteriors and holes), to detect a contour wholly enclosed by a query polygon.
     private readonly WDir[] _contourSamples;
 
     private bool _disposed;
@@ -411,7 +410,7 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
         var edgeRowStarts = shouldstackalloc ? stackalloc int[lenEdges] : new int[lenEdges];
         var edgeRowEnds = shouldstackalloc ? stackalloc int[lenEdges] : new int[lenEdges];
 
-        // Count row copies with a difference array. This avoids walking every spanned row once here and then again while materializing the SoA.
+        // Count row copies with a difference array, so spanned rows are not walked twice.
         for (var idx = 0; idx < lenEdges; ++idx)
         {
             ref readonly var e = ref edges[idx];
@@ -426,8 +425,7 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
             {
                 r1 = rows - 1;
             }
-            // An edge a rounding step tall along the top of the outline starts in the row past the last: a regular
-            // hexagon with a flat top (Grynewaht's floor) threw here, as it does in BossmodReborn's copy.
+            // An edge one rounding step tall at the top of the outline starts past the last row (Grynewaht's flat-topped hexagon).
             if (r0 > r1)
             {
                 r0 = r1;
@@ -530,10 +528,8 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
             invL2Ptr = (float*)(basePtr + stride * 9);
         }
 
-        // Row order is:
-        // continuing carry-in, ending carry-in, multi-row starts, single-row edges.
-        // This keeps starts contiguous for ascending scans and gives descending
-        // closest-point scans two compact ranges containing only edges ending here.
+        // Row order: continuing carry-in, ending carry-in, multi-row starts, single-row edges.
+        // Starts stay contiguous for ascending scans; descending closest-point scans get two ranges of edges ending here.
         Span<int> carryWpos = stackalloc int[rows];
         Span<int> endingWpos = stackalloc int[rows];
         Span<int> newWpos = stackalloc int[rows];
@@ -651,7 +647,7 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
             }
         }
 
-        // Row hulls are only broad-phase bounds. Expand each non-empty hull by one float so interpolation rounding cannot create a false-negative cull
+        // Row hulls are broad-phase bounds: widen each by one float so interpolation rounding cannot cull a true hit
         for (var r = 0; r < rows; ++r)
         {
             if (rowMinX[r] != float.PositiveInfinity)
@@ -1041,7 +1037,7 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
         var rowCur = ClampRow(yStart);
         var step = dz > 0f ? 1 : -1;
 
-        // Set up a DDA in parameter space. Row boundaries are uniformly spaced, so avoid recomputing y-to-t and both endpoint x values in every row
+        // DDA in parameter space: rows are uniformly spaced, so y-to-t and the endpoint x values are not recomputed per row
         var rowEdge = (int)((yStart - _minY) * _invCellH);
         if (rowEdge < 0)
         {
@@ -1057,8 +1053,8 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
         var bestT = float.MaxValue;
         var hit = false;
 
-        // Once a row has passed the X-hull cull and all of its active edges have been tested, subsequent contiguous rows only need edges first encountered
-        // in the traversal direction. Reset after a culled row: an edge may have started inside that gap and must be picked up by the next full active-set scan
+        // Once a row's whole active set has been tested, later contiguous rows need only edges first met in the traversal direction.
+        // A culled row resets this: an edge may have started inside the gap
         var activeSetComplete = false;
         var rowTMin = t0m;
         while ((uint)rowCur < (uint)_rows)
@@ -1177,7 +1173,7 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
         void ProcessEdges(int es, int ee) => KernelClosestDispatch(es, ee, px, py, ref bestSq, ref bestX, ref bestY);
 
         // direction: 0 = initial row, +1 = ascending, -1 = descending
-        // After the initial row, only edges first encountered in that direction are evaluated; long edges are not projected once per copied row
+        // After the initial row, only edges first met in that direction are evaluated
         void ProcessRow(int row, float vDistSq, int direction)
         {
             int hs = _hRowOffsets[row], he = _hRowOffsets[row + 1];
@@ -1227,7 +1223,7 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
                 return;
             }
 
-            // Horizontals are Y-sorted. Search outward from py so the vertical-distance lower bound tightens quickly, without repeatedly taking square roots as bestSq improves
+            // Horizontals are Y-sorted: search outward from py so the vertical-distance lower bound tightens quickly
             if (he - hs >= 8)
             {
                 var above = FirstHorizontalAtOrAbove(hs, he, py);
@@ -1578,10 +1574,8 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
             return false;
         }
 
-        // Along a segment that does not contain the origin, polar angle is monotonic and its extrema
-        // are the clipped endpoints. There are two circular arcs between those endpoint angles; choose
-        // the one containing an interior point of the clipped segment. This remains stable when the
-        // endpoint directions are almost opposite, where cross-product sign alone can flip.
+        // Polar angle is monotonic along a segment that misses the origin. Of the two arcs between the endpoint angles,
+        // take the one holding an interior point: cross-product sign alone can flip when the endpoints are almost opposite.
         var a0 = NormalizeAngle(Math.Atan2(y0, x0));
         var a1 = NormalizeAngle(Math.Atan2(y1, x1));
         var ccwWidth = AngleDiffCCW(a0, a1);
@@ -1591,8 +1585,7 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
 
         }
 
-        // Use the farther quarter-point rather than the midpoint: for a segment passing close to the
-        // origin, the midpoint can be almost zero and therefore have a numerically unstable angle.
+        // The farther quarter-point, not the midpoint: near the origin the midpoint's angle is numerically unstable.
         var q0x = 0.75d * x0 + 0.25d * x1;
         var q0y = 0.75d * y0 + 0.25d * y1;
         var q1x = 0.25d * x0 + 0.75d * x1;
@@ -2558,7 +2551,7 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
                 anyOutside = true;
             }
 
-            // A disconnected complex polygon can have one part inside and another outside without either boundary crossing. It is not wholly inside or wholly outside
+            // A disconnected complex polygon can have one part inside and another outside without either boundary crossing
             if (anyInside && anyOutside)
             {
                 return PolygonShapeRelation.Intersecting;
@@ -3621,8 +3614,7 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
                 continue;
             }
 
-            // Once a full active set has been tested, later contiguous rows only need newly
-            // starting edges. A row-level cull resets this optimization (see above)
+            // Once a full active set has been tested, later contiguous rows need only newly starting edges; a row cull resets this
             int es = activeSetComplete ? _rowNewStarts[row] : _rowOffsets[row], ee = _rowEnds[row];
             if (KernelAABBRectIntersectsDispatch(es, ee, minX, minY, maxX, maxY))
             {
@@ -3644,8 +3636,7 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
             {
                 ref readonly var edge = ref _hEdges[h];
                 var edgeY = edge.y;
-                // FirstHorizontalAtOrAbove/FirstHorizontalAbove deliberately skip their binary search for small row slices, so the returned range is only a
-                // coarse range in that case. Keep the exact Y test here
+                // FirstHorizontalAtOrAbove/FirstHorizontalAbove return only a coarse range for small row slices, so keep the exact Y test
                 if (edgeY < minY || edgeY > maxY)
                 {
                     continue;
@@ -4416,10 +4407,8 @@ public sealed unsafe class PolygonBoundaryIndex2D : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool KernelAABBRectIntersectsDispatch(int es, int ee, float minX, float minY, float maxX, float maxY)
     {
-        // Exact test for a non-horizontal segment against an AABB:
-        // intersect its Y interval with the box, evaluate X at both clipped Y endpoints,
-        // then test whether that X interval overlaps the box. Since X(y)=k*y+b is linear,
-        // no slab division or scalar lane fallback is required
+        // Exact test of a non-horizontal segment against an AABB: clip its Y interval to the box, evaluate X at both
+        // clipped ends, and test that X interval against the box. X(y)=k*y+b is linear, so no slab division is needed
         if (Avx512F.IsSupported && ee - es >= 16)
         {
             var vMinX = Vector512.Create(minX);

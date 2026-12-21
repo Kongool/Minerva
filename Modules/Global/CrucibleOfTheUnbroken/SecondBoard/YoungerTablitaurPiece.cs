@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -103,11 +102,9 @@ sealed class TonzeSwing1111 : Components.SimpleAOEGroups
     }
 }
 
-// The generic knockback guards only against being shoved into a zone, not off the floor, and BossmodReborn's gives no hint
-// at all. Saar, 2026-10-25: the first Shockwave left him at (138.1,12.4), 5y from the second's source (135,15), and the
-// dodge called that safe; the second threw him to (142.5,-8.6), off the 40y square: Bleeding twice. Each pending shove
-// forbids the ground it would throw you off from, tested a yalm inside the walls (the test is yes or no, so the dodge's
-// margin cannot apply), and is held a second past its cast, because the push lands later (see Ymir's Tsunami).
+// Neither the generic knockback nor BossmodReborn guards against being shoved off the floor (Bleeding). Each pending
+// shove forbids the ground it would throw the player off from, tested a yalm inside the walls, and is held a second
+// past its cast, because the push lands later.
 sealed class Shockwave(ModuleBase module) : Components.SimpleKnockbackGroups(module, [(uint)AID.Shockwave, (uint)AID.ShockwaveLong], 20.0f)
 {
     private const float HalfSize = 19.0f;
@@ -159,30 +156,23 @@ sealed class TonzeStomp10 : Components.SimpleAOEGroups
 }
 
 // TODO change shape to arc cap
-// Ticks about once a second (EndlessSwing1, no cast) around the Elder, and the Elder walks after its target at 2.5-2.9y/s.
-// The sheet says range 8, and BossmodReborn draws 8; it reaches about 11 from the Elder's centre (its hitbox is 3.6).
-// Every tick in the 2026-10-25..27 recordings (Korha and Saar, about 220): hits out to 10.9y, at any angle off the Elder's
-// facing, and none past 11 in 90-odd ticks at 11-13y. Hits and misses mix inside that, so it is likely an arc that swings
-// round; drawn as the whole circle. Drawn at 8 (then 8 carried 3y ahead), the dodge parked at 9-10y: Korha was hit there
-// twice, 279 each, and died on 10-25, and hit twice more for 501 on 10-27.
+// Ticks about once a second around the Elder with no cast. Range 8 on the sheet and in BossmodReborn, 11 measured
+// from the Elder's centre. Likely an arc that swings round; drawn as the whole circle.
 sealed class EndlessSwing(ModuleBase module) : Components.GenericAOEs(module, (uint)AID.EndlessSwing)   // named for the validator; OnEventCast below does the counting
 {
     private readonly List<AOEInstance> aoes = [];
     private readonly AOEShapeCircle shape = new(11.0f);
     private Actor? spellSource;
     private readonly EndlessSwipes? endlessSwipes = module.FindComponent<EndlessSwipes>();
-    // Over once it stops ticking: the first tick comes 7.0-7.2s after the cast starts, then every 1.2s or less (seven
-    // pulls, 2026-10-25). A swing cut short was left up for good: Saar, 21:45, the Elder died 3s into the Younger's
-    // swing, the Younger enraged (Disorienting Groan) and never swung, and the circle covered its whole melee ring for the
-    // rest of the fight, so the dodge kept him 18y off it.
+    // Over once it stops ticking: a swing can be cut short, and its circle would otherwise cover the melee ring for
+    // the rest of the fight.
     private DateTime quietAfter;
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
         if (spell.Action.ID == (uint)AID.EndlessSwingBoss)
         {
-            // A new swing starts its own count, and is drawn even if the swipes' caster died in an earlier one: that flag
-            // was never reset, so after a bull fell mid-swipes every later Endless Swing went undrawn.
+            // A new swing starts its own count, and is drawn even if the swipes' caster died in an earlier one.
             aoes.Clear();
             aoes.Add(new(shape, spell.LocXZ, spell.Rotation));
             spellSource = caster;
@@ -312,9 +302,8 @@ sealed class EndlessSwipes(ModuleBase module) : Components.GenericRotatingAOE(mo
     }
 }
 
-// The Elder throws it. Asked when the icon comes, not when the component is built: BossmodReborn's
-// Enemies(...)[0] here threw whenever the module started before the Elder was in the actor table, and the whole module
-// failed to load (2026-10-22: "Index was out of range" from TonzeSlash100's constructor).
+// The Elder is looked up when the icon comes: BossmodReborn's Enemies(...)[0] at construction throws if the Elder
+// is not yet in the actor table, and the module fails to load.
 sealed class TonzeSlash100(ModuleBase module) : Components.BaitAwayIcon(module, new AOEShapeRect(65.0f, 4.0f), (uint)IconID.TankBuster, (uint)AID.TonzeSlash100,
     9.1d, tankbuster: true)
 {
@@ -323,7 +312,7 @@ sealed class TonzeSlash100(ModuleBase module) : Components.BaitAwayIcon(module, 
     public override Actor? BaitSource(Actor target) => this.elders.Count > 0 ? this.elders[0] : null;
 }
 
-// Interruptible per the Crucible research (wiki and Icy Veins; Daedalus, 2026-10-26). BossmodReborn shows no cue.
+// Interruptible; BossmodReborn shows no cue.
 sealed class RallyingCheer(ModuleBase module) : Components.CastInterruptHint(module, (uint)AID.RallyingCheer, showNameInHint: true);
 
 sealed class YoungerTablitaurPieceStates : StateMachineBuilder
@@ -353,10 +342,8 @@ public sealed class YoungerTablitaurPiece : ModuleBase
         ActivateComponent<Hint>();
     }
 
-    // Kill both together: one falling too early sets the survivor off (Disorienting Groan, then Endless Slashes over the
-    // whole floor). Korha, 2026-10-25 01:36: the Younger died with the Elder on 72% and Disorienting Groan came 0.2s later.
-    // Daedalus keeps to one target, so every pull was lopsided (21/97, 5/59, 0/74 percent). The fuller bull is the priority,
-    // handed over only once the other is BalanceSlack fuller, so the rotation is not flipped on every hit.
+    // Kill both together: one falling too early sets the survivor off (Endless Slashes over the whole floor). The
+    // fuller bull is the priority, handed over only once the other is BalanceSlack fuller.
     private Actor? balanceOn;
     private const float BalanceSlack = 0.02f;
 
@@ -367,9 +354,7 @@ public sealed class YoungerTablitaurPiece : ModuleBase
         var younger = this.PrimaryActor;
         if (elder == null)
             return;
-        // With one bull down the other is the fight, and nothing else names it: the dodge walks to a ranked target or the
-        // module's primary (the Younger, dead), and Daedalus retargets only within 25y. Saar, 2026-10-25: the Younger fell
-        // at 80s, the Elder walked to (120,-22) past the north edge, and he stood 29y away for 81s.
+        // With one bull down the other is the fight, and nothing else names it: the module's primary may be the dead one.
         if (younger.IsDeadOrDestroyed != elder.IsDeadOrDestroyed)
         {
             hints.SetPriority(younger.IsDeadOrDestroyed ? elder : younger, 1);

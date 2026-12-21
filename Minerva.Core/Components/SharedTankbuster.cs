@@ -1,10 +1,9 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// A "shared" tankbuster that several players must stack into (or the tank invulns). Tracks the active
-/// cast's source/target, draws the shared AOE, and advises stacking or getting clear. Ported from
-/// BossmodReborn's GenericSharedTankbuster (BSD-3; see THIRD-PARTY-NOTICES.txt); Minerva has no per-actor
-/// Role, so the hints don't distinguish tanks and there is no ShapeDistance AI weighting.
+/// A "shared" tankbuster that several players must stack into (or the tank invulns). Ported from
+/// BossmodReborn's GenericSharedTankbuster (BSD-3; see THIRD-PARTY-NOTICES.txt); the hints don't
+/// distinguish tanks and there is no ShapeDistance AI weighting.
 /// </summary>
 public class GenericSharedTankbuster(ModuleBase module, uint aid, AOEShape shape, bool originAtTarget = false) : CastCounter(module, aid)
 {
@@ -75,14 +74,7 @@ public class IconSharedTankbuster(ModuleBase module, uint iconId, uint aid, AOES
 {
     public IconSharedTankbuster(ModuleBase module, uint iconId, uint aid, float radius, double activationDelay = 5.1d) : this(module, iconId, aid, new AOEShapeCircle(radius), activationDelay, true) { }
 
-    /// <summary>
-    /// The icon this component waits for.
-    ///
-    /// <para>Spelled <c>IconId</c>, not <c>IconID</c>, and that matters: every ported module declares its
-    /// own <c>IconID</c> enum, and an inherited member of that exact name shadows it inside the subclass —
-    /// <c>(uint)IconID.Foo</c> then resolves to this field and fails to compile. BossmodReborn dodges it by
-    /// having no such member at all.</para>
-    /// </summary>
+    /// <summary>Spelled <c>IconId</c>, not <c>IconID</c>: an inherited <c>IconID</c> member would shadow every ported module's <c>IconID</c> enum.</summary>
     public readonly uint IconId = iconId;
     public readonly double ActivationDelay = activationDelay;
 

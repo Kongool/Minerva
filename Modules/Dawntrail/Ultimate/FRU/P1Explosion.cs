@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,9 +15,7 @@ sealed class P1ExplosionBurnout(ModuleBase module) : BurntOut(module, (uint)AID.
 // TODO: non-fixed conga?
 sealed class P1Explosion(ModuleBase module) : Components.GenericTowers(module)
 {
-    // Warrior's Primal Rend, from BossmodReborn's job status tables, which Minerva does not carry.
-    // The fight widens a line for a Warrior who can use it, so the id is inlined rather than
-    // pulling in a whole job data layer for one check.
+    // Warrior's Primal Rend, inlined: BossmodReborn's job status tables are not carried here.
     private const uint PrimalRendStatus = 2624;
 
     public WDir TowerDir;

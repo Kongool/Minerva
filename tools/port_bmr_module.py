@@ -169,8 +169,7 @@ def port(text):
             if c not in known:
                 report.append(f"MISSING COMPONENT: Components.{c} — add to Minerva.Core/Components or map it")
 
-    header = ("// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;\n"
-              "// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).\n"
+    header = ("// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).\n"
               "using System;\n"
               "using System.Collections.Generic;\n"
               "using System.Linq;\n"

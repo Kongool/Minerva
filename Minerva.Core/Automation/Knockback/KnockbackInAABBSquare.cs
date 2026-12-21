@@ -1,15 +1,8 @@
 using System.Runtime.CompilerServices;
 
 // Knockback-resolution shape distances, ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
-//
-// Each answers one question: "if the knockback fires while I stand here, where does it put me, and is that
-// somewhere I survive?" They are boolean fields -- 0 where standing is fatal, 1 where it is not -- because
-// the answer genuinely is binary: you are either thrown off the edge or you are not, and there is no
-// gradient between them for a solver to descend.
-//
-// BossmodReborn's signatures use `in WPos` and override a virtual `Contains`/`RowIntersectsShape` that
-// Minerva's ShapeDistance does not have, so those are converted here: Contains becomes a private helper and
-// the pathfinding-grid fast path is dropped.
+// Each is a yes-or-no field: 0 where the knockback would throw a character standing there somewhere fatal, 1 where
+// it would not.
 
 namespace Minerva;
 

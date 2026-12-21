@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -362,9 +361,7 @@ public sealed class D133MistDragon(WorldState ws, Actor primary) : ModuleBase(ws
 
     protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        // While a Draconic Regard lives, the boss is not to be hit: Cold Fog grows until the heads are dead. The boss
-        // is normally Invincible (775) through that window, which already forbids it (the Burn, 2026-09-28: on from
-        // Vaporize to the end of Cold Fog); this holds without that status.
+        // Cold Fog grows until the Draconic Regards are dead: the boss is forbidden meanwhile, Invincible status or not.
         var headsUp = false;
         foreach (var head in Enemies((uint)OID.DraconicRegard))
         {

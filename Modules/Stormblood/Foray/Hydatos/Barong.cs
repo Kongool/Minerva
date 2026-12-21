@@ -1,33 +1,9 @@
-// Eureka Hydatos, Barong (NM, R7.0). Written from one pull of 61s, 2026-12-12 18:02; BossmodReborn has only its name.
-//  - Pyroclastic Surge (3.0s): everyone, 40y (6,000 to 8,000 on ours). 1.3s after it lands Barong's Fires appear --
-//    one was 1.3y from Miso'rry, so they are dropped on or by players -- and 5.7s after appearing each burns: Burn, 5y
-//    round the Fire, no cast bar (23,840 on Miso'rry, dead later of it; 13,870 on Korha). Hit to 4.5y, missed at 6.8y.
-//    The Fires do not move. Drawn 6y round each from the moment it appears, due 5.7s later.
-//    The second time the Surge hit twice (15014, no cast, 2.2s after the first) with Fires after each.
-//  - Lava Dome (3.0s): the sheet's 18y circle; it hit at 19.2y and missed at 20.4y, so 20 (81,492 on a toon just
-//    raised; strangers 1,900 to 9,900). A melee toon may stand anywhere up to the middle of the hitbox, and the dodge
-//    out of Blistering Roar leaves it 1.7y from the middle, where it stays: from there 20y in 3.0s cannot be run
-//    (Korha was hit at 17.2y). The one Dome seen began 1.1s after the second Surge, so the second Surge draws it,
-//    4.1s ahead. One sample: if the second Surge is not always followed by the Dome, this costs a run out for nothing.
-//    The middle also gets a small pull outward (a goal ring from 6y out), so a dodge prefers to land out there.
-//  - Mark of the Beast (3.0s, a third of a circle, 12y from the middle) and Blistering Roar (3.5s, a line 40 long and
-//    20 wide from the middle): seen once each, hitting one stranger; shapes from the sheet.
-//  - Blaze Spikes (15017, 3.0s, on itself): 0.8s after the cast Barong has status 197 and keeps it until it dies (39s
-//    both times, never seen to wear off). While it is up every weaponskill a physical job lands on Barong costs the
-//    attacker HP: 8,000 to 9,000 a hit on Saar, Grakur and Miso'rry (a quarter of their HP, every 2.4s), 3,500 on
-//    Korha; the casters and the healer take nothing. Missed in the first pull because it is no cast event of
-//    Barong's. Second pull, 21:13: Miso'rry died of it outright, Saar and Grakur were at 7,000 when the next Surge
-//    came. So while it is up a tank, melee or physical ranged toon under 80% HP has Barong forbidden; above that it
-//    hits. A party at level takes far less a hit and is hardly held. Third pull, 23:13, the hold live: Saar and
-//    Grakur dropped Barong within 0.2s of going under 80% and took it back when healed; nobody died in 95s.
-//  - Past 74s (seen once, 23:13): Volcanic Glow (15023, 3.0s, on itself) puts a second "Barong" (0x2789, R0.5) on
-//    the floor 10y from the first, and 4s later that one casts Volcanic Glow (15021, 7.0s). It hits everyone within
-//    30y, harder the nearer: 17,561 at 7.7y, 10,108 at 13.5y, 2,756 at 18.3y, about 1,750 from 24y to 30y. The sheet
-//    calls it 31y round the caster, which the guess does not draw (30y and over). Drawn as 18y round it: past that it
-//    is a scratch, and 20y would leave no melee spot on Barong's far side.
-//  - Encinder (15012, 4.0s): everyone, 7,700 to 9,200. Pyroclastic Flow (15019, 6.0s, 6y on a spot under Barong)
-//    hit nobody and is the guess's.
-// Whatever else it does is left to the cast-bar guess (EurekaNM).
+// Eureka Hydatos, Barong (NM). Hand-written from one pull; BossmodReborn has only its name.
+// Lava Dome is 18y on the sheet, 20y measured. A melee toon in the middle of the hitbox cannot outrun it, so the second
+// Pyroclastic Surge draws it 4.1s ahead (seen once) and a goal ring keeps toons out of the middle.
+// Blaze Spikes (status 197) costs a physical attacker HP for every hit: Barong is forbidden to them under 80% HP.
+// Volcanic Glow is 31y on the sheet but a scratch past 18y, so 18y is drawn.
+// Burn has no cast bar: 6y round each Fire, 5.7s after it appears.
 using System;
 using System.Collections.Generic;
 using Minerva;

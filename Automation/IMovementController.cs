@@ -3,10 +3,7 @@ using Minerva;
 
 namespace Minerva.Automation;
 
-/// <summary>
-/// Something that can walk the local character. The AI decides where; this decides how -- raw input
-/// override, or a navmesh follower when one is loaded.
-/// </summary>
+/// <summary>Walks the local character: raw input override, or a navmesh follower when one is loaded.</summary>
 public interface IMovementController
 {
     void MoveTo(WPos target);
@@ -14,8 +11,7 @@ public interface IMovementController
     void Stop();
     void Face(Angle direction);
 
-    /// <summary>Walk a long route with its heights -- a quest battle's way to the next room -- through the navmesh
-    /// follower. Called every frame while travelling; re-issued only when the route changes.</summary>
+    /// <summary>Walk a long route with its heights through the navmesh follower. Called every frame while travelling.</summary>
     void Travel(IReadOnlyList<Vector3> path);
 
     /// <summary>A route is running in the navmesh follower that Minerva did not issue: a duty runner owns the feet.</summary>
@@ -30,8 +26,7 @@ public interface IMovementController
     /// <summary>Which mover the last <see cref="MoveTo"/> went through; <see cref="Mover.None"/> after <see cref="Stop"/>.</summary>
     Mover Mode { get; }
 
-    /// <summary>The mover reports it is actually driving: a path running, or input written this frame. A
-    /// steer that never becomes motion is the difference between this and the AI's own "steering".</summary>
+    /// <summary>The mover is actually driving: a path running, or input written this frame.</summary>
     bool Busy { get; }
 }
 

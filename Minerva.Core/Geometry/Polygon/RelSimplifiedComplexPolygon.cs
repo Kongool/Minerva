@@ -118,14 +118,7 @@ public sealed class RelSimplifiedComplexPolygon(List<RelPolygonWithHoles> parts)
 
     // note we assume this method will be called before trying to use the index to avoid null checking every time. if the polygon changes it needs to be called again to update.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    /// <summary>
-    /// Rebuild the point-in-polygon acceleration index. Call it after mutating the polygon; the index is
-    /// built from the vertices and cannot notice them changing underneath it.
-    ///
-    /// <para>Public rather than internal as in BossmodReborn: there the modules share an assembly with this
-    /// type, whereas Minerva's modules live in the plugin assembly and Minerva.Core is a separate one. A
-    /// module rebuilding an index it owns is a legitimate call, not a reach into private state.</para>
-    /// </summary>
+    // Public, where BossmodReborn's is internal: Minerva's modules live in another assembly.
     public PolygonBoundaryIndex2D InitPolygonIndex()
     {
         return _polyIndex = PolygonBoundaryIndex2D.Build(this);

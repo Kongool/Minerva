@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -109,7 +108,7 @@ sealed class Petrifaction(ModuleBase module) : Components.CastGaze(module, (uint
 
 sealed class AlZahbiTrash(ModuleBase module) : Components.AddsMulti(module, A31AlZahbi.AlZahbiMobs);
 
-// a helper's five-second cast on Alxaal, the NPC ally, once at the start: not a player mechanic (2026-09-06 recording)
+// a helper's five-second cast on Alxaal, the NPC ally, once at the start: not a player mechanic
 sealed class AlxaalHelperCast(ModuleBase module) : Components.IgnoredCasts(module, [(uint)AID.Unk1], "helper cast on Alxaal, the NPC ally");
 
 sealed class A31AlZahbiStates : StateMachineBuilder

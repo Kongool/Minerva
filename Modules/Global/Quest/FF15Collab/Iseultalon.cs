@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -80,10 +79,7 @@ class Electrocution(ModuleBase module) : Components.GenericTowers(module)
         }
     }
 
-    // The base tower component only keeps forbidden soakers out; it sends nobody in. The first tower of the fight is the
-    // player's to soak (Noctis takes this one from the second on). Saar, 2026-09-26 20:43, with no module loaded: the
-    // first Electrocution resolved at 88.0s with the player outside it, and Fatal Current followed at 91.4s and hit
-    // both of them. Any tower here the player is not barred from is stood in, as Electrocution2's own tower is.
+    // The base component sends nobody in, and a missed tower is followed by Fatal Current: stand in any tower not barred.
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         base.AddAIHints(slot, actor, assignment, hints);

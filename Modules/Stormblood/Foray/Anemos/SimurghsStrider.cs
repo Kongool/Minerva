@@ -1,4 +1,4 @@
-// Eureka Anemos, Simurgh's Strider (NM, R6.0). Written from one pull of 33s, 2026-11-16 22:12; BossmodReborn has no Anemos fights.
+// Eureka Anemos, Simurgh's Strider (NM, R6.0). Written from one pull; BossmodReborn has no Anemos fights.
 //  - Giga Scream: the sheet's circle of 8 from its middle (one cast; it hit 18 strangers, whose positions recordings do
 //    not keep, so the size is not held against anything).
 using Minerva;

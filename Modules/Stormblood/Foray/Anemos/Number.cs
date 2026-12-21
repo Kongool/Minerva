@@ -1,4 +1,4 @@
-// Eureka Anemos, Number (NM, R3.75). Written from one pull of 89s, 2026-11-16 20:44; BossmodReborn has no Anemos fights.
+// Eureka Anemos, Number (NM, R3.75). Written from one pull; BossmodReborn has no Anemos fights.
 //  - Eerie Soundwave: the sheet's circle of 6 (one cast, nobody of ours in it).
 //  - The Void Garm's Dragon's Voice is a ring and is drawn by AnemosField, which runs beside this module.
 using Minerva;

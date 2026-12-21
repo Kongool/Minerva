@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -157,9 +156,8 @@ sealed class NearFarburst(ModuleBase module) : Components.GenericAOEs(module)
     }
 }
 
-// Shifting Gaze marks three eyes in turn (status 2056), and each marked eye gazes, petrifying, from where it bursts as it
-// bursts: Saar, 2026-10-25, petrified at 96.45 by the second marked eye's Farburst at (140.4,-419.8). BossmodReborn drew
-// no eyes for it. Taken from the burst NearFarburst predicts for the eye, which is where and when the gaze comes.
+// Shifting Gaze marks three eyes in turn (status 2056), and each petrifies from where it bursts, as it bursts.
+// BossmodReborn draws no eyes for it; the place and time are NearFarburst's prediction for the eye.
 sealed class FalseDemonEye(ModuleBase module) : Components.GenericGaze(module, (uint)AID.FalseDemonEye)
 {
     private readonly NearFarburst? bursts = module.FindComponent<NearFarburst>();
@@ -184,9 +182,7 @@ sealed class FalseDemonEye(ModuleBase module) : Components.GenericGaze(module, (
 }
 
 
-// From about 140s in: an 8y circle on the ground, a 5s cast. It had no component, so with the module in charge nothing
-// was drawn: in 10 casts over 45 recordings the toon stood inside it 9 times and was hit 4 (398-644), the familiar
-// taking the rest under Cover. BossmodReborn added it after this module was ported.
+// From about 140s in. Not in the BossmodReborn version this module was ported from.
 sealed class Jettatura(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Jettatura, 8f);
 
 sealed class CatoblepasPieceStates : StateMachineBuilder

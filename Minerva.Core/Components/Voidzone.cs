@@ -2,20 +2,14 @@ using System.Runtime.InteropServices;
 
 namespace Minerva.Components;
 
-/// <summary>
-/// Persistent ground hazard: while any actor of the given OIDs exists, a circle of radius
-/// <c>Radius</c> around it is dangerous. Draws the puddle and contributes it to the auto-dodge
-/// engine as a standing forbidden zone (already active — activation is "now").
-/// </summary>
+/// <summary>A standing danger circle round every live actor of the given OIDs.</summary>
 public class Voidzone(ModuleBase module, float radius, uint[] oids) : ModuleComponent(module)
 {
     public readonly float Radius = radius;
     public readonly uint[] OIDs = oids;
-    /// <summary>The zone's footprint. Public because ported modules override <c>ActiveAOEs</c> and
-    /// rebuild the instances themselves, which needs the Shape the component was built with.</summary>
+    /// <summary>Public because ported modules override <c>ActiveAOEs</c> and rebuild the instances from it.</summary>
     public readonly AOEShapeCircle Shape = new(radius);
-    /// <summary>How far ahead a moving source is assumed to keep going, in yalms; 0 for a puddle that stays
-    /// put. Twenty-three ported modules pass this and, until 2026-09-06, it was accepted and dropped.</summary>
+    /// <summary>How far ahead a moving source is assumed to keep going, in yalms; 0 for a puddle that stays put.</summary>
     public readonly float MovementHintLength;
     /// <summary>A moving source's footprint: a capsule from where it stands to where it is heading.</summary>
     public readonly AOEShapeCapsule? MoveShape;
@@ -24,7 +18,7 @@ public class Voidzone(ModuleBase module, float radius, uint[] oids) : ModuleComp
 
     public Voidzone(ModuleBase module, float radius, uint oid) : this(module, radius, [oid]) { }
 
-    /// <summary>BMR form: the live voidzone actors come from a callback (e.g. <c>m =&gt; m.Enemies(OID.Puddle)</c>).</summary>
+    /// <summary>BossmodReborn's form: the live voidzone actors come from a callback.</summary>
     public Voidzone(ModuleBase module, float radius, Func<ModuleBase, IEnumerable<Actor>> sources, float moveHintLength = default) : this(module, radius, [])
     {
         this.sourcesFunc = sources;
@@ -32,12 +26,10 @@ public class Voidzone(ModuleBase module, float radius, uint[] oids) : ModuleComp
         this.MoveShape = moveHintLength > 0f ? new AOEShapeCapsule(radius, moveHintLength) : null;
     }
 
-    /// <summary>The live voidzone actors. Public because ported modules query another component's
-    /// voidzones to place themselves relative to them.</summary>
-    /// <summary>BossmodReborn's form, which passes the module back in. The module is ignored — this
-    /// component already holds the one it belongs to.</summary>
+    /// <summary>BossmodReborn's form, which passes the module back in; it is ignored.</summary>
     public IEnumerable<Actor> Sources(ModuleBase module) => this.Sources();
 
+    /// <summary>Public because ported modules place themselves relative to another component's voidzones.</summary>
     public IEnumerable<Actor> Sources()
     {
         if (this.sourcesFunc != null)
@@ -79,10 +71,8 @@ public class Voidzone(ModuleBase module, float radius, uint[] oids) : ModuleComp
             return;
         }
 
-        // A walking hazard is forbidden where it is and, sooner or later, where it is heading: capsules of
-        // half, one, two and three hint lengths along its facing, landing at 1.1s, 3s, 10s and never, as
-        // BossmodReborn does. The dodge then leaves the lane rather than stepping a yalm aside and being
-        // caught (Tiamat's Clone's heads, 2026-09-06: six hits from a hazard drawn as a 2-yalm circle).
+        // A moving hazard is also forbidden where it is heading: capsules of half, one, two and three hint lengths
+        // at 1.1s, 3s, 10s and never, as BossmodReborn does, so the dodge leaves the lane (Tiamat's Clone's heads).
         var near = this.World.FutureTime(1.1d);
         var soon = this.World.FutureTime(3d);
         var far = this.World.FutureTime(10d);
@@ -97,12 +87,7 @@ public class Voidzone(ModuleBase module, float radius, uint[] oids) : ModuleComp
         }
     }
 
-    /// <summary>
-    /// The live puddles as AOE instances, already active (activation is "now"). BMR's Voidzone derives
-    /// from GenericAOEs, so ported modules query this to test whether a destination sits in a puddle.
-    /// </summary>
-    // virtual because subclasses legitimately narrow it -- a voidzone that only counts while something else
-    // is happening, or that hides its own puddle from the player standing in it. BossmodReborn's is too.
+    /// <summary>The live puddles as AOEs active now; ported modules test a destination against them.</summary>
     public virtual ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
     {
         this.active.Clear();
@@ -113,9 +98,8 @@ public class Voidzone(ModuleBase module, float radius, uint[] oids) : ModuleComp
 }
 
 /// <summary>
-/// A voidzone that can flip meaning: normally the puddle is dangerous, but while "inverted" it is the
-/// only safe ground (you must be standing in it when the mechanic resolves). Ported from BossmodReborn
-/// (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// A voidzone that, while inverted, is the only safe ground.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class PersistentInvertibleVoidzone(ModuleBase module, float radius, Func<ModuleBase, IEnumerable<Actor>> sources, uint aid = default) : CastCounter(module, aid)
 {
@@ -150,7 +134,6 @@ public class PersistentInvertibleVoidzone(ModuleBase module, float radius, Func<
             shapes.Add(this.Shape.Distance(source.Position, source.Rotation));
         if (shapes.Count == 0)
             return;
-        // inverted: everything OUTSIDE the union of puddles is forbidden
         hints.AddForbiddenZone(this.Inverted ? new SDOutsideOfUnion([.. shapes]) : new SDUnion([.. shapes]), this.InvertResolveAt);
     }
 

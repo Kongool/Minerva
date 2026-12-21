@@ -1,10 +1,5 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt) — Modules/Dawntrail/Dungeon/D01Ihuykatumu/
-// D012Drowsie.cs, by The Combat Reborn Team (Malediktus, LTS). Mechanical port to Minerva's API:
-//   - namespace BossMod.* -> Minerva.*, base class BossModule -> ModuleBase.
-//   - [ModuleInfo]: GroupType/GroupID -> CFCID, BossModuleInfo.Maturity -> ModuleMaturity.
-//   - ArenaBoundsCustom (polygon + bridge cut-outs) approximated as a 19.5y circle (Minerva has no custom
-//     mesh bounds yet); DrawEnemies override dropped (default draws the primary). Everything else is 1:1 —
-//     SimpleAOEs/SingleTargetCast/SpreadFromCastTargets and the AOE shapes all match Minerva as-is.
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+// BossmodReborn's arena, a polygon with bridge cut-outs, is approximated as a 19.5y circle.
 using System;
 using Minerva;
 

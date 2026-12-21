@@ -1,12 +1,6 @@
-// Eureka Pyros, Eldthurs (NM, R2.85). Written from the pull of 2026-12-08 19:02 (55s, recorded from four clients);
-// BossmodReborn has no Pyros fights. Shapes are the game's sheet held against where the recorded toons stood: no toon
-// of ours was hit by anything but Fiery Sneeze, which reaches everyone.
-//  - Buffet and Scoop: 120-degree cones (missed at 67-81 degrees off the facing, 5-10y out).
-//  - Spin: a circle of 11 on Eldthurs, plain (four toons missed at 12.1-12.6y). A second Spin from a helper hits only
-//    the three Sulphuric Slimes and throws them out; each then casts Detonation (1.7s, a circle of 6) and dies with it.
-//  - Fiery Sneeze: the boss's cast names no ground and a helper hits everyone within 50y a second after it ends.
-//  - Not seen: Mash (13305), drawn from the sheet. Pyros Slimes are the trash it stands among; Syrup is here because
-//    the cast-bar guess stands down while a boss module runs.
+// Eureka Pyros, Eldthurs (NM). Hand-written from one pull; BossmodReborn has no Pyros fights.
+// Shapes are the sheet's; nothing but Fiery Sneeze, which reaches everyone, was seen to hit. Mash was not seen at all.
+// Syrup is the Pyros Slimes', the trash it stands among.
 using Minerva;
 
 namespace Minerva.Stormblood.Foray.Pyros.Eldthurs;

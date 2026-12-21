@@ -1,8 +1,6 @@
-// Eureka Pagos, Ash Dragon (NM, R6.5). Written from one pull of 29s, 2026-11-28 18:59; BossmodReborn has no Pagos fights.
-//  - Lithic Breath: no angle on the sheet and it hit nobody; drawn at 120 degrees until a miss says less.
-//  - Tail Drive: the sheet's 90 degrees, down the cast's own rotation.
-//  - The Look: a cone in front with no cast bar (Korha at 1.8y and Miso'rry at 4.6y, 5,289 at most), so in front of it is
-//    never a place for anyone but the toon it is on. One seen, so no rhythm to rest it by.
+// Eureka Pagos, Ash Dragon (NM). Hand-written from one pull; BossmodReborn has no Pagos fights.
+// Lithic Breath has no angle on the sheet and hit nobody: drawn at 120 degrees.
+// The Look is a cone in front with no cast bar.
 using Minerva;
 
 namespace Minerva.Stormblood.Foray.Pagos.AshDragon;

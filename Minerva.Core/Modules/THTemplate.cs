@@ -1,12 +1,6 @@
 namespace Minerva;
 
-/// <summary>
-/// The shared arena for treasure hunt roulettes: a 19 yalm circle at (100, 100).
-/// <para>Every treasure map dungeon uses the same room, so BossmodReborn declares the arena once and its
-/// forty-five modules inherit it rather than each restating the same polygon. Ported unchanged for the
-/// same reason — without it those forty-five do not compile, and the alternative is forty-five copies of
-/// one constant.</para>
-/// </summary>
+/// <summary>The room every treasure map dungeon shares: a 19 yalm circle at (100, 100). Ported from BossmodReborn.</summary>
 public abstract class THTemplate(WorldState ws, Actor primary)
     : ModuleBase(ws, primary, ArenaCenter, new ArenaBoundsPolygon(BuildContour()))
 {

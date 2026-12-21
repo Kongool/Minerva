@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -70,8 +69,7 @@ sealed class AethericBoom(ModuleBase module) : Components.SimpleKnockbacks(modul
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        // BossmodReborn queued Arm's Length / Surecast here. Minerva executes no actions — it is a radar
-        // and a dodge, not a rotation — so the mitigation half of this mechanic is the player's to press.
+        // BossmodReborn queues Arm's Length or Surecast here; Minerva presses no buttons.
         _ = Casters.Count;
     }
 }
@@ -104,9 +102,7 @@ sealed class Aetheroplasm(ModuleBase module) : ModuleComponent(module)
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        // Soaking is "be on an orb's path, now". BossmodReborn's version -- a one-yalm box ahead of each orb,
-        // activating at DateTime.MaxValue -- was invisible to this solver twice over: past every deadline, so
-        // never imminent, and smaller than the safety margin, so never standable. See OrbIntercept.
+        // BossmodReborn's one-yalm box at DateTime.MaxValue is never imminent and too small to stand in: see OrbIntercept.
         if (Components.OrbIntercept.Zone(GetOrbs(Module), Module.PrimaryActor) is { } soak)
             hints.AddForbiddenZone(soak, World.CurrentTime);
     }

@@ -4,9 +4,8 @@ using System.Text;
 namespace Minerva;
 
 /// <summary>
-/// Reads back the tokens an <see cref="OperationOutput"/> produced for one line: whitespace-split,
-/// with double-quoted strings (spaces/escapes) honoured. Typed <c>Next*</c> accessors mirror the
-/// <c>Emit</c> overloads so op reconstruction reads fields in the same order they were written.
+/// Reads back the tokens an <see cref="OperationOutput"/> wrote for one line: split on whitespace, double-quoted
+/// strings honoured. The <c>Next*</c> accessors mirror the <c>Emit</c> overloads.
 /// </summary>
 public sealed class OpTokenReader
 {

@@ -1,16 +1,11 @@
 namespace Minerva;
 
 /// <summary>
-/// The parts of the game world Minerva cares about, as a plain data model with no knowledge of
-/// Dalamud. It is mutated exclusively through <see cref="Operation"/>s: each op applies a change
-/// and is announced on <see cref="Modified"/>, which (a) lets any system observe state changes
-/// and (b) makes the entire state stream recordable and replayable. A separate game-sync layer
-/// (Phase 2) produces the op stream live; a replay reader (Phase 4) produces the same op stream
-/// from a file. Neither this class nor its ops know which.
+/// The game world as plain data. It changes only through <see cref="Operation"/>s, each announced on
+/// <see cref="Modified"/>, so the state stream can be recorded and replayed.
 /// </summary>
 public sealed class WorldState
 {
-    // --- state ---
     public readonly ulong QPF;
     public readonly string GameVersion;
     public FrameState Frame;
@@ -20,8 +15,7 @@ public sealed class WorldState
     public readonly ActorState Actors = new();
     public readonly PartyState Party;
 
-    /// <summary>The local client's own state — see <see cref="ClientState"/>. Filled by the game sync;
-    /// stays at its defaults headless, so a replay reports no duty actions rather than wrong ones.</summary>
+    /// <summary>The local client's own state, filled by the game sync; left at its defaults in a replay.</summary>
     public readonly ClientState Client = new();
 
     public DateTime CurrentTime => this.Frame.Timestamp;
@@ -34,11 +28,9 @@ public sealed class WorldState
         this.Party = new(this.Actors);
     }
 
-    // --- modification ---
     /// <summary>
-    /// The dodge engine's latest decision, as carried in the op stream by <see cref="OpDodgeDecision"/>.
-    /// Default (<c>Known</c> false) until one has been applied. Kept here so a replay carries what Minerva
-    /// chose beside what the world did.
+    /// The dodge engine's latest decision, from <see cref="OpDodgeDecision"/>. <c>Known</c> is false until one has
+    /// been applied.
     /// </summary>
     public DodgeDecision LastDodge;
 
@@ -58,7 +50,6 @@ public sealed class WorldState
 
         protected abstract void Exec(WorldState ws);
 
-        /// <summary>Serialize this op (see <see cref="OperationOutput"/>).</summary>
         public abstract void Write(OperationOutput o);
 
         public override string ToString()
@@ -92,14 +83,12 @@ public sealed class WorldState
         ops.AddRange(this.Waymarks.CompareToInitial());
         ops.AddRange(this.Actors.CompareToInitial());
         ops.AddRange(this.Party.CompareToInitial());
-        // the dodge in progress: its rows are written only on change, so without this a steer already under way when
-        // a recording starts leaves no trace until it changes (Lost on the Wind, 2026-09-14)
+        // Dodge rows are written only on change, so a steer already under way would otherwise leave no trace.
         if (this.LastDodge.Known)
             ops.Add(new OpDodgeDecision(this.LastDodge));
         return ops;
     }
 
-    // --- global operations ---
     public readonly Event<OpFrameStart> FrameStarted = new();
     public sealed class OpFrameStart(in FrameState frame, TimeSpan prevUpdateTime) : Operation
     {
@@ -130,33 +119,12 @@ public sealed class WorldState
         public override void Write(OperationOutput o) => o.Tag("ZONE").Emit((uint)this.Zone).Emit((uint)this.CFCID);
     }
 
-    /// <summary>
-    /// Arena environment change (ENVC packet): a slot <paramref name="Index"/> takes a new
-    /// <paramref name="State"/>. Transient — many mechanics key off these (moving walls, tile
-    /// hazards, arena reshaping). Event-only.
-    /// </summary>
-    /// <summary>
-    /// Last state seen for each map-effect index — the floor's current shape, essentially.
-    /// <para>Map effects are events, and a recording that starts after one has fired never learns it
-    /// happened. Thundergust Griffin shrinks its arena from 29.5 to 20 yalms on the first raidwide; a
-    /// recording begun after that replays the entire fight against a floor thirty percent bigger than the
-    /// one that exists, and nothing in the replay can tell. Retaining the state lets a recording open with
-    /// the world as it stands rather than as it started.</para>
-    /// </summary>
-    /// <summary>
-    /// The FATE the player is standing in — its real centre and radius, straight from the game.
-    /// <para>An open-world FATE has no sealed arena, so a module must invent one, and an invented circle
-    /// is wrong in both directions: too small and it refuses safe ground, too large and the dodge walks
-    /// the character clean out of the FATE, which drops participation. BossmodReborn does not bound its
-    /// open-world modules at all and that is exactly what happens. The game states the boundary; there is
-    /// no need to guess it.</para>
-    /// <para>Radius 0 means not in one.</para>
-    /// </summary>
+    /// <summary>The FATE the player is standing in, with the game's own centre and radius. Radius 0 means not in one.</summary>
     public FateState ActiveFate;
 
-    /// <summary>The party's field markers — see <see cref="WaymarkState"/>.</summary>
     public readonly WaymarkState Waymarks = new();
 
+    /// <summary>Last state seen for each map-effect index, so a recording opens with the floor as it stands.</summary>
     public readonly Dictionary<byte, uint> MapEffectStates = [];
 
     public readonly Event<OpActiveFate> ActiveFateChanged = new();
@@ -175,6 +143,7 @@ public sealed class WorldState
     }
 
     public readonly Event<OpMapEffect> MapEffect = new();
+    /// <summary>Arena environment change (ENVC packet): a slot takes a new state.</summary>
     public sealed class OpMapEffect(byte index, uint state) : Operation
     {
         public readonly byte Index = index;

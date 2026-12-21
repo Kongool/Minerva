@@ -1,17 +1,8 @@
-// Eureka Hydatos, Stegodon (NM, R8.0). Written from the last 38s of one pull, 2026-12-12 17:02; BossmodReborn has
-// only its name, and the cast-bar guess does not draw a charge.
-//  - Siphon (4.0s, a cone in front, 40y, no damage) is followed 3.0s after it lands by Tusk Butt along the same line
-//    with NO cast bar: a third of a circle, 10y from Stegodon's middle, and it kills -- 44,795 to 52,229 on all five
-//    it hit, Korha from full (47,287). Korha had stepped out of the guess's Siphon to 53 degrees off the line at
-//    9.9y and stood there. So Siphon's cast draws Tusk Butt too, held until it has landed, a little wider and longer
-//    than the sheet (65 degrees a side, 11.5y): with a hitbox of 8 that is everything inside melee range in front.
-//  - Siphon's own angle is not on the sheet; Korha at 53 degrees off was not hit by it, so a quarter circle.
-//  - Tusk Charge (three ids seen, 3.0s and 4.0s): a line from Stegodon to the spot, 10 wide. Hits at 2.1y to 2.8y
-//    off the line, misses from 5.1y.
-//  - Trunk Tawse (2.0s): a cone 10y from its middle; it hit Korha 59 degrees off its line, so drawn as a half circle.
-//  - Rock of Ages (3.0s): the sheet's circle of 5 at a spot. Rear (3.0s): 6y past its edge, 14y from the middle; its
-//    cast was seen starting and the recording ended before it landed.
-// Whatever else it does is left to the cast-bar guess (EurekaNM).
+// Eureka Hydatos, Stegodon (NM). Hand-written from one pull; BossmodReborn has only its name.
+// Tusk Butt follows 3.0s after Siphon lands, along the same line, with no cast bar, and kills: Siphon's cast draws it,
+// a little wider and longer than the sheet.
+// Siphon has no angle on the sheet (drawn a quarter circle); Trunk Tawse hit 59 degrees off its line (drawn a half).
+// Rear was not seen to land.
 using System;
 using Minerva;
 

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -57,7 +56,7 @@ public enum IconID : uint
 }
 
 // Calcabrina looks: asked when the icon comes, not when the component is built, so a module started before she is in
-// the actor table loads instead of throwing (the Younger Tablitaur crash, 2026-10-22, is the same line).
+// the actor table loads instead of throwing (as at the Younger Tablitaur).
 class TerrifyingGlanceBait(ModuleBase module) : Components.BaitAwayIcon(module, new AOEShapeCone(42.25f, 61f.Degrees()), (uint)IconID.Gaze, (uint)AID.TerrifyingGlance, 3.1f)
 {
     private readonly List<Actor> calcabrinas = module.Enemies((uint)OID.Calcabrina);

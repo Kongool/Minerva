@@ -1,37 +1,24 @@
 namespace Minerva;
 
 /// <summary>
-/// Whether the character is walking back to its range band, and so what the uptime goal looks like this frame.
-///
-/// <para>The band has two edges for two different questions. <b>When to move</b> is "outside [Min, Max]": inside it the
-/// character is useful and should be left alone. <b>Where to stop</b> is "within a yalm of Preferred": stopping at the
-/// edge it crossed would put it straight back out on the boss's next step. One stateless goal cannot say both, because
-/// a walk that has crossed back into the band would read as finished before it reached Preferred. So this remembers
-/// that a walk is under way, and while it is, narrows the goal to the stop window.</para>
-///
-/// <para>Mechanic dodges need nothing from here to take priority: the solve puts safety first and only walks for uptime
-/// when nothing is coming. A walk interrupted by a dodge is still under way when the dodge ends, so it resumes.</para>
+/// Whether the character is walking back to its range band. A walk starts outside [Min, Max] but stops only within
+/// a yalm of Preferred, so this remembers that one is under way and meanwhile narrows the goal to the stop window.
 /// </summary>
 public sealed class BandWalk
 {
     /// <summary>
-    /// How far outside the band a character must be before a walk may start while it is casting.
-    /// <para>Smaller drift is not worth a cast: the character cannot move during a hard cast anyway, and steering then
-    /// tells the rotation not to begin the next one. Two yalms out is worth that; half a yalm is not. The Daedalus
-    /// slidecast signal is meant to plug in here: inside the slide window, any band walk may start.</para>
+    /// How far outside the band a character must be before a walk may start while it is casting: steering tells
+    /// the rotation not to begin the next cast. The Daedalus slidecast signal is meant to plug in here.
     /// </summary>
     public const float CastSlack = 2f;
 
     /// <summary>A walk back to the band is under way.</summary>
     public bool Walking { get; private set; }
 
-    /// <summary>How far outside the band as configured the character stood this frame -- the band, not the stop
-    /// window, since the cast rule is about drifting out of range and not about arriving.</summary>
+    /// <summary>How far outside the band as configured, not the stop window, the character stood this frame.</summary>
     public float Excess { get; private set; }
 
-    /// <summary>
-    /// This frame's goal: the band as configured while standing still, the stop window while walking.
-    /// </summary>
+    /// <summary>This frame's goal: the band as configured while standing still, the stop window while walking.</summary>
     public UptimeGoal Apply(UptimeGoal goal, WPos player, bool casting)
     {
         var standing = (player - goal.Target).Length();

@@ -1,9 +1,8 @@
 namespace Minerva;
 
 /// <summary>
-/// The set of actors currently in the world. Every mutation goes through a nested
-/// <see cref="Operation"/>, which both applies the change and fires a typed event so
-/// downstream systems (radar, modules, generator) react without polling.
+/// The actors currently in the world. Every change goes through an <see cref="Operation"/>, which applies it and
+/// fires a typed event.
 /// </summary>
 public sealed class ActorState : IEnumerable<Actor>
 {
@@ -17,14 +16,8 @@ public sealed class ActorState : IEnumerable<Actor>
     public Actor? Find(ulong instanceID) => instanceID is not 0 and not InvalidEntityID ? this.Actors.GetValueOrDefault(instanceID) : null;
 
     /// <summary>
-    /// Record what a resolved action is about to do, so it is known before the client draws it.
-    ///
-    /// <para>Three seconds of grace, matching BossmodReborn. That is a fallback, not a schedule: the real
-    /// end of a pending effect is the client applying it, and Minerva does not hook the confirmation
-    /// packet, so everything expires on the clock instead. Short enough that a stale entry cannot mislead
-    /// for long, long enough to cover the window the effect actually lives in. Some effects never confirm
-    /// at all — overkill damage, a heal into a full bar, a reapplied buff — so waiting for confirmation
-    /// would leak rather than settle.</para>
+    /// Records what a resolved action is about to do. It expires after three seconds, as in BossmodReborn: Minerva
+    /// does not hook the confirmation packet.
     /// </summary>
     public void AddPendingEffects(Actor source, ActorCastEvent ev, DateTime timestamp)
     {
@@ -69,14 +62,12 @@ public sealed class ActorState : IEnumerable<Actor>
         }
     }
 
-    /// <summary>Drop pending effects that were never confirmed, for every actor.</summary>
     public void PruneExpiredPendingEffects(DateTime now)
     {
         foreach (var a in this.Actors.Values)
             a.PruneExpiredPendingEffects(now);
     }
 
-    // --- per-change events ---
     public readonly Event<Actor> Added = new();
     public readonly Event<Actor> Removed = new();
     public readonly Event<Actor> Renamed = new();
@@ -333,14 +324,8 @@ public sealed class ActorState : IEnumerable<Actor>
             actor.CastInfo = this.Value;
             if (this.Value != null)
             {
-                // A cast whose progress jumps -- a hitched frame, or the server correcting the elapsed
-                // time -- arrives as a fresh cast-info for a cast already in flight. Firing CastStarted
-                // for it makes every component add its zone a second time. Double Trouble, 2026-09-19:
-                // one Dual Cut pair arrived three times, so six 60y half-planes covered the arena, four
-                // of them never cleared because only two cast events came back to remove them, and the
-                // pair-matching lost which cone was which. The same cast is the same action at the same
-                // target for the same length, with progress that has not gone backwards; a genuine
-                // re-cast resets the elapsed time, and a finished one clears the cast info first.
+                // A hitched frame or a server correction re-reports a cast already in flight; firing CastStarted
+                // again would add every component's zone twice (Double Trouble's Dual Cut).
                 if (prev == null || !SameCast(prev, this.Value))
                     ws.Actors.CastStarted.Fire(actor);
             }
@@ -348,23 +333,16 @@ public sealed class ActorState : IEnumerable<Actor>
                 ws.Actors.CastFinished.Fire(actor, prev);
         }
 
-        // How far a re-report's progress may trail the progress already reckoned for the cast and still be the same
-        // cast. The world advances a cast's elapsed time every frame; a client that hitched reports it from behind.
-        // Moko the Restless, 2026-10-18: an Iai-kasumi-giri re-reported 0.29s behind counted as a second cast at the
-        // old 0.2, its 270-degree cone was added twice and removed once, and the stale one stayed for the rest of the
-        // fight. A genuine re-cast starts again from nothing -- but a short cast is not seconds long, so the allowance
-        // is at most half the cast.
+        // How far a re-report's progress may trail the cast's and still be the same cast: a hitched client reports
+        // from behind (0.29s on Moko the Restless's Iai-kasumi-giri). At most half the cast, for short casts.
         private const float ReportLag = 1f;
 
         // A re-report keeps the cast's aim; within a degree, and a tenth of a yalm for where it is placed.
         private const float SameAimRad = 0.0175f;
 
         /// <summary>
-        /// Is this cast-info the cast already in flight, re-reported, rather than the next one?
-        /// <para>The aim decides most of it. Phantom Hydra, 2026-10-19: a helper casts its six 0.7s breath visuals back to
-        /// back, each at a new angle, and the next often arrives before the last is cleared. With only the progress to go
-        /// on, the 60-degree one, 0.04s in against 0.7s, read as the -60 re-reported from behind; the queue of breaths lost
-        /// it, every cone after it was one out, and the breath that gave Korha a vulnerability stack was drawn behind him.</para>
+        /// Whether this cast-info re-reports the cast already in flight. The aim is compared because Phantom Hydra's
+        /// helper casts six 0.7s breaths back to back, each at a new angle.
         /// </summary>
         private static bool SameCast(ActorCastInfo before, ActorCastInfo now)
             => before.Action == now.Action && before.TargetID == now.TargetID
@@ -375,12 +353,8 @@ public sealed class ActorState : IEnumerable<Actor>
         public override void Write(OperationOutput o)
         {
             if (this.Value is { } c)
-                // Location is where a ground-targeted cast actually lands. Without it a replay can only fall
-                // back to the caster's position, which is wrong whenever a helper places a puddle from a
-                // parking spot — the AOE replays at the helper instead of on the floor it hit. Appended last
-                // so recordings written before it still parse (the reader stops when the tokens run out).
-                // Interruptible follows it, last for the same reason: without it a replay cannot say whether a cast
-                // a module calls interruptible actually was.
+                // Location is where a ground-targeted cast lands. It and Interruptible are appended last so older
+                // recordings still parse.
                 o.Tag("CST+").Emit(this.InstanceID, "X").Emit(c.Action.ID, "X").Emit(c.TargetID, "X").Emit(c.Rotation).Emit(c.ElapsedTime).Emit(c.TotalTime)
                  .Emit(new Vector4(c.Location.X, c.Location.Y, c.Location.Z, 0f)).Emit(c.Interruptible);
             else
@@ -388,13 +362,7 @@ public sealed class ActorState : IEnumerable<Actor>
         }
     }
 
-    /// <summary>Cast resolved (snapshot). Event-only — no persistent actor state changes.</summary>
-    /// <summary>
-    /// One slot of an actor's incoming-effect ring changed.
-    ///
-    /// <para>Per slot rather than per actor because that is how the game updates it — a whole-ring op would
-    /// write 32 entries every time one changed, and a recording is mostly these.</para>
-    /// </summary>
+    /// <summary>One slot of an actor's incoming-effect ring changed. Per slot, as the game updates it.</summary>
     public sealed class OpIncomingEffect(ulong instanceID, int index, ActorIncomingEffect value) : Operation(instanceID)
     {
         public readonly int Index = index;
@@ -415,13 +383,13 @@ public sealed class ActorState : IEnumerable<Actor>
         }
     }
 
+    /// <summary>Cast resolved (snapshot). Event-only.</summary>
     public sealed class OpCastEvent(ulong instanceID, ActorCastEvent value) : Operation(instanceID)
     {
         public readonly ActorCastEvent Value = value;
         protected override void ExecActor(WorldState ws, Actor actor)
         {
-            // record what the action is about to do BEFORE components see it, so a component asking
-            // "is this hit lethal" during OnEventCast gets the answer including this hit
+            // Before components see it, so "is this hit lethal" asked during OnEventCast includes this hit.
             ws.Actors.AddPendingEffects(actor, this.Value, ws.CurrentTime);
             ws.Actors.CastEvent.Fire(actor, this.Value);
         }
@@ -429,9 +397,9 @@ public sealed class ActorState : IEnumerable<Actor>
         {
             o.Tag("CST!").Emit(this.InstanceID, "X").Emit(this.Value.Action.ID, "X").Emit(this.Value.MainTargetID, "X")
              .Emit(this.Value.Rotation).Emit(this.Value.GlobalSequence)
-             // where the caster stood as it fired; see ActorCastEvent.SourcePos. Format 3 and later only.
+             // Format 3 and later only.
              .Emit(new Vector4(this.Value.SourcePos, 0f))
-             // where it was aimed (ActorCastEvent.TargetPos). Format 4 and later only.
+             // Format 4 and later only.
              .Emit(new Vector4(this.Value.TargetPos, 0f))
              .Emit(this.Value.Targets.Count);
             // targets are appended last so a parser that stops early still reads a valid pre-targets event
@@ -451,11 +419,8 @@ public sealed class ActorState : IEnumerable<Actor>
         protected override void ExecActor(WorldState ws, Actor actor)
         {
             var prev = actor.Statuses[this.Index];
-            // fire StatusLose while the lost status is still in the slot, so handlers reading it by
-            // ref see the details (matches BMR); StatusGain fires after the new status is written.
-            // A slot overwritten by a different status (or the same one from another source) has lost
-            // the old one too, as BossmodReborn counts it: the game swaps Forward March for Forced March
-            // in place, and a forced march queued on the first was never cleared (Iambe, 2026-09-14).
+            // StatusLose fires while the lost status is still in the slot, so handlers can read it. A slot overwritten
+            // by a different status or source has lost the old one too (Iambe: Forward March becomes Forced March).
             if (prev.ID != default && (prev.ID != this.Value.ID || prev.SourceID != this.Value.SourceID))
                 ws.Actors.StatusLose.Fire(actor, this.Index);
             actor.Statuses[this.Index] = this.Value;
@@ -488,9 +453,7 @@ public sealed class ActorState : IEnumerable<Actor>
         public override void Write(OperationOutput o) => o.Tag("VFX ").Emit(this.InstanceID, "X").Emit(vfxID).Emit(targetID, "X");
     }
 
-    /// <summary>Model-state change (e.g. a boss opening/closing a hand), with the two animation-state bytes
-    /// ported modules key on: a wandering head is walking when AnimState1 is 1. Until 2026-09-06 only the
-    /// model byte was ever set, so every module reading the animation bytes saw zero. Event-only.</summary>
+    /// <summary>Model-state change, with the two animation-state bytes ported modules key on. Event-only.</summary>
     public sealed class OpModelState(ulong instanceID, byte modelState, byte animState1 = 0, byte animState2 = 0) : Operation(instanceID)
     {
         public readonly byte ModelState = modelState;
@@ -544,7 +507,6 @@ public sealed class ActorState : IEnumerable<Actor>
         public override void Write(OperationOutput o) => o.Tag("EOBS").Emit(this.InstanceID, "X").Emit((uint)this.State);
     }
 
-    /// <summary>Event-object animation (EObjAnimation). Event-only.</summary>
     public readonly Event<Actor, ActorForayInfo> ForayInfoChanged = new();
 
     public sealed class OpForayInfo(ulong instanceID, ActorForayInfo value) : Operation(instanceID)
@@ -560,6 +522,7 @@ public sealed class ActorState : IEnumerable<Actor>
         public override void Write(OperationOutput o) => o.Tag("FRAY").Emit(this.InstanceID, "X").Emit(this.Value.Level).Emit(this.Value.Element);
     }
 
+    /// <summary>Event-object animation (EObjAnimation). Event-only.</summary>
     public sealed class OpActorEAnim(ulong instanceID, uint state) : Operation(instanceID)
     {
         public readonly uint State = state;
@@ -568,14 +531,12 @@ public sealed class ActorState : IEnumerable<Actor>
     }
 }
 
-/// <summary>Payload for an overhead icon event.</summary>
 public readonly struct ActorIconEvent(uint iconID, ulong targetID)
 {
     public readonly uint IconID = iconID;
     public readonly ulong TargetID = targetID;
 }
 
-/// <summary>Payload for a targeted-VFX event.</summary>
 public readonly struct ActorVFXEvent(uint vfxID, ulong targetID)
 {
     public readonly uint VFXID = vfxID;

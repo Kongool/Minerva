@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -246,10 +245,8 @@ sealed class CatONineTails(ModuleBase module) : Components.GenericRotatingAOE(mo
 
 sealed class FierceBeating(ModuleBase module) : Components.Exaflare(module, 4f)
 {
-    // Pulse timing measured on newtoon1's run, 2026-10-02: the first pulse after a line starts comes 0.66-0.85s
-    // later, every one after that 0.96-1.45s (median 1.06). BossmodReborn uses a flat second, so a line that had just
-    // started looked crossable for 0.15-0.35s it did not have: twice the dodge out of a Cat o' Nine Tails cone walked
-    // through the second pulse's spot and was hit as it fired (149.78s, 154.14s). Both times err early.
+    // Measured: the first pulse comes 0.66-0.85s after a line starts, later ones every 0.96-1.45s (BossmodReborn: a flat
+    // second). Both times err early.
     private const double FirstStep = 0.65d, LaterStep = 0.95d;
     private readonly AOEShapeCircle circle = new(4f);
     private readonly List<AOEInstance> _predictions = [];

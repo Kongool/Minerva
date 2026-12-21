@@ -3,28 +3,23 @@ using System.Runtime.InteropServices;
 namespace Minerva.Components;
 
 /// <summary>
-/// A bullseye of concentric shapes fired from one origin — typically a small circle, then donuts of
-/// growing inner radius — that resolve one ring at a time from the centre outward. The author adds a
-/// sequence when the mechanic starts and advances it as each ring goes off. By default only the ring
-/// about to resolve is treated as dangerous (safe rings are hidden); pass <paramref name="showAll"/>
-/// to preview the whole set with only the next ring flagged risky.
+/// Concentric shapes from one origin (a circle, then growing donuts) that resolve one ring at a time from the
+/// centre outward. Only the next ring is drawn; <paramref name="showAll"/> previews the rest as not risky.
 /// </summary>
 public class ConcentricAOEs(ModuleBase module, AOEShape[] shapes, bool showAll = false, double riskyWithSecondsLeft = default) : GenericAOEs(module, warningText: "Wrong ring — move!")
 {
-    /// <summary>One in-flight bullseye: where it's centred and how many of its rings have resolved.</summary>
     public sealed class Sequence(WPos origin, Angle rotation = default, DateTime nextActivation = default)
     {
         public WPos Origin = origin;
         public Angle Rotation = rotation;
         public DateTime NextActivation = nextActivation;
-        public int Done; // rings already resolved -> index of the next shape to go off
+        public int Done; // rings already resolved: the index of the next shape to go off
 
         /// <summary>BossmodReborn's name for <see cref="Done"/>; its modules read it by this name.</summary>
         public int NumCastsDone { get => this.Done; set => this.Done = value; }
     }
 
-    /// <summary>Hold off calling a ring risky until this many seconds remain, so the dodge does not leave
-    /// early on a sequence where the safe ring is the one you are already standing in.</summary>
+    /// <summary>A ring is not risky until this many seconds remain: the safe ring may be the one you already stand in.</summary>
     public readonly double RiskyWithSecondsLeft = riskyWithSecondsLeft;
 
     public readonly AOEShape[] Shapes = shapes;
@@ -34,20 +29,13 @@ public class ConcentricAOEs(ModuleBase module, AOEShape[] shapes, bool showAll =
 
     public bool Any => this.Sequences.Count > 0;
 
-    /// <summary>Start a new bullseye centred at <paramref name="origin"/>.</summary>
     public void AddSequence(WPos origin, DateTime nextActivation = default, Angle rotation = default)
         => this.Sequences.Add(new Sequence(origin, rotation, nextActivation));
 
     /// <summary>
-    /// Mark the current ring of the sequence at <paramref name="origin"/> resolved and move to the
-    /// next; the sequence is dropped once its last ring has gone off. Returns false if no sequence
-    /// matched (so a caller can tell an unexpected cast from an expected advance).
-    /// </summary>
-    /// <summary>
-    /// Order-aware advance: only matches a sequence that has resolved exactly <paramref name="order"/>
-    /// rings so far (and, when given, is turned to <paramref name="rotation"/>). Use this when several
-    /// bullseyes overlap and the ring index is what disambiguates them. A negative order is a no-op that
-    /// reports success, matching BMR. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+    /// Advances only a sequence that has resolved exactly <paramref name="order"/> rings, for overlapping bullseyes.
+    /// A negative order does nothing and reports success, matching BMR.
+    /// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
     /// </summary>
     public bool AdvanceSequence(int order, WPos origin, DateTime nextActivation = default, Angle rotation = default)
     {
@@ -67,6 +55,7 @@ public class ConcentricAOEs(ModuleBase module, AOEShape[] shapes, bool showAll =
         return false;
     }
 
+    /// <summary>Advances the sequence at <paramref name="origin"/> one ring. Returns false if no sequence matched.</summary>
     public bool AdvanceSequence(WPos origin, DateTime nextActivation = default)
     {
         foreach (var s in this.Sequences)

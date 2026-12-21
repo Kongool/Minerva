@@ -1,24 +1,8 @@
-// Eureka Hydatos, Frostmane (NM). Written from two pulls, 2026-12-12: the last 24s of one (16:28) and a whole one of
-// 54s (21:01). BossmodReborn has only its name, and the cast-bar guess does not draw a charge.
-// It starts at R4.6 with the plain set; Build Up (3.7s, once, at 33s) grows it to R6.6 and every move after is the
-// bigger one: Ripper Claw -> Big Ripper Claw, Tail Smash -> Heavy Tail Smash, Tail Swing -> Heavy Tail Swing,
-// Head Down -> Brutal Beast Charge. The circles are sized by the hitbox it has for that set, not the live one.
-//  - Head Down (3.2s): a charge from Frostmane to a spot, 9 wide on the sheet. It hit four of ours standing 1.8y to
-//    4.4y off the line (2,854 to 8,153) and missed at 8.4y; nothing was drawn. Half a yalm wider than the sheet,
-//    because the widest hit was at the sheet's edge.
-//  - Brutal Beast Charge (3.2s): the same after Build Up, 14 wide on the sheet. 29,916 on Saar 5.0y off the line,
-//    22,879 on Xia, 33,367 on Think Twice, who died of it from full. Half a yalm wider too.
-//    Both are drawn 2y past the spot: Think Twice was hit 0.3y short of it and nobody of ours has stood just beyond,
-//    so where it stops is not measured.
-//  - Tail Smash / Heavy Tail Smash: a cone BEHIND it. The cast's own rotation is already its back (-139.1 where it
-//    faced 40.9), so it is drawn along the cast. The plain one's omen is a quarter circle; the heavy one has no omen,
-//    our toons stood 58 to 70 degrees off it at 8y and were missed, so a quarter circle as well.
-//  - Tail Swing / Heavy Tail Swing: a circle 8 / 12 past its edge (12.6 / 18.6 from the middle); eleven strangers
-//    hit by each, ours missed the heavy one at 19.7y.
-//  - Ripper Claw / Big Ripper Claw: a cone in front, 10 / 16 from the middle. The plain one's omen is a quarter
-//    circle. The big one has no omen and nobody of ours was near its front (136 degrees off and more), so it is
-//    drawn wide, a third of a circle.
-// None of the cones or circles has hit a toon of ours in either pull.
+// Eureka Hydatos, Frostmane (NM). Hand-written from two pulls; BossmodReborn has only its name.
+// Build Up grows it from R4.6 to R6.6 and swaps every move for a bigger one; the circles use that set's hitbox.
+// The charges are half a yalm wider than the sheet (hits reached its edge) and 2y longer (their end is not measured).
+// The Tail Smash casts already face backwards, so they are drawn along the cast.
+// The heavy cones have no omen: Heavy Tail Smash is drawn a quarter circle, Big Ripper Claw a third.
 using Minerva;
 
 namespace Minerva.Stormblood.Foray.Hydatos.Frostmane;

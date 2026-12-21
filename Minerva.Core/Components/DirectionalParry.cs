@@ -2,8 +2,7 @@ namespace Minerva.Components;
 
 /// <summary>
 /// Directional parry: an enemy blocks (and counters) attacks from specific sides, so melee must move to
-/// an unshielded side. The active sides come from the common parry status; modules can also predict the
-/// next set with <see cref="PredictParrySide"/>. Ported from BossmodReborn (BSD-3; see
+/// an unshielded side. Ported from BossmodReborn (BSD-3; see
 /// THIRD-PARTY-NOTICES.txt); the shielded arcs are drawn as line segments rather than BMR's arc path.
 /// </summary>
 public class DirectionalParry(ModuleBase module, uint[] actorOID, int forbiddenPriority = AIHints.Enemy.PriorityForbidden) : AddsMulti(module, actorOID)
@@ -36,7 +35,6 @@ public class DirectionalParry(ModuleBase module, uint[] actorOID, int forbiddenP
         }
     }
 
-    /// <summary>Which side of <paramref name="target"/> an attack from <paramref name="from"/> lands on.</summary>
     private static Side AttackSide(Actor target, WPos from)
     {
         var attackDir = (from - target.Position).Normalized();
@@ -74,7 +72,6 @@ public class DirectionalParry(ModuleBase module, uint[] actorOID, int forbiddenP
             if (ActiveSides(state) != default)
                 hints.SetPriority(target, this.ForbiddenPriority);
 
-            // only steer around the enemy we're actually attacking
             if (actor.TargetID != id)
                 continue;
             if ((forbidden & Side.Front) != default)
@@ -142,7 +139,6 @@ public class DirectionalParry(ModuleBase module, uint[] actorOID, int forbiddenP
             this.DrawParryArc(actor, offset, Colors.Border);
     }
 
-    /// <summary>A 90-degree shield arc at radius 1.5y, approximated with straight segments.</summary>
     private void DrawParryArc(Actor actor, Angle offset, uint color)
     {
         const int segments = 8;

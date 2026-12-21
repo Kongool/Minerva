@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -50,11 +49,8 @@ public enum SID : uint
     Burst = 2536 // none->PoisonCloud, extra=0x21E
 }
 
-// A 300-degree cone leaves only a 60-degree wedge to live in, so which way it points is the whole mechanic.
-// The two ids are NOT interchangeable: measured over 23 casts across seven pulls, ThunderclapConcerto1 never
-// hit a player standing 159-177 degrees off the cast rotation, while ThunderclapConcerto2 hit 9 of 11 in that
-// same arc and missed only the two who stood in front of it. The second cone is aimed the opposite way.
-// (BossmodReborn groups both ids under one shape and inherits the error; this deliberately differs from it.)
+// ThunderclapConcerto2's cone is aimed opposite to its cast rotation (measured); BossmodReborn draws both ids as
+// one shape.
 [SkipLocalsInit]
 sealed class ThunderclapConcerto(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.ThunderclapConcerto1, ConcertoShape)
 {

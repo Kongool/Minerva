@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -48,8 +47,7 @@ sealed class Shockwave(ModuleBase module) : Components.SimpleKnockbacks(module, 
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        // Dropped in the port: BMR shortens its own pending-knockback timer here (Actor.PendingKnockbacks), which only its
-        // mover reads. Minerva's dodge does not use it.
+        // Dropped in the port: BMR shortens its pending-knockback timer here, which only its own mover reads.
         AddHints(slot, actor, null, hints);
     }
 

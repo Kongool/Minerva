@@ -3,11 +3,8 @@ using System.Runtime.InteropServices;
 namespace Minerva.Components;
 
 /// <summary>
-/// Generic stack/spread mechanic: some players must spread out (keep a radius clear), others must pile
-/// into a stack. Subclasses populate <see cref="Stacks"/> / <see cref="Spreads"/>; this base draws the
-/// circles, advises the local player (spread / stack / get out), and forbids standing in other players'
-/// spreads for the auto-dodge engine. Ported from BossmodReborn's GenericStackSpread (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt), adapted to Minerva's PartyState (no ShapeDistance / grid quantization).
+/// Stack/spread base: subclasses fill <see cref="Stacks"/> and <see cref="Spreads"/>.
+/// Ported from BossmodReborn's GenericStackSpread (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public abstract class GenericStackSpread(ModuleBase module, bool raidwideOnResolve = true, bool includeDeadTargets = false) : ModuleComponent(module)
 {
@@ -18,13 +15,12 @@ public abstract class GenericStackSpread(ModuleBase module, bool raidwideOnResol
         public int MinSize = minSize;
         public int MaxSize = maxSize;
         public DateTime Activation = activation;
-        public BitMask ForbiddenPlayers = forbiddenPlayers; // party members barred from this stack
+        public BitMask ForbiddenPlayers = forbiddenPlayers;
 
         /// <summary>Floor this stack belongs to. <inheritdoc cref="ModuleComponent.ArenaProjectionLayer"/></summary>
         public int? ArenaProjectionLayer = arenaProjectionLayer;
         public bool? RestrictToArenaProjectionLayer = restrictToArenaProjectionLayer;
 
-        /// <summary>This stack's floor, falling back to whichever floor its target is standing on.</summary>
         public readonly int? ResolveArenaProjectionLayer(ModuleBase module)
             => this.ArenaProjectionLayer ?? module.ResolveArenaProjectionLayer(this.Target);
 
@@ -56,15 +52,12 @@ public abstract class GenericStackSpread(ModuleBase module, bool raidwideOnResol
         public int? ArenaProjectionLayer = arenaProjectionLayer;
         public bool? RestrictToArenaProjectionLayer = restrictToArenaProjectionLayer;
 
-        /// <summary>This spread's floor, falling back to whichever floor its target is standing on.</summary>
         public readonly int? ResolveArenaProjectionLayer(ModuleBase module)
             => this.ArenaProjectionLayer ?? module.ResolveArenaProjectionLayer(this.Target);
     }
 
     /// <summary>
-    /// Does a stack or spread on its floor concern this actor? Spelled as BossmodReborn spells them, and
-    /// taking the shape rather than a pair of loose values, so its modules port without edits. On an arena
-    /// with no declared floors every one of these is yes.
+    /// Whether a stack or spread on its floor concerns this actor. Always true on an arena with no declared floors.
     /// </summary>
     protected bool SpreadAppliesToArenaProjectionLayer(Actor actor, in Spread spread)
         => this.ArenaProjectionLayerApplies(actor, spread.ResolveArenaProjectionLayer(this.Module), spread.RestrictToArenaProjectionLayer);
@@ -81,8 +74,7 @@ public abstract class GenericStackSpread(ModuleBase module, bool raidwideOnResol
     protected bool StackParticipantAppliesToArenaProjectionLayer(Actor actor, in Stack stack)
         => this.ArenaProjectionLayerParticipantApplies(actor, stack.ResolveArenaProjectionLayer(this.Module), stack.RestrictToArenaProjectionLayer);
 
-    /// <summary>Whether this component contributes its text hints. Upstream modules switch it off when they
-    /// replace the hint logic with their own.</summary>
+    /// <summary>Off when a module replaces the text hints with its own.</summary>
     public bool EnableHints = true;
 
     public readonly bool RaidwideOnResolve = raidwideOnResolve;
@@ -100,7 +92,6 @@ public abstract class GenericStackSpread(ModuleBase module, bool raidwideOnResol
     public bool IsStackTarget(Actor? actor) => this.Stacks.Exists(s => s.Target == actor);
     public bool IsSpreadTarget(Actor? actor) => this.Spreads.Exists(s => s.Target == actor);
 
-    // party members (excluding one actor) standing within a circle
     private int CountOthersInCircle(Actor? exclude, WPos center, float radius)
     {
         var count = 0;
@@ -118,7 +109,6 @@ public abstract class GenericStackSpread(ModuleBase module, bool raidwideOnResol
         var spreads = this.ActiveSpreads;
         var stacks = this.ActiveStacks;
 
-        // primary advice: what should *this* player be doing?
         var handled = false;
         foreach (var s in spreads)
         {
@@ -158,7 +148,6 @@ public abstract class GenericStackSpread(ModuleBase module, bool raidwideOnResol
                 hints.Add(StackHint);
         }
 
-        // secondary advice: get out of a spread / forbidden stack you shouldn't be in
         foreach (var s in spreads)
         {
             if (s.Target != actor && s.Target.Position.InCircle(actor.Position, s.Radius))
@@ -195,10 +184,8 @@ public abstract class GenericStackSpread(ModuleBase module, bool raidwideOnResol
         if (party.Length < 2)
             return; // nobody to keep apart from, nobody to stack with
 
-        // Spreads cut both ways. Staying clear of everyone else's marker is only half of it: while *you* carry
-        // one, your own circle is the danger to anybody standing near you, so keep off unmarked teammates too.
-        // Other spread targets are exempt — they are already being pushed away from you by the same rule, and
-        // forbidding each other's ground as well would leave two markers with nowhere legal to stand.
+        // A spread carrier keeps off unmarked teammates too. Other carriers are exempt, or two markers would have
+        // nowhere to stand.
         var isSpreadTarget = false;
         foreach (var s in spreads)
         {
@@ -216,12 +203,8 @@ public abstract class GenericStackSpread(ModuleBase module, bool raidwideOnResol
             }
         }
 
-        // Stacks pull, BossmodReborn's way. Carrying the marker: be near at least one teammate who carries
-        // nothing (everything outside every clean teammate's half-radius circle is forbidden). Not carrying
-        // it: get inside a stack that still has room, unless barred from it or spreading; a stack that is
-        // full or barred is forbidden ground instead, twice its radius for a fellow carrier so two markers
-        // never overlap. Alexander 2026-09-06: eight toons ignored every Mega Holy because the port only
-        // kept players *out* of stacks they were barred from and never pulled anyone in.
+        // A stack carrier stays near a teammate who carries nothing. Others get inside a stack with room; a full or
+        // barred stack is forbidden, at twice its radius for a fellow carrier (Alexander's Mega Holy).
         var isStackTarget = false;
         foreach (var s in stacks)
         {
@@ -263,9 +246,8 @@ public abstract class GenericStackSpread(ModuleBase module, bool raidwideOnResol
 }
 
 /// <summary>
-/// A <see cref="GenericStackSpread"/> where all stacks share one radius and all spreads another — the
-/// common case. Subclasses add stacks/spreads by target with <see cref="AddStack"/> / <see cref="AddSpread"/>
-/// (e.g. from an icon or status). Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// A <see cref="GenericStackSpread"/> with one radius for all stacks and one for all spreads.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public abstract class UniformStackSpread(ModuleBase module, float stackRadius, float spreadRadius, int minStackSize = 2, int maxStackSize = int.MaxValue, bool raidwideOnResolve = true, bool includeDeadTargets = false)
     : GenericStackSpread(module, raidwideOnResolve, includeDeadTargets)
@@ -291,8 +273,7 @@ public abstract class UniformStackSpread(ModuleBase module, float stackRadius, f
 }
 
 /// <summary>
-/// Stack/spread whose targets are selected by watched casts: a <c>stackAID</c> cast marks a stack on its
-/// target, a <c>spreadAID</c> cast marks a spread. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// Stack/spread on the targets of watched casts. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class CastStackSpread(ModuleBase module, uint stackAID, uint spreadAID, float stackRadius, float spreadRadius, int minStackSize = 2, int maxStackSize = int.MaxValue, bool alwaysShowSpreads = false)
     : UniformStackSpread(module, stackRadius, spreadRadius, minStackSize, maxStackSize, alwaysShowSpreads)
@@ -341,10 +322,8 @@ public class CastStackSpread(ModuleBase module, uint stackAID, uint spreadAID, f
     }
 }
 
-/// <summary>Spread from the targets of a specific cast — one line: <c>: Components.SpreadFromCastTargets(module, aid, radius)</c>.</summary>
 public class SpreadFromCastTargets(ModuleBase module, uint aid, float radius) : CastStackSpread(module, default, aid, default, radius);
 
-/// <summary>Stack on the targets of a specific cast — one line: <c>: Components.StackWithCastTargets(module, aid, radius)</c>.</summary>
 public class StackWithCastTargets(ModuleBase module, uint aid, float radius, int minStackSize = 2, int maxStackSize = int.MaxValue) : CastStackSpread(module, aid, default, radius, default, minStackSize, maxStackSize);
 
 /// <summary>
@@ -419,7 +398,7 @@ public class IconStackSpread(ModuleBase module, uint stackIcon, uint spreadIcon,
 /// <summary>Spread on players who receive a specific icon. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).</summary>
 public class SpreadFromIcon(ModuleBase module, uint icon, uint aid, float radius, double activationDelay) : IconStackSpread(module, default, icon, default, aid, default, radius, activationDelay)
 {
-    // convenience overload matching Minerva's extractor emission (module, icon, radius): no resolving cast, default delay
+    // What Minerva's extractor emits: no resolving cast, default delay.
     public SpreadFromIcon(ModuleBase module, uint icon, float radius, double activationDelay = 5d) : this(module, icon, default, radius, activationDelay) { }
 }
 
@@ -427,15 +406,13 @@ public class SpreadFromIcon(ModuleBase module, uint icon, uint aid, float radius
 public class StackWithIcon(ModuleBase module, uint icon, uint aid, float radius, double activationDelay, int minStackSize = 2, int maxStackSize = int.MaxValue, int maxCasts = 1)
     : IconStackSpread(module, icon, default, aid, default, radius, default, activationDelay, minStackSize, maxStackSize, maxCasts)
 {
-    // convenience overload matching Minerva's extractor emission (module, icon, radius)
+    // What Minerva's extractor emits.
     public StackWithIcon(ModuleBase module, uint icon, float radius, double activationDelay = 5d) : this(module, icon, default, radius, activationDelay) { }
 }
 
 /// <summary>
-/// A donut centred on each marked player — the danger is the ring, so the party solves it by stacking
-/// tightly on top of the targets (everyone inside everyone else's inner circle). Regular stack
-/// components don't fit because the AOE is self-targeted. Ported from BossmodReborn (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt).
+/// A donut centred on each marked player, solved by everyone standing inside every inner circle.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class DonutStack(ModuleBase module, uint aid, uint icon, float innerRadius, float outerRadius, double activationDelay, int minStackSize = 2, int maxStackSize = int.MaxValue)
     : UniformStackSpread(module, innerRadius / 3f, default, minStackSize, maxStackSize)
@@ -464,7 +441,7 @@ public class DonutStack(ModuleBase module, uint aid, uint icon, float innerRadiu
                 return;
             }
         }
-        this.Stacks.Clear(); // no match: the donut was self-targeted rather than player-targeted, so clear all
+        this.Stacks.Clear(); // no match: the donut was self-targeted
     }
 
     public override void Update()
@@ -478,7 +455,7 @@ public class DonutStack(ModuleBase module, uint aid, uint icon, float innerRadiu
     {
         if (this.Stacks.Count == 0)
             return;
-        // stay inside every *other* target's inner circle at once — the intersection is the safe huddle
+        // stay inside every other target's inner circle at once
         var forbidden = new List<ShapeDistance>(this.Stacks.Count);
         var radius = this.Donut.InnerRadius * 0.25f;
         foreach (var s in this.Stacks)

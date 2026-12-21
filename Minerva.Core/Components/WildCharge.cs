@@ -1,25 +1,24 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// A "wild charge": a line AOE from a source to a target that some players must stay in (share) and
-/// others must avoid. Modules assign each party slot a <see cref="PlayerRole"/> and set the source when
-/// the mechanic starts. Ported from BossmodReborn's GenericWildCharge (BSD-3; see THIRD-PARTY-NOTICES.txt),
-/// simplified for Minerva: no ShapeDistance union AI (avoiders get a forbidden rect; sharers get text only).
+/// A line AOE from a source to a target that some players share and others avoid, by <see cref="PlayerRole"/>.
+/// Ported from BossmodReborn's GenericWildCharge (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// Avoiders get a forbidden rectangle; sharers get text only.
 /// </summary>
 public class GenericWildCharge(ModuleBase module, float halfWidth, uint aid = default, float fixedLength = default) : CastCounter(module, aid)
 {
     public enum PlayerRole
     {
         Ignore,
-        Target,          // the charge target
+        Target,
         TargetNotFirst,  // target that must hide behind another sharer
-        Share,           // must stand in the AOE
+        Share,
         ShareNotFirst,   // must stand in the AOE, but not closest
-        Avoid,           // must avoid the AOE
+        Avoid,
     }
 
     public readonly float HalfWidth = halfWidth;
-    public readonly float FixedLength = fixedLength; // 0 => up to the target
+    public readonly float FixedLength = fixedLength; // 0: up to the target
     public Actor? Source;
     public DateTime Activation;
     public PlayerRole[] PlayerRoles = new PlayerRole[PartyState.MaxSlots];
@@ -86,9 +85,8 @@ public class GenericWildCharge(ModuleBase module, float halfWidth, uint aid = de
 }
 
 /// <summary>
-/// Wild charge run backwards: the lane starts <c>DistanceBehind</c> yards *behind* the target and runs
-/// toward the source, so sharers line up on the far side of the target rather than between them and the
-/// boss. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// Wild charge run backwards: the lane starts <c>DistanceBehind</c> behind the target and runs toward the source.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class InverseWildCharge(ModuleBase module, float halfWidth, float distanceBehind, uint aid = default, float fixedLength = default)
     : GenericWildCharge(module, halfWidth, aid, fixedLength)
@@ -99,7 +97,6 @@ public class InverseWildCharge(ModuleBase module, float halfWidth, float distanc
     {
         var toTarget = targetPos - sourcePos;
         var dir = toTarget.Normalized();
-        // start behind the target and aim back at the source
         var origin = targetPos + this.DistanceBehind * dir;
         var length = this.FixedLength > 0 ? this.FixedLength : (origin - sourcePos).Length();
         return (origin, -dir, length);

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -70,8 +69,8 @@ public sealed class SlickshellCaptain(WorldState ws, Actor primary) : ModuleBase
 
     protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        // The Softshells go first, then anything on Isse, then the Captain (the user, 2026-09-28: "need to kill adds
-        // first"). BossmodReborn ranked only "attacking Isse", which left the Captain level with the adds.
+        // The Softshells go first, then anything on Isse, then the Captain. BossmodReborn ranks only "attacking Isse",
+        // which leaves the Captain level with the adds.
         var count = hints.PotentialTargets.Count;
         for (var i = 0; i < count; ++i)
         {

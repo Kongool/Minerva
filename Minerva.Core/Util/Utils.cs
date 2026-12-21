@@ -1,9 +1,6 @@
 namespace Minerva;
 
-/// <summary>
-/// Small helpers BossmodReborn modules reach for constantly, kept under the name they use so ported files
-/// need no edits (BSD-3; see THIRD-PARTY-NOTICES.txt).
-/// </summary>
+/// <summary>Helpers under the names BossmodReborn modules use (BSD-3; see THIRD-PARTY-NOTICES.txt).</summary>
 public static class Utils
 {
     /// <summary>An array of <paramref name="count"/> copies of <paramref name="value"/>.</summary>
@@ -14,12 +11,7 @@ public static class Utils
         return res;
     }
 
-    /// <summary>
-    /// An array of <paramref name="count"/> items, each produced by its own call to
-    /// <paramref name="make"/> — unlike <see cref="MakeArray"/>, which shares one value. The distinction
-    /// matters for reference types: eight party slots sharing a single mutable object is a bug that only
-    /// shows up once two slots disagree.
-    /// </summary>
+    /// <summary>Each item from its own call to <paramref name="make"/>, where <see cref="MakeArray"/> shares one value.</summary>
     public static T[] GenArray<T>(int count, Func<T> make)
     {
         var res = new T[count];
@@ -33,16 +25,11 @@ public static class Utils
     /// <summary>A point as "[x, y, z]" to three decimals, for logs.</summary>
     public static string Vec3String(Vector3 pos) => $"[{pos.X:f3}, {pos.Y:f3}, {pos.Z:f3}]";
 
-    /// <summary>Whether two values are within <paramref name="epsilon"/> of each other.</summary>
     public static bool AlmostEqual(float a, float b, float epsilon) => MathF.Abs(a - b) <= epsilon;
 
     public static bool AlmostEqual(double a, double b, double epsilon) => Math.Abs(a - b) <= epsilon;
 
-    /// <summary>
-    /// Rotate a list in place so the element at <paramref name="startIndex"/> becomes first.
-    /// <para>Three reversals rather than a copy: modules call this on party lists while assigning
-    /// clockwise spots, and it runs per frame. Same implementation BossmodReborn uses.</para>
-    /// </summary>
+    /// <summary>Rotates a list in place so the element at <paramref name="startIndex"/> becomes first.</summary>
     public static void RotateList<T>(List<T> list, int startIndex)
     {
         var count = list.Count;

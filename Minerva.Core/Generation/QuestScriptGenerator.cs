@@ -4,13 +4,8 @@ using System.Text;
 namespace Minerva.Generation;
 
 /// <summary>
-/// What the player did in a solo duty, read from a recording as it replays: where they walked, what they clicked, what
-/// they fought and in what order, and whom they healed. The raw material for <see cref="QuestScriptGenerator"/>.
-///
-/// <para>Recordings already carry all of it: the player's position each frame, their target changes, every action
-/// they used and on whom, and each object's spawn, death, targetability and event state. A click is not recorded as
-/// such; it is read as "targeted an event object, stood next to it, and the object then changed", or as a cast bar
-/// the player started on an object.</para>
+/// What the player did in a solo duty, read from a recording as it replays. A click is not recorded as such: it is
+/// read as targeting an event object, standing next to it and the object then changing, or as a cast bar on an object.
 /// </summary>
 public sealed class QuestScriptCapture
 {
@@ -117,8 +112,7 @@ public sealed class QuestScriptCapture
         this.pendingClick = this.ws.Actors.Find(a.TargetID) is { Type: ActorType.EventObj or ActorType.EventNpc } t ? (this.Info(t), this.ws.CurrentTime) : null;
     }
 
-    // a cast bar on an object is a click too: an interact sent without targeting (a script's, The Oracle of Light's
-    // Bindings, 2026-10-04) shows no target change, only the player's cast on the object
+    // A cast bar on an object is a click too: an untargeted interact (The Oracle of Light's Bindings) changes no target.
     private void OnCastStarted(Actor a)
     {
         if (a != this.Player || a.CastInfo is not { } cast || this.ws.Actors.Find(cast.TargetID) is not { Type: ActorType.EventObj or ActorType.EventNpc } obj
@@ -188,11 +182,8 @@ public sealed class QuestScriptCapture
 }
 
 /// <summary>
-/// Writes a quest battle script (<see cref="QuestBattle.QuestBattle"/>) from a recording of the duty played by hand:
-/// the walk between steps, each click and the event that ended it, each fight with the order things died in, and a heal
-/// rule for each ally the player healed. A draft, like <see cref="ModuleGenerator"/>'s: it says what happened, and the
-/// comments say where it guessed. The user, 2026-10-01: "something that would write it out into a script file ... where
-/// you need to path to, what you need to interact with, what you need to kill".
+/// Writes a draft quest battle script (<see cref="QuestBattle.QuestBattle"/>) from a recording of the duty played by
+/// hand; the comments it emits say where it guessed.
 /// </summary>
 public static class QuestScriptGenerator
 {
@@ -269,8 +260,7 @@ public static class QuestScriptGenerator
                 var order = killed.Count > 0 ? killed.Select(k => k.Item1).ToList() : f.AttackOrder;
                 if (order.Count > 0)
                 {
-                    // what died first is fought first: the user's point, 2026-10-01, that some duties want one mob before
-                    // another. Every one of them is raised to at least 0, so the character also pulls ones not yet fighting.
+                    // What died first is fought first; all are raised to at least 0, so ones not yet fighting are pulled too.
                     sb.AppendLine("            .Hints((player, hints) =>");
                     sb.AppendLine("            {");
                     if (order.Count > 1)

@@ -1,49 +1,9 @@
-// Eureka Pyros: what the cast-bar guess (AutoHints) gets wrong. Everything else in the zone is still the guess, which
-// reads shapes off the game's sheet. BossmodReborn has no Pyros fights (its Pyros.cs is the NM farm list only).
-// Corrections rather than a boss module, as in Pagos: a Pyros NM is fought in open field among trash.
-//  - Skoll (NM, R6.75). One pull of 2026-12-06 20:01-20:03, eight toons, recorded from four of them; shapes held
-//    against every recorded player's spot when each hit landed:
-//    - The Storm Within / Without: Skoll's own cast (2.7s) names no ground, and the hit comes from a helper with no
-//      cast bar as the cast ends, so the guess drew nothing. Within (14044 -> 14053) is a circle on Skoll: 150k on
-//      34k toons, three dead at 7.4-8.8y, missed at 18.5y. The sheet says 10; drawn from Skoll's edge until a miss
-//      nearer than 18.5y says it is the plain 10. Without (14045 -> 14054) is the ring: five dead at 14.5-20.4y,
-//      missed at 7.8-8.6y. Its hole is at the sheet's guessed 8, inside the nearest miss.
-//    - Heavensward Howl: no omen, so the guess drew 90 degrees. It hit Saar (212k) 55 degrees off its facing at 8.1y
-//      and missed at 63 and 81 degrees at 7-8y: 120 degrees. Range 8 + R: missed at 16y, 23 degrees off.
-//    - Hoarhound Halo: missed at 54 degrees and over, no recorded hit to size it; Skoll ends it facing the opposite way,
-//      so the Skoll module (Skoll.cs) draws it both ways. Not here.
-//    - Endless Frost (14047, 3.7s) is a 50y circle with nowhere to go: 45-58k on toons of 31k. Not drawn. At the
-//      elemental level of that night it kills every toon it reaches, whatever the dodge does.
-//  - Recordings of 2026-12-10, eight toons, four recorded; shapes held against where each recorded player stood:
-//    - Matanga Castaway's Spin (13984) and Val Gigantopithecus's Butcher (14022) have no cast bar: a cone in front of
-//      the mob, on whoever it is fighting and anyone beside them. Spin, 19 times in 63s on Dux's field: 9,434 and
-//      9,627 on Miso'rry (30,922), standing in front with the toon it was on, 2.6s and 1.5s before Plasma Drop's
-//      12,759 killed him.
-//      It reached 7.8y from a mob standing still (the sheet's 5 + R 2.47, and the toon's own half yalm) and missed
-//      at 8.2y. It goes where the mob faces when it fires: off the hit's own rotation every hit but four was within
-//      33 degrees and every miss past 44, the four being mid-turn. Neither thing known beforehand says where that
-//      will be: off the facing a moment earlier hits ran to 62 degrees, and one mob spun at two toons 99 and 132
-//      degrees off the line to its target, which stood behind it untouched. So the sheet's 120 degrees is drawn both
-//      ways, round its facing and round the line to its target. Butcher (sheet 6 + R 3, no angle): hit 24 degrees
-//      off at 8.1y, missed at 94; drawn at 120 too until a miss says less. The toon the mob is on is left be.
-//      Drawn all the time, recorded toons stood on that ground a quarter to over half of the fight, so it follows
-//      the mob's own rhythm: one Spin as it engages, then never another inside 12.1s (28 gaps across two fields,
-//      12.1s to 27.6s, most 13s to 17s). The cone is down for 11s after each one. Butcher has one gap, 13.1s, and is
-//      given the same rest on the strength of it and of sharing Spin's order of attacks.
-//    - Lamebrix Strikebocks: Plannyplot (13541, 3.7s) names no ground; Gobspin Whooshdrops (13535, no cast) lands
-//      1.2s after it on everyone near him: all eight toons, 2.7y to 7.4y, 7,289 at most. One pull, so whether
-//      Plannyplot can end otherwise is not known. Sheet circle 8, drawn from his edge.
-//    - Penthesilea: Center of Convection (13278) is a ring whose hole the sheet does not carry: the guess's 8 was
-//      too big. Missed at 4.6y to 6.0y, hit at 6.4y to 7.2y (46,130 at most): 6.
-//    - Penthesilea: Dramatic Flare (13277, 4.7s) is cast on a player and lands on that player, 8y round them, wherever
-//      they have walked: the guess leaves its circle where they stood when the cast began. The one cast on a toon
-//      of ours (Think Twice, who walked 9.6y during it) hit him and Soaking Wet 0.5y from him and missed from 10.5y;
-//      the other two were on strangers, whose positions recordings do not keep. Drawn round the player as well.
-//    - Ying-Yang: Sadistic Attack (13322, sheet cone 30, no angle; the guess drew 90 degrees). Three casts: hit from
-//      51 degrees one side to 104 the other, missed at 107 and 108 and behind. 210 degrees.
-//    - Not drawn: Dux's Spark (13431, 2.2s) reaches 30y from his middle (hit at 27.1y, missed at 29.9y) and nobody
-//      was nearer than 22.9y, so whether it has a hole is not known; the Embers' Ungentle Breeze and Moth to the Flame
-//      after Mutation hit for 583 and 3,287 at most.
+// Eureka Pyros: corrections to the cast-bar guess. BossmodReborn has no Pyros fights.
+// The Storms hit from a helper with no cast bar. Within is drawn from Skoll's edge; the sheet's 10 may be from its middle.
+// Spin and Butcher have no cast bar and fire where the mob faces, not always at its target: drawn both ways.
+// Butcher's angle is unknown, drawn as Spin's 120 degrees. Dramatic Flare follows the player it was cast on.
+// Measured, not on the sheet: Heavensward Howl 120 degrees, Sadistic Attack 210, Center of Convection's hole 6y.
+// Not drawn: Endless Frost (50y circle, nowhere to go), Dux's Spark (hole unknown), Hoarhound Halo (in Skoll.cs).
 using System;
 using System.Collections.Generic;
 using Minerva;
@@ -125,9 +85,7 @@ public sealed class PyrosField : ZoneModule
             if (a.IsDeadOrDestroyed)
                 continue;
 
-            // Cleaves with no cast bar: in front of one of these that is fighting somebody else is never a place to
-            // stand. It fires where it faces, and it is turning to whoever it is on: both are drawn. Not for the
-            // rest it takes after one.
+            // No cast bar: drawn along its facing and towards its target, except in the rest after a cleave.
             if (a.OID is MatangaCastaway or ValGigantopithecus)
             {
                 if (!a.InCombat || a.TargetID == player.InstanceID)

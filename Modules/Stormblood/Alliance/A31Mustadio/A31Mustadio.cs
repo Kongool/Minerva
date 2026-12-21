@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,15 +40,9 @@ class Compress(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.Comp
 
 class BallisticSpread(ModuleBase module) : Components.SpreadFromCastTargets(module, (uint)AID.BallisticImpact1, 6);
 
-// Analysis marks every player with the side Mustadio must not see -- the border drawn round your feet with one side
-// missing -- and Last Testament then kills whoever has that side turned toward him. He fires it from off the arena
-// (2026-09-15: he moved to (642,248) nine seconds before the cast), so the direction to turn changes with him.
-//
-// Measured from that pull, both casts, boss-relative facing at the resolve (+ is to your right):
-//   BackUnseen  hit at +175, safe at 0      LeftUnseen hit at -99, safe at -91, -54, -4, +7
-//   RightUnseen hit at +88, +90, +95, +98, +136, safe at +82 and -56
-// So the marked side is forbidden to face him, roughly a quadrant wide. The arc below is a little wider than that,
-// since turning further away costs nothing. Neither BossmodReborn nor the port had anything for this.
+// Analysis marks each player with a side Mustadio must not see; Last Testament, cast from off the arena, kills whoever
+// has that side turned to him. The side measured about a quadrant wide and is drawn a little wider.
+// BossmodReborn has nothing for this.
 sealed class Analysis(ModuleBase module) : ModuleComponent(module)
 {
     /// <summary>Where the boss may not be, relative to the character's own facing.</summary>

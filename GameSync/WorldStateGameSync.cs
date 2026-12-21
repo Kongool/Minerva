@@ -14,17 +14,9 @@ using Minerva;
 namespace Minerva.GameSync;
 
 /// <summary>
-/// Feeds a <see cref="WorldState"/> from the live game each frame. Two data paths:
-/// <list type="bullet">
-/// <item><b>Polling</b> — persistent state (position, HP, targetable, cast progress, statuses,
-/// shield, cast location) is diffed from Dalamud's managed object table + a few CS reads.</item>
-/// <item><b>Packet hooks</b> — transient events that polling can't catch (overhead icons, VFX,
-/// tethers, map/environment effects, director updates, RSV strings) are captured in detours and
-/// queued, then drained on the next frame so all state mutation stays on the main thread.</item>
-/// </list>
-/// Not yet covered: the caster-side cast-resolved-with-full-target-list, which needs the
-/// randomized-opcode packet-decoder subsystem (Phase 4 / replay). Cast start &amp; finish are
-/// polled, so mechanics still draw; only "who exactly got hit" analysis is deferred.
+/// Feeds a <see cref="WorldState"/> from the live game each frame. Persistent state is polled and diffed; transient
+/// events polling cannot catch (icons, tethers, map effects, director updates) are captured in packet hooks and
+/// drained on the next frame.
 /// </summary>
 public sealed unsafe class WorldStateGameSync : IDisposable
 {
@@ -41,7 +33,7 @@ public sealed unsafe class WorldStateGameSync : IDisposable
     private readonly List<WorldState.Operation> globalOps = [];
     private readonly Dictionary<ulong, List<WorldState.Operation>> actorOps = [];
 
-    // --- hooks (signatures reused from BossmodReborn — the hard-won constants) ---
+    // Hook signatures reused from BossmodReborn.
     private delegate void ActorControlDelegate(uint actorID, uint category, uint p1, uint p2, uint p3, uint p4, uint p5, uint p6, uint p7, uint p8, ulong targetID, byte replaying);
     private readonly Hook<ActorControlDelegate>? actorControlHook;
 
@@ -55,16 +47,13 @@ public sealed unsafe class WorldStateGameSync : IDisposable
     private readonly Hook<ActorCastDelegate>? actorCastHook;
 
     /// <summary>
-    /// Where each in-flight cast is aimed, straight off the wire. The game only stores a cast's target
-    /// location in memory for *area*-targeted actions, so a boss self-casting — a line-of-sight mechanic, a
-    /// cone, a raidwide — reads back (0,0,0). The packet carries it either way. Keyed by caster, cleared when
-    /// the cast ends, so it never outgrows the actors on screen.
+    /// Where each in-flight cast is aimed, from the packet: the game stores a target location in memory only for
+    /// area-targeted actions. Keyed by caster, cleared when the cast ends.
     /// </summary>
     private readonly Dictionary<ulong, Vector3> castPositions = [];
 
     /// <summary>
-    /// The server's ActorCast packet, laid out as the game sends it. Only the trailing position matters here,
-    /// but every preceding field has to be declared for the offsets to land.
+    /// The server's ActorCast packet. Only the trailing position is used; the rest is declared so the offsets land.
     /// </summary>
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     private struct ActorCastPacket
@@ -85,9 +74,8 @@ public sealed unsafe class WorldStateGameSync : IDisposable
         public ushort U3;
     }
 
-    // Resolved actions (ActionEffect). This is what turns a cast into a *cast event* — without it
-    // OnEventCast never fires, NumCasts never increments, and every component that resolves on a landed
-    // action stays stuck. Hooked by address from FFXIVClientStructs rather than a signature, matching BMR.
+    // Resolved actions (ActionEffect): without this hook no cast event fires and no cast counter advances.
+    // Hooked by address from FFXIVClientStructs rather than by signature, as BossmodReborn does.
     private readonly Hook<ActionEffectHandler.Delegates.Receive>? actionEffectHook;
 
     public WorldStateGameSync(WorldState ws)
@@ -101,14 +89,14 @@ public sealed unsafe class WorldStateGameSync : IDisposable
         this.actionEffectHook = this.TryHookAddress<ActionEffectHandler.Delegates.Receive>(
             ActionEffectHandler.Addresses.Receive.Value, this.ActionEffectDetour, "ActionEffect");
 
-        // One line saying which hooks this client has, to search a log for whether or not anything failed above.
+        // One log line saying which hooks this client has.
         Service.Log.Information($"Minerva: game hooks installed: ActionEffect {Installed(this.actionEffectHook)}, ActorCast {Installed(this.actorCastHook)}, "
             + $"ActorControl {Installed(this.actorControlHook)}, MapEffect {Installed(this.mapEffectHook)}, RSVData {Installed(this.rsvHook)}.");
     }
 
     private static string Installed(object? hook) => hook != null ? "yes" : "NO";
 
-    // --- hook health: how often each hook fired this fight, against the cast bars polling saw (HookReport) ---
+    // How often each hook fired this fight, against the cast bars polling saw (HookReport).
     private int actionEffectFires, actorCastFires, actorControlFires, mapEffectFires, polledCastStarts;
 
     /// <summary>Start counting hook calls afresh, at the start of a fight.</summary>
@@ -116,10 +104,8 @@ public sealed unsafe class WorldStateGameSync : IDisposable
         => this.actionEffectFires = this.actorCastFires = this.actorControlFires = this.mapEffectFires = this.polledCastStarts = 0;
 
     /// <summary>
-    /// How each game hook did over the fight just ended. Polling works without them, which is how a client can play a
-    /// whole fight with none and nothing errors: Xia's Boogyman recording (2026-11-03) has no resolved action, director
-    /// update or map effect, and every cast aimed at (0,0,0), so no zone that clears when its attack lands ever cleared.
-    /// Broken when no action resolved at all, or cast bars were seen and the cast hook never fired.
+    /// How each game hook did over the fight just ended. Polling works without them, so a client with none plays a
+    /// whole fight with no error. Broken when no action resolved, or cast bars were seen and the cast hook never fired.
     /// </summary>
     public (string Summary, bool Broken) HookReport()
     {
@@ -169,7 +155,6 @@ public sealed unsafe class WorldStateGameSync : IDisposable
         this.actorControlHook?.Dispose();
         this.mapEffectHook?.Dispose();
         this.rsvHook?.Dispose();
-        // these two were never disposed: Dalamud logged '"Minerva" is leaking 2 hooks!' on every reload
         this.actorCastHook?.Dispose();
         this.actionEffectHook?.Dispose();
     }
@@ -190,12 +175,8 @@ public sealed unsafe class WorldStateGameSync : IDisposable
     }
 
     /// <summary>
-    /// Mirror the party's field markers into the world state.
-    /// <para>Markers are how a party writes its plan onto the floor, and several ported modules resolve
-    /// mechanics against them — "the tower on A", "stack on 1". Polled rather than hooked because there is
-    /// no event for a marker moving, and the whole table is eight vectors.</para>
-    /// <para>Only actual changes are emitted, so a recording carries a marker placement once rather than
-    /// once per frame.</para>
+    /// Mirror the party's field markers into the world state, for ported modules that resolve mechanics against
+    /// them. Polled, because there is no event for a marker moving; only changes are emitted.
     /// </summary>
     private void UpdateWaymarks()
     {
@@ -223,11 +204,8 @@ public sealed unsafe class WorldStateGameSync : IDisposable
     }
 
     /// <summary>
-    /// Publish the FATE the player is standing in, with the radius the game declares for it.
-    /// <para>The point is the boundary. An open-world FATE is not sealed, so nothing stops the auto-dodge
-    /// walking the character out of it — and out of it means out of the encounter. BossmodReborn does not
-    /// bound its open-world modules and that is exactly what happens. A stated radius is the difference
-    /// between a bound that keeps you in the fight and one that was invented.</para>
+    /// Publish the FATE the player is standing in, with its radius: an open-world FATE is not sealed, so nothing
+    /// else stops the auto-dodge walking the character out of it.
     /// </summary>
     private void UpdateActiveFate()
     {
@@ -363,9 +341,8 @@ public sealed unsafe class WorldStateGameSync : IDisposable
             hpmp = new ActorHPMP(chr.CurrentHp, chr.MaxHp, shield, chr.CurrentMp, chr.MaxMp);
             inCombat = chr.StatusFlags.HasFlag(Dalamud.Game.ClientState.Objects.Enums.StatusFlags.InCombat);
             isDead = chr.IsDead;
-            // Ally/enemy from the game's own classifier (matches BMR), not the flaky Hostile flag. Helpers are
-            // the boss's invisible casters — never allies — and the game won't classify an untargetable helper
-            // as an enemy, so exclude them explicitly.
+            // Ally or enemy from the game's own classifier, not the Hostile flag. Helpers are the boss's invisible
+            // casters, and the game will not classify an untargetable one as an enemy, so they are excluded here.
             friendly = type != ActorType.Helper && !GameData.IsClassifiedEnemy(addr);
             target = SanitizeId(chr.TargetObjectId);
         }
@@ -392,8 +369,7 @@ public sealed unsafe class WorldStateGameSync : IDisposable
                 this.ws.Execute(new ActorState.OpTargetable(id, targetable));
         }
 
-        // set straight on the actor rather than through an op: nothing subscribes to a mount change, and
-        // an op per frame for a value that only matters while it is read would be noise in every recording
+        // set straight on the actor rather than through an op: nothing subscribes to a mount change
         existing.MountId = mountId;
 
         if (existing.IsDead != isDead)
@@ -416,8 +392,7 @@ public sealed unsafe class WorldStateGameSync : IDisposable
             if (existing.Class != cls)
                 this.ws.Execute(new ActorState.OpClassChange(id, cls));
 
-            // Occult Crescent knowledge level: Forbidden Folios resolves against it, so a module reading a
-            // stale zero would hand every player the same answer regardless of the mechanic.
+            // Occult Crescent knowledge level: Forbidden Folios resolves against it.
             if (GameData.TryForayInfo(addr, out var forayLevel, out var forayElement))
             {
                 var foray = new ActorForayInfo(forayLevel, forayElement);
@@ -432,8 +407,7 @@ public sealed unsafe class WorldStateGameSync : IDisposable
         }
     }
 
-    /// <summary>Model and animation state, polled from the character's timeline as BossmodReborn does: the
-    /// model-state packet carries no animation bytes, and ported modules key on them.</summary>
+    /// <summary>Model and animation state, polled from the character's timeline: the packet carries no animation bytes.</summary>
     private void UpdateModelState(Actor act, nint addr)
     {
         var ms = GameData.ModelState(addr);
@@ -443,18 +417,6 @@ public sealed unsafe class WorldStateGameSync : IDisposable
         this.ws.Execute(new ActorState.OpModelState(act.InstanceID, ms.ModelState, ms.AnimState1, ms.AnimState2));
     }
 
-    /// <summary>
-    /// Mirror the duty's granted actions.
-    ///
-    /// <para>These appear when a fight changes what you are — Wuk Lamat's kit in a Dawntrail solo duty, a
-    /// Bozja lost action, the one button left while transformed. A module names one because in that fight
-    /// it is the answer, sometimes the only usable thing; nothing about your job says so.</para>
-    ///
-    /// <para>Only the first two slots carry charges — the game added slots 3-5 without extending the
-    /// charge arrays, so reading charges for those would walk off the end. They report 0/0, which reads as
-    /// "no charge information" rather than "no charges left".</para>
-    /// </summary>
-    /// <summary>The game's running combo, for role-play kits that press its next step.</summary>
     private unsafe void SyncGaugeAndLimitBreak()
     {
         var gauges = FFXIVClientStructs.FFXIV.Client.Game.JobGaugeManager.Instance();
@@ -467,12 +429,17 @@ public sealed unsafe class WorldStateGameSync : IDisposable
         this.ws.Party.LimitBreakMax = lb != null ? lb->BarUnits : 0;
     }
 
+    /// <summary>The game's running combo, for role-play kits that press its next step.</summary>
     private unsafe void SyncCombo()
     {
         var am = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.Instance();
         this.ws.Client.ComboAction = am != null && am->Combo.Timer > 0f ? am->Combo.Action : 0u;
     }
 
+    /// <summary>
+    /// Mirror the duty's granted actions (Wuk Lamat's kit, a Bozja lost action). Only the first two slots carry
+    /// charges: the game added slots 3-5 without extending the charge arrays, so those report 0/0.
+    /// </summary>
     private unsafe void SyncDutyActions()
     {
         var dst = this.ws.Client.DutyActions;
@@ -500,8 +467,7 @@ public sealed unsafe class WorldStateGameSync : IDisposable
         }
     }
 
-    // Mirror the game's party list into WorldState so components' Raid.WithSlot()/Player() resolve.
-    // Solo: the local player occupies slot 0 (matching BMR's single-player handling).
+    // Mirror the game's party list into WorldState. Solo: the local player occupies slot 0, as in BossmodReborn.
     private void SyncParty()
     {
         var pl = Service.PartyList;
@@ -546,8 +512,7 @@ public sealed unsafe class WorldStateGameSync : IDisposable
     private void UpdateCast(Actor act, IBattleChara chr, nint addr)
     {
         ActorCastInfo? cur = null;
-        // gate on the CS null-check first: Dalamud's IsCasting/CastActionId/… deref the cast-info block
-        // without guarding it, and it's null whenever the actor isn't casting -> NRE inside the getter
+        // Dalamud's cast getters dereference the cast-info block unguarded, and it is null when the actor is not casting
         if (GameData.HasCastInfo(addr) && chr.IsCasting && chr.CastActionId != 0)
         {
             // prefer the packet's aim point; the in-memory field is only filled for area-targeted casts
@@ -588,16 +553,8 @@ public sealed unsafe class WorldStateGameSync : IDisposable
     }
 
     /// <summary>
-    /// Mirror the game's incoming-effect ring for an actor.
-    ///
-    /// <para>Needed for fights that deliver a MARKER as an action rather than a status — nothing changes on
-    /// the actor, no HP moves, an action id simply arrives against them, and this ring is the only place it
-    /// is visible. Distinct from the pending-effect lists, which reshape the same feed into HP prediction.</para>
-    ///
-    /// <para>An op is emitted only when a slot's (sequence, target index) actually changes, so the volume
-    /// tracks real events rather than frames — the ring is read every frame but is almost always unchanged.
-    /// The slots are copied raw and undecoded, which is what makes an old recording replayable against code
-    /// that later understands more of them than the code that captured it did.</para>
+    /// Mirror the game's incoming-effect ring for an actor: a marker delivered as an action is visible nowhere else.
+    /// An op is emitted only when a slot's (sequence, target index) changes; slots are copied undecoded.
     /// </summary>
     private unsafe void UpdateIncomingEffects(Actor act, nint addr)
     {
@@ -627,8 +584,7 @@ public sealed unsafe class WorldStateGameSync : IDisposable
                 continue;
             }
 
-            // an Effect slot IS the eight raw bytes the game sent; reinterpreted rather than field-copied so
-            // a slot Minerva does not decode yet still round-trips through a recording intact
+            // an Effect slot is the eight raw bytes the game sent: reinterpreted, so an undecoded slot survives a recording
             var slots = eff.Effects.Effects;
             var effects = new ulong[ActorCastEvent.Target.MaxEffects];
             for (var j = 0; j < effects.Length && j < slots.Length; ++j)
@@ -641,8 +597,7 @@ public sealed unsafe class WorldStateGameSync : IDisposable
 
     private void UpdateStatuses(Actor act, IBattleChara chr, nint addr)
     {
-        // gate on the CS null-check: Dalamud's StatusList.Length derefs the status-manager block without
-        // guarding it, and it's null on some special BattleChara-typed objects (e.g. 0xFF-prefixed) -> NRE
+        // Dalamud's StatusList.Length dereferences the status manager unguarded, and it is null on some special objects
         if (!GameData.HasStatusManager(addr))
             return;
 
@@ -674,25 +629,20 @@ public sealed unsafe class WorldStateGameSync : IDisposable
         this.ws.Execute(new ActorState.OpStatus(act.InstanceID, index, value));
     }
 
-    // ---------------------------------------------------------------------
-    // packet detours: run Original, then queue an op for the next frame
-    // (FFXIV processes packets on the main thread, so plain lists are safe)
-    // ---------------------------------------------------------------------
+    // Packet detours run Original, then queue an op for the next frame. The game processes packets on the main
+    // thread, so plain lists are safe.
 
     // ActorControl category ids (from BMR's ServerIPC.ActorControlCategory)
     private const uint CatTargetIcon = 34, CatTether = 35, CatTetherCancel = 47, CatModelState = 63, CatDirectorUpdate = 109, CatTargetVFX = 184, CatPlayActionTimeline = 407, CatEObjSetState = 409, CatEObjAnimation = 413;
 
     /// <summary>
-    /// A resolved action: the server has told us the cast landed, on whom, and what it did. Emits the
-    /// <see cref="ActorState.OpCastEvent"/> that drives <c>OnEventCast</c> and every cast counter.
+    /// A resolved action: emits the <see cref="ActorState.OpCastEvent"/> that drives <c>OnEventCast</c> and every
+    /// cast counter.
     /// </summary>
     private void ActionEffectDetour(uint casterID, Character* casterObj, Vector3* targetPos, ActionEffectHandler.Header* header, ActionEffectHandler.TargetEffects* effects, GameObjectId* targets)
     {
         ++this.actionEffectFires;
-        // Read the packet BEFORE handing it on, as BossmodReborn does, so nothing the game's handler does to its buffers
-        // can reach what we record. Whether reading afterwards ever mattered is not known: until recording format 4 the
-        // aim was not written down, so no recording could say (Philia's Fierce Beating, 2026-10-02, where two hits came
-        // from puddles that advance by where each pulse lands -- 41 modules follow a resolved hit's location).
+        // Read the packet before handing it on, as BossmodReborn does, so the game's handler cannot change what we record.
         Vector3 aim;
         uint actionId;
         ushort rotationInt;
@@ -708,9 +658,8 @@ public sealed unsafe class WorldStateGameSync : IDisposable
             globalSequence = header->GlobalSequence;
             resolved = [];
             var raw = (ulong*)effects;
-            // The packet comes in 1, 8, 16, 24 and 32-target sizes and the header says how many it holds (BossmodReborn
-            // reads them all). Clamped at 16 until 2026-11-16: a Void Garm's Dragon's Voice in Eureka Anemos hit at least
-            // 20 and listed 16, none of the four toons it hit 16y out.
+            // The packet comes in 1, 8, 16, 24 and 32-target sizes; the header says how many it holds (a Void Garm's
+            // Dragon's Voice hits more than 16).
             var numTargets = Math.Min((int)header->NumTargets, 32);
             for (var i = 0; i < numTargets; ++i)
             {
@@ -733,19 +682,14 @@ public sealed unsafe class WorldStateGameSync : IDisposable
             var ev = new ActorCastEvent(
                 ActionID.MakeSpell(actionId),
                 animationTarget,
-                // RotationInt is a ushort over the full turn with its ZERO AT -PI, so the -MathF.PI is not
-                // cosmetic: without it every cast event reports a heading 180 degrees from the cast that
-                // produced it. Measured against a capture of Accept No Imitators -- all 18 Supercell cones,
-                // three casters, both actions, delta exactly +180.00. GenericRotatingAOE matches a resolving
-                // cast back to its sequence on rotation within 0.05 rad, so nothing ever matched, no sequence
-                // ever advanced, and the cones accumulated until the arena had no safe spot left.
+                // RotationInt is a ushort over the full turn with its zero at -PI: without the -MathF.PI every cast
+                // event reports a heading 180 degrees off, and GenericRotatingAOE never advances.
                 // BossmodReborn: PacketDecoder.IntToFloatAngle(ushort) => (rot * Inv65kDoublePI - PI).Radians()
                 new Angle(rotationInt * (180f / 32768f) * Angle.DegToRad - MathF.PI),
                 aim,
                 globalSequence,
-                // Where the caster is standing right now, which for an ability that moves its caster is
-                // the only moment the answer is right: a replay that reconstructs it from movement reads
-                // wherever the last packet left the actor. See ActorCastEvent.SourcePos.
+                // Where the caster stands right now: for an ability that moves its caster, a replay rebuilding the
+                // position from movement gets it wrong. See ActorCastEvent.SourcePos.
                 CasterPosition(casterID));
             ev.Targets.AddRange(resolved);
 
@@ -759,8 +703,8 @@ public sealed unsafe class WorldStateGameSync : IDisposable
     }
 
     /// <summary>
-    /// A cast started: record where it is aimed before handing the packet on. The coordinates arrive as
-    /// unsigned 16-bit fixed point spanning ±1000 yalms, the game's standard position encoding.
+    /// A cast started: record where it is aimed before handing the packet on. Coordinates are unsigned 16-bit fixed
+    /// point spanning ±1000 yalms.
     /// </summary>
     private void ActorCastDetour(uint casterID, ActorCastPacket* packet)
     {
@@ -814,11 +758,8 @@ public sealed unsafe class WorldStateGameSync : IDisposable
                 this.QueueActorOp(actorID, new ActorState.OpActorEState(actorID, (ushort)p1));
                 break;
             case CatEObjAnimation:
-                // (p1 << 16) | p2, matching BossmodReborn's ordering. This was the other way round, which
-                // silently broke every ported module that compares the state against a BMR constant -- 48 of
-                // them, including Pallmagia's Roulette, which tests for 0x00040010/0x00040020 and was seeing
-                // 0x00100004/0x00200004. Nothing errors when the halves are swapped; the mechanic simply
-                // never draws, which is the worst way for it to be wrong.
+                // (p1 << 16) | p2, matching BossmodReborn's ordering: ported modules compare against its constants
+                // (Pallmagia's Roulette tests 0x00040010). With the halves swapped the mechanic silently never draws.
                 this.QueueActorOp(actorID, new ActorState.OpActorEAnim(actorID, ((uint)p1 << 16) | p2));
                 break;
             case CatDirectorUpdate:

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -133,11 +132,8 @@ sealed class CrushingBlade(ModuleBase module) : Components.GenericKnockback(modu
 
     public override void OnCastFinished(Actor caster, ActorCastInfo spell)
     {
-        // The shove lands after the cast resolves, measured from wherever the player is by then (Ymir's Tsunami, 2026-10-25),
-        // so its ground is kept a little longer. Saar, 18:00: Bleeding at 60.6, off the floor after the 58.8 Blade. Kept 1.0s,
-        // it let go just before every push: they start 1.08-1.13s after the cast (103 of 104, 2026-10-25 to 11-07), and the
-        // walk back had already gone 0.56y by then (2026-11-08). Now just past the latest push: any longer, the guard is
-        // still up mid-push and calls the landing danger.
+        // The shove starts about 1.1s after the cast resolves, from wherever the player is by then, so its ground is
+        // held just past that: any longer, the guard calls the landing danger mid-push.
         if (spell.Action.ID == (uint)AID.CrushingBlade)
         {
             holdUntil = World.FutureTime(1.2d);
@@ -171,18 +167,14 @@ sealed class CrushingBlade(ModuleBase module) : Components.GenericKnockback(modu
             return;
         }
 
-        // Not predicted as tankbuster damage, though it hits for 300-385: the familiar's Cover does not take it (Saar,
-        // 2026-10-25, Covered and still hit), and Daedalus spends a worn familiar on Snarl when SecondsUntilTankbuster
-        // says one is coming.
+        // Not predicted as tankbuster damage: Cover does not take it, and the rotation would spend a Snarl on it.
         if (IsImmune(slot, activation))
         {
             return;
         }
 
-        // At the shove's own time. Without it the zone read as now, and Saar, 2026-10-25, stood still between two Menace
-        // circles: the only ground clear of them was ground the shove would throw her off, but the circles landed 1.8s
-        // before it, with time to step back in. Tested a yalm inside the walls: the test is yes or no, so the dodge's
-        // margin cannot keep off its edge.
+        // At the shove's own time: read as now, it keeps the dodge off the only ground clear of the Menace circles,
+        // which land 1.8s earlier. Tested a yalm inside the walls.
         hints.AddForbiddenZone(new SDKnockbackInAABBRectAwayFromOrigin(Module.Center, source.Position, KnockbackDistance, 19.0f, 19.0f), activation);
     }
 }
@@ -201,12 +193,9 @@ sealed class CavalierPieceStates : StateMachineBuilder
 [ModuleInfo(CFCID = 1090u, NameID = 14564u, PrimaryActorOID = (uint)OID.CavalierPiece, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Equilius (ported from BMR)")]
 public sealed class CavalierPiece(WorldState ws, Actor primary) : ModuleBase(ws, primary, new(120f, 0f), new ArenaBoundsSquare(20f))
 {
-    // Each Bone Bishop that dies leaves a Bone Fragment, and Doubling turns every fragment on the floor into a Feinted
-    // Cavalier for the next wave, five at most. Every pull runs one timer: packs at 11/49/84/106/132/156/178s, Doublings at
-    // 34/65/99/126/170/198s. So two packs fall between 126 and 170, and a pack split across a Doubling carries its
-    // fragments on: every pull on 2026-10-25 had five 20y Menace circles at ~188s, which leave no ground clear. Once three
-    // are waiting, the bishops go below the boss until a Doubling takes them, so no wave is above three, and three always
-    // leave corners clear. BossmodReborn ranks the bishops first throughout.
+    // Each Bone Bishop that dies leaves a Bone Fragment, and Doubling turns every fragment into a Feinted Cavalier,
+    // five at most: five 20y Menace circles leave no ground clear. Once three fragments wait, the bishops rank below
+    // the boss until a Doubling takes them. BossmodReborn ranks the bishops first throughout.
     private const int MaxWaitingFragments = 3;
     // Fragments a Doubling has taken: the tether lasts 1.5s, but the fragment stays two seconds more.
     private readonly HashSet<ulong> taken = [];

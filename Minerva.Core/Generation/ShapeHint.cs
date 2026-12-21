@@ -10,19 +10,14 @@ public enum ShapeKind
     Cross,
     SingleTarget, // no ground shape (tankbuster / gaze / etc.)
 
-    /// <summary>A charge/dash: a rectangle whose WIDTH the sheet gives and whose LENGTH it cannot, because
-    /// the length is how far the caster travels. Deliberately not <see cref="Rect"/> — emitting it as one
-    /// would produce a fixed-length rect that is wrong every time the dash is any other distance.</summary>
+    /// <summary>A charge: the sheet gives the width, but the length is how far the caster travels, so it is not a
+    /// <see cref="Rect"/>.</summary>
     Charge,
 }
 
 /// <summary>
-/// A best-effort shape for an action, resolved from game data (the Action sheet). Fields not
-/// implied by the data are left at 0 with <see cref="NeedsReview"/> set, so the generator emits a
-/// TODO rather than a wrong value. This is the seam between game-data lookups (plugin) and the
-/// game-free generator (core).
-/// <para><paramref name="FromCasterEdge"/>: the radius is measured from the caster's edge, not its centre, so the
-/// caster's hitbox radius adds to it (the sheet's CastType 5, a circle drawn as "range 6+R").</para>
+/// An action's shape from the Action sheet. Fields the sheet does not imply stay 0 with <see cref="NeedsReview"/> set.
+/// <paramref name="FromCasterEdge"/>: the caster's hitbox radius adds to the radius (the sheet's CastType 5).
 /// </summary>
 public readonly record struct ShapeHint(
     ShapeKind Kind,
@@ -64,7 +59,6 @@ public readonly record struct ShapeHint(
     }
 }
 
-/// <summary>Resolves an action id to a shape hint, typically from game-data sheets.</summary>
 public interface IShapeResolver
 {
     ShapeHint Resolve(uint aid);

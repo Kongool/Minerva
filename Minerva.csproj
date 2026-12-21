@@ -27,14 +27,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Ports that need hand-finishing before they compile. Kept in the tree because the mechanical 95%
-         is already done and redoing it is pure waste; excluded from the build because a module that does
-         not compile stops every other one from shipping. See staged-ports/README for what each needs. -->
-    <Compile Remove="staged-ports/**/*.cs" />
-    <None Include="staged-ports/**/*.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
     <!-- BossmodReborn stamps [SkipLocalsInit] on most modules and relies on its own global usings for it.
          One entry here beats a using line in several hundred ported files. -->
     <Using Include="System.Numerics" />

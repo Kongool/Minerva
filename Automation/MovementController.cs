@@ -10,41 +10,22 @@ using Minerva.GameSync;
 namespace Minerva.Automation;
 
 /// <summary>
-/// Real character-steering controller for auto-dodge. Two backends, preferred in order:
-/// <list type="number">
-/// <item><b>Navmesh</b> — if the Ariadne plugin (vnavmesh-compatible) is loaded with a mesh for the
-/// zone, we hand the dodge target to its <c>Path.MoveTo</c> IPC, which paths around geometry and owns
-/// the movement input. Our own hook yields to it (via the shared <c>PathIsRunning</c> flag) so the two
-/// never fight over the same input.</item>
-/// <item><b>Raw walk override</b> — otherwise we hook the game's walk-input reader
-/// (<c>PlayerMoveController::readInput</c>, "RMIWalk") and, when a dodge target is set and the player
-/// isn't steering themselves, override the sampled movement toward the target.</item>
-/// </list>
-/// <para>
-/// The raw path is a deliberately trimmed clean-room port of BossmodReborn's <c>MovementOverride</c>:
-/// walk only — no fly, misdirection, or spinning. The three signatures and the input convention
-/// (sumLeft/sumForward relative to the forward-movement direction) are reused from BMR as hard-won
-/// game constants; the logic is our own. Guarded so a stale signature or a detour fault can never take
-/// the game's movement down — it just falls back to vanilla input.
-/// </para>
+/// Steers the character for auto-dodge. With a navmesh backend loaded (Ariadne, else vnavmesh) the route goes to its
+/// follower and our hook yields to it. Otherwise the game's walk-input reader ("RMIWalk") is hooked and overridden
+/// toward the target: a trimmed clean-room port of BossmodReborn's <c>MovementOverride</c>, reusing its three
+/// signatures and input convention.
 /// </summary>
 public sealed unsafe class MovementController : IMovementController, IDisposable
 {
     // Two targets or two corners this close are the same one: a route is re-issued only when it moves by more.
-    // (Where a walk stops is FinalApproach.Reached.)
     private const float ArrivalRadius = 0.5f;
 
     /// <summary>
-    /// How much waypoint-pass slack to ask a path-follower for on a dodge route, in yards.
-    ///
-    /// <para>Tolerance is how close the character has to get to a corner before heading for the next one,
-    /// so a loose value cuts corners — and these corners exist to go around an AOE, which makes cutting one
-    /// the same as clipping the thing it was avoiding. Asked for per-path so the user's global travel
-    /// tolerance is left alone; backends without a per-path option get their own default.</para>
+    /// Waypoint-pass tolerance asked of a path-follower on a dodge route, in yards. Tight, because a loose value cuts
+    /// corners that exist to go round an AOE.
     /// </summary>
     private const float DodgeWaypointTolerance = 0.25f;
 
-    // self, sumLeft, sumForward, sumTurnLeft, haveBackwardOrStrafe, a6, bAdditiveUnk
     private delegate void RMIWalkDelegate(void* self, float* sumLeft, float* sumForward, float* sumTurnLeft, byte* haveBackwardOrStrafe, byte* a6, byte bAdditiveUnk);
     private delegate bool RMIWalkIsInputEnabledDelegate(void* self);
 
@@ -60,8 +41,7 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
     private int navStalls;                 // stalls seen on the path currently being walked
     private bool legacyMode; // "legacy" control scheme: movement is relative to the camera, not the character
 
-    /// <summary>Whether the walk-input hook resolved and installed. If false, raw steering can't work
-    /// (signature likely outdated); auto-move then depends on the navmesh backend. Surfaced for diagnosis.</summary>
+    /// <summary>Whether the walk-input hook installed. If not, auto-move depends on the navmesh backend.</summary>
     public bool HookInstalled => this.walkHook != null;
 
     /// <summary>Whether a navmesh backend (Ariadne, else vnavmesh) is present and ready to drive movement.</summary>
@@ -73,19 +53,13 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
     /// <summary>True while we're actively moving the character — either overriding walk input, or the navmesh is following our path.</summary>
     public bool Steering => this.rawSteering || (this.navTarget != null && this.nav.PathRunning() && this.OwnsFollower());
 
-    /// <summary>
-    /// A route is running in the navmesh follower that Minerva did not issue: a duty runner (Theseus walking a
-    /// wall-to-wall pull) owns positioning, and the AI yields everything but danger to it (FollowerOwnership).
-    /// </summary>
+    /// <summary>A route is running in the navmesh follower that Minerva did not issue: a duty runner owns the feet.</summary>
     public bool ForeignPathRunning => FollowerOwnership.Foreign(this.nav.PathRunning(), this.OwnsFollower());
 
     /// <summary>Yalms left on the path the follower holds, whoever issued it; 0 when idle or the backend cannot say.</summary>
     public float FollowerRemaining => MathF.Max(this.nav.RemainingDistance() ?? 0f, 0f);
 
-    /// <summary>
-    /// The steer we handed the follower was gone when the next tick came to renew it, and the character was not yet
-    /// there: something stopped it or replaced it in between. Held a second (DodgeDecision.FollowerTaken).
-    /// </summary>
+    /// <summary>The steer handed to the follower was gone before it could be renewed, short of arrival. Held a second.</summary>
     public bool FollowerTaken => (DateTime.UtcNow - this.steerTakenAt).TotalSeconds < 1d;
 
     private DateTime steerTakenAt;
@@ -139,22 +113,14 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
         this.UpdateLegacyMode();
     }
 
-    /// <summary>
-    /// Turn to face a direction, via the game's own auto-face routine. Unlike <see cref="MoveTo"/> this
-    /// needs no movement hook — it is the same call the game makes when an ability faces its target.
-    /// </summary>
+    /// <summary>Turn to face a direction through the game's own auto-face routine; needs no movement hook.</summary>
     public void Face(Angle direction) => GameData.TryFace(direction.Rad);
 
     public void MoveTo(WPos target) => this.MoveTo(target, null);
 
     /// <summary>
-    /// Steer toward <paramref name="target"/>, following <paramref name="route"/> when a navmesh backend is
-    /// driving and one was computed.
-    ///
-    /// <para>The route matters because the backends walk the points they are handed and do no pathfinding
-    /// of their own. Given only a destination, the follower takes the straight chord to it — through any
-    /// AOE the dodge was bending around, with our own steering hook standing down for the duration.
-    /// Handing over the corners makes it walk the safe path instead.</para>
+    /// Steer toward <paramref name="target"/>, following <paramref name="route"/> on a navmesh backend. The backends
+    /// do no pathfinding: given only a destination, the follower walks the straight line through the AOE.
     /// </summary>
     public void MoveTo(WPos target, IReadOnlyList<WPos>? route)
     {
@@ -163,16 +129,12 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
         var wasSteering = this.Mode == Mover.NavSteer && this.navTarget != null;
         this.Mode = this.UsingNavmesh ? Mover.NavPath : this.HookInstalled ? Mover.Hook : Mover.None;
 
-        // prefer the navmesh: hand it the path and let it drive (our hook yields via PathRunning).
-        // re-issue only when the route actually changes, so we don't restart the follower every frame --
-        // each Move() call clears its waypoint list and resets its stall and progress detectors.
+        // Prefer the navmesh. Re-issue only when the route changes: each Move call clears the follower's waypoints
+        // and resets its stall and progress detectors.
         if (this.UsingNavmesh)
         {
-            // A route with no bend in it is a straight move to a point, which is what SteerTo is for:
-            // re-issued every tick against a solve that re-picks the point every tick, with no waypoint
-            // list, no pass tolerance and no stall recovery in between to get out of step with us. A route
-            // that actually bends still goes as a path -- the corners are the safety, and handing them over
-            // one tick at a time would lose them the moment a frame is slow.
+            // A route with no bend goes as a steer, re-issued every tick with no waypoint list to fall out of step.
+            // A route that bends goes as a path: the corners are the safety.
             var bends = route is { Count: > 1 };
             if (!bends && this.nav.CanSteer && GameData.TryLocalPlayerPose(out var here, out _))
             {
@@ -222,9 +184,8 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
     }
 
     /// <summary>
-    /// Is the plan different enough from the one already being walked to be worth re-issuing?
-    /// <para>Comparing only the destination is not enough: a new AOE can bend the route around something
-    /// while the far end stays put, and the follower would keep walking the old line straight through it.</para>
+    /// Is the plan different enough from the one being walked to re-issue? The destination alone is not enough: a new
+    /// AOE can bend the route while the far end stays put.
     /// </summary>
     private bool RouteChanged(WPos target, IReadOnlyList<WPos>? route)
     {
@@ -242,11 +203,8 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
             if (!route[i].AlmostEqual(prev[i], ArrivalRadius))
                 return true;
 
-        // The follower does not recover an externally-supplied path -- it keeps walking our corners rather
-        // than re-pathing around them through a mesh that knows nothing about the AOE, and reports being
-        // stuck instead. Recovery is therefore ours: re-issue, which hands it a route freshly solved from
-        // where the character actually is. A knockback or stun also ticks this, so one stall is not
-        // evidence the route is wrong -- but re-issuing an unchanged route costs nothing either.
+        // The follower does not recover a path supplied to it: it keeps walking our corners and reports being stuck.
+        // Re-issuing hands it a route solved from where the character is.
         var stalls = this.nav.StallCount();
         if (stalls > this.navStalls)
         {
@@ -258,9 +216,8 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
     }
 
     /// <summary>
-    /// Walk a quest battle's route, or the mesh's way round a wall (MeshWalk). Unlike a dodge route it keeps every
-    /// point's height: it crosses stairs and floors, and the follower walks what it is given. Without a navmesh the
-    /// raw hook steers at the next point.
+    /// Walk a quest battle's route, or the mesh's way round a wall. Unlike a dodge route it keeps every point's
+    /// height: it crosses stairs and floors. Without a navmesh the raw hook steers at the next point.
     /// </summary>
     public void Travel(IReadOnlyList<Vector3> path)
     {
@@ -288,8 +245,8 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
 
         this.target = null;
         this.Mode = Mover.NavTravel;
-        // Same route, still being walked (or just handed over -- the follower takes a moment to start): leave it be.
-        // A stall, or a follower that stopped short, gets the route again from where the character stands.
+        // Same route, still being walked or just handed over (the follower takes a moment to start): leave it be.
+        // A stall, or a follower that stopped short, gets the route again.
         var stalls = this.nav.StallCount();
         var now = DateTime.UtcNow;
         if (this.travelPath is { } prev && prev.Count == path.Count && prev[0] == path[0] && stalls <= this.navStalls && this.OwnsFollower()
@@ -312,8 +269,7 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
 
     public void Stop()
     {
-        // only what we handed the follower: a runner's route that replaced ours is not ours to stop (asked before the
-        // mode is cleared, since the mode says what we handed it)
+        // a runner's route that replaced ours is not ours to stop; asked before the mode is cleared, which it reads
         var ours = this.navTarget != null && this.OwnsFollower();
         this.Mode = Mover.None;
         this.target = null;
@@ -369,9 +325,8 @@ public sealed unsafe class MovementController : IMovementController, IDisposable
     }
 
     /// <summary>
-    /// Convert a world destination into the game's (left, forward) input pair. The pair is expressed
-    /// relative to the forward-movement direction — the character's facing in standard mode, or the
-    /// camera azimuth (+180°) in legacy mode — so we rotate the world direction into that local frame.
+    /// Convert a world destination into the game's (left, forward) input pair, which is relative to the
+    /// forward-movement direction: the character's facing, or the camera azimuth plus 180° in legacy mode.
     /// </summary>
     private bool TryComputeMove(WPos dest, out WDir move)
     {

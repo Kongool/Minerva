@@ -1,10 +1,9 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// Cleaving auto-attacks: an enemy's melee swing covers a shape aimed at its current target, so everyone
-/// except that target must stay out of it. Outlines the shape and warns anyone else standing in it. An
-/// empty <paramref name="enemyOID"/> means the module's primary actor. Ported from BossmodReborn (BSD-3;
-/// see THIRD-PARTY-NOTICES.txt).
+/// Cleaving auto-attacks: an enemy's swing covers a shape aimed at its current target, so everyone else must
+/// stay out of it. An empty <paramref name="enemyOID"/> means the module's primary actor. Ported from
+/// BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class Cleave(ModuleBase module, uint aid, AOEShape shape, uint[]? enemyOID = null, bool activeForUntargetable = false, bool originAtTarget = false, bool activeWhileCasting = true) : CastCounter(module, aid)
 {
@@ -39,10 +38,8 @@ public class Cleave(ModuleBase module, uint aid, AOEShape shape, uint[]? enemyOI
     }
 
     /// <summary>
-    /// When the viewer IS the cleave target, they can't dodge it — instead they must not aim it at anyone.
-    /// Each other party member becomes a forbidden direction (or, for a circle, a forbidden spot to stand
-    /// near), so the pathfinder keeps the cleave pointed at empty ground. With <see cref="AvoidOwnPet"/>, the
-    /// viewer's own pet is kept out of it too.
+    /// For the cleave's own target: each other party member becomes a forbidden direction (for a circle, a
+    /// forbidden spot), so the cleave stays pointed at empty ground.
     /// </summary>
     protected void AddTargetSpecificHints(Actor actor, Actor source, AIHints hints, DateTime activation = default)
     {
@@ -64,8 +61,7 @@ public class Cleave(ModuleBase module, uint aid, AOEShape shape, uint[]? enemyOI
             }
     }
 
-    // `reach` widens the shape by the actor's hitbox: a familiar is 1 to 2 yalms across, so a swing clips it well
-    // outside the angle its centre sits at (measured at Ymir and Siren, 2026-10-31).
+    // `reach` widens the shape by the actor's hitbox: a familiar is 1 to 2 yalms across.
     private void AvoidAiming(Actor a, Actor source, AIHints hints, DateTime activation, float reach = 0f)
     {
         var dist = (a.Position - source.Position).Length();
@@ -86,18 +82,9 @@ public class Cleave(ModuleBase module, uint aid, AOEShape shape, uint[]? enemyOI
     }
 
     /// <summary>
-    /// <para>Has a component before this one timed a zone to land: a cast, a bait, a spawn with a fuse? A cleave is an
-    /// auto-attack, and stepping round it must never cost the walk to a safe spot. A component that asks this and adds
-    /// nothing while it holds leaves the dodge planning for the mechanic alone. Ymir, 2026-10-31 (replayed): kept out
-    /// of Head Snatch, which is always about to swing, the character took the long way to Tsunami's safe wall and was
-    /// still walking when the wave came.</para>
-    /// <para>It reads the zones already added this frame, so the cleave must be activated after the fight's other
-    /// components. Untimed zones (scenery, a spot to walk to) and "stand here" instructions do not count. An overdue
-    /// one does: a cast resolves a little after its bar ends, and its zone stays until it has. Guttler's Gyrocleave,
-    /// 2026-10-31 (replayed): bar done at 54.61s, the line at 54.91s; counting only zones still ahead, the cleave stood
-    /// back up in between and walked the character out of the safe notch into the line.</para>
-    /// <para>An untimed zone the character stands in counts too: they are already on their way somewhere, so the
-    /// cleave must not lengthen the walk. Guttler's Molten Metal "go to the spot", replayed: twice as long otherwise.</para>
+    /// Whether a zone added earlier this frame is timed to land, or is one the character stands in: stepping round
+    /// a cleave must never cost the walk to a safe spot (Ymir's Head Snatch). The cleave must be activated after the
+    /// fight's other components.
     /// </summary>
     protected bool TimedMechanicPending(AIHints hints)
     {
@@ -112,10 +99,8 @@ public class Cleave(ModuleBase module, uint aid, AOEShape shape, uint[]? enemyOI
     }
 
     /// <summary>
-    /// <para>Also keep the cleave off the viewer's own pet when the viewer holds the enemy. For a Crucible of the
-    /// Unbroken familiar, the tank: it stands in melee beside the beastmaster, so a swing at the beastmaster cleaves
-    /// it as well, and under Cover it takes the beastmaster's hit on top of its own (the user, 2026-10-31: Guttler).</para>
-    /// <para>Off by default, like <see cref="GenericBaitAway"/>'s: elsewhere a pet is not hurt by it.</para>
+    /// Also keep the cleave off the viewer's own pet when the viewer holds the enemy: a Crucible of the Unbroken
+    /// familiar stands in melee beside the beastmaster (Guttler).
     /// </summary>
     protected virtual bool AvoidOwnPet => false;
 

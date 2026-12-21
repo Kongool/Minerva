@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -63,8 +62,8 @@ sealed class ManglingFang(ModuleBase module) : Components.SingleTargetCast(modul
 sealed class SeedingNeedles(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.SeedingNeedles, 20.0f);
 
 sealed class BlazeSpikes(ModuleBase module) : Components.Dispel(module, (uint)SID.BlazeSpikes, (uint)AID.BlazeSpikes);
-// A reflect is forbidden from the start of its cast until the status wears off: the status lands almost a second after
-// the cast bar ends, so neither the cast nor the status alone covers it.
+// A reflect is forbidden from the start of its cast until the status wears off: the status lands almost a second
+// after the cast bar ends.
 class ReflectTarget(ModuleBase module, uint aid, uint sid, string hint) : Components.GenericInvincible(module, hint) {
     private readonly List<Actor> avoidBosses = [];
 
@@ -208,11 +207,8 @@ public sealed class DrakePiece(WorldState ws, Actor primary) : ModuleBase(ws, pr
         var morphoPieceAlive = Enemies((uint)OID.MorphoPiece).Any(morpho => !morpho.IsDead);
         var AbaddonPieceAlive = Enemies((uint)OID.AbaddonPiece).Any(abaddon => !abaddon.IsDead);
 
-        // Blaze Spikes and Needles Out reflect every hit, auto-attacks included, so the reflect components forbid from
-        // the start of the cast and this switch must not overwrite them: the rotation gets the cast bar to change target
-        // before the reflect is up. It used to, forbidding only once the status landed. Korha, 2026-10-31: still swinging
-        // at Drake when it went up, about 340 a hit took her from 4,477 HP to 1,788, and the Barbmoles' Needles Out
-        // bleed finished her.
+        // Blaze Spikes and Needles Out reflect every hit, auto-attacks included: the reflect components forbid from
+        // the start of the cast, and this switch must not overwrite them.
         var count = hints.PotentialTargets.Count;
         for (var i = 0; i < count; ++i) {
             var e = hints.PotentialTargets[i];

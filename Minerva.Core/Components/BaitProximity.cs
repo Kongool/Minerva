@@ -1,10 +1,8 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// A bait whose victims are chosen by proximity rather than by tether or marker: the N nearest (or
-/// farthest) eligible players get the AOE, so who is baiting changes as people move. Supports
-/// stack-flavoured baits, where the same shape must be shared rather than avoided. Ported from
-/// BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// A bait whose victims are chosen by proximity: the N nearest (or farthest) eligible players get the AOE.
+/// A stack bait is shared rather than avoided. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class GenericBaitProximity(ModuleBase module, bool alwaysDrawOtherBaits = true, bool onlyShowOutlines = false) : CastCounter(module, default)
 {
@@ -67,10 +65,7 @@ public class GenericBaitProximity(ModuleBase module, bool alwaysDrawOtherBaits =
         }
     }
 
-    /// <summary>
-    /// The players this bait currently lands on: eligible by role and not forbidden, sorted by distance
-    /// from the bait's origin, taking the nearest (or farthest) <c>NumTargets</c>.
-    /// </summary>
+    /// <summary>The players this bait currently lands on.</summary>
     public List<Actor> GetTargets(Bait bait)
     {
         var candidates = new List<(Actor actor, float distSq)>();

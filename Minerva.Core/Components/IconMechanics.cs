@@ -1,10 +1,8 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// Tether-telegraphed AOE: when an actor gains tether <c>TetherID</c>, a fixed shape is drawn on the
-/// tether's target (the actor that will erupt), resolving after <c>Delay</c> and cleared when a cast of
-/// <c>WatchedAction</c> finishes on that target. Common "leash then AOE" mechanic (e.g. Occult Crescent
-/// CE StoneSwell/Rockslide). Set <c>onSource</c> for the variant that erupts at the tether source.
+/// Tether-telegraphed AOE: on tether <c>TetherID</c>, a fixed shape is drawn on the tether's target (its source
+/// with <c>onSource</c>), resolving after <c>Delay</c> and cleared when a cast of <c>WatchedAction</c> finishes there.
 /// </summary>
 public class TetherAOEs(ModuleBase module, uint tetherID, uint aid, AOEShape shape, double delay = 6d, bool onSource = false) : GenericAOEs(module, aid)
 {

@@ -1,33 +1,20 @@
 namespace Minerva;
 
 /// <summary>
-/// Learns roughly where the walkable ground is, from the only evidence that cannot be wrong: somebody
-/// stood there.
-/// <para>With no boss module there is nothing to declare an arena, so the dodge has to guess. Both
-/// BossmodReborn and Minerva have guessed the same way — a fixed box centred on the player (BMR: a 60x60
-/// square snapped to a 5-unit lattice, <c>AIHintsBuilder.cs</c>; Minerva: a 30 yalm circle). That box
-/// follows you to the edge of a platform and keeps extending past it, so the far side of a wide AOE looks
-/// like clear ground and the character is steered into the void. It is the reported failure exactly:
-/// small AOEs dodge fine, an edge-hugging one walks you off.</para>
-/// <para>BMR's answer is 428 obstacle bitmaps baked offline through vnavmesh, keyed on zone and duty. They
-/// work well where they exist and do nothing at all where they do not, which is every unscripted fight.
-/// This is the answer that needs no data shipped ahead of time: watch where the party and the enemies
-/// actually stand, and keep the search inside that.</para>
-/// <para>It gives an <i>extent</i>, not a shape. The box between two places people stood is not
-/// necessarily floor — an arena with a hole in the middle would be described as solid. Holes are the
-/// floor probe's job; this only stops the search running off the outside.</para>
+/// Learns roughly where the walkable ground is from where somebody has stood, so that with no boss module the
+/// search stays where the party and the enemies stand instead of following the player off a platform. An extent,
+/// not a shape: holes are the floor probe's job.
 /// </summary>
 public sealed class ArenaFootprint
 {
-    /// <summary>Below this the samples describe a spot rather than a field, and clamping to them would
-    /// leave nowhere to dodge to. Matches the replay analyser's own floor for the same reason.</summary>
+    /// <summary>Below this the samples describe a spot rather than a field, and clamping to them would leave nowhere
+    /// to dodge to.</summary>
     public const float MinUsableHalfExtent = 8f;
 
     /// <summary>Grid sanity: past this the cell count costs more than the accuracy is worth.</summary>
     public const float MaxHalfExtent = 40f;
 
-    /// <summary>Allowance past the outermost sample. People do stand on the very edge, so this is small —
-    /// the floor probe is what makes a wrong guess here survivable.</summary>
+    /// <summary>Allowance past the outermost sample: small, since people do stand on the very edge.</summary>
     public const float Margin = 2f;
 
     /// <summary>Samples this far above or below the player are a different storey, not this arena.</summary>
@@ -71,11 +58,8 @@ public sealed class ArenaFootprint
         ++this.samples;
     }
 
-    /// <summary>
-    /// The arena as observed so far, or false while the evidence is too thin to beat a blind guess.
-    /// <para>Centred on the box rather than on the player. That is the part that matters: a player-centred
-    /// window slides off the platform with you, an arena-centred one does not.</para>
-    /// </summary>
+    /// <summary>The arena as observed so far, centred on the box rather than on the player; false while the evidence
+    /// is too thin.</summary>
     public bool TryEstimate(out WPos center, out ArenaBounds bounds)
     {
         center = default;
@@ -94,13 +78,9 @@ public sealed class ArenaFootprint
     }
 
     /// <summary>
-    /// As above, but the estimate has to contain <paramref name="near"/> (the player) to count. One that
-    /// does not is the last room, not this one: a deep dungeon is one territory for ten floors, so the
-    /// zone reset never fires, the box grows to its cap around the midpoint of everywhere anyone stood
-    /// since the first floor, and the moment the party walks out of it the solver has no cells near the
-    /// player (Eureka Orthos 61-70, 2026-09-06: no trash dodged at all). Leaving the box forgets it, and
-    /// the next frame's actors re-learn it where the party now is; until that estimate is wide enough the
-    /// caller falls back to its player-centred window.
+    /// As above, but the estimate has to contain <paramref name="near"/> (the player) to count: a deep dungeon is
+    /// one territory for ten floors, so the zone reset never fires and the box is the last room's. Leaving the box
+    /// forgets it.
     /// </summary>
     public bool TryEstimate(WPos near, out WPos center, out ArenaBounds bounds)
     {

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -135,8 +134,7 @@ sealed class Doom(ModuleBase module) : ModuleComponent(module)
         }
     }
 
-    // How far in from a tile's edge the character is sent: the solver's cells are a yalm apart, and the edge itself is
-    // where a step of drift takes it off and the charge starts over.
+    // How far in from a tile's edge the character is sent: at the edge a step of drift starts the charge over.
     private const float StandHalfSize = 1.0f;
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
@@ -145,17 +143,14 @@ sealed class Doom(ModuleBase module) : ModuleComponent(module)
         if (actor.FindStatus((uint)SID.Doom) == null)
             return;
 
-        // Goal zones only weigh where a dodge lands; with nothing to dodge the character never walked to a tile and died to
-        // Doom with the tiles drawn. "Stand on a tile" is a positioning instruction: everything off the four is ground the
-        // module did not assign, at no deadline, which walks the character there and gives way to real danger.
+        // Goal zones only weigh where a dodge lands, so everything off the four tiles is forbidden at no deadline:
+        // that walks the character to a tile and gives way to real danger.
         var count = _tiles.Length;
         var offTiles = new ShapeDistance[count];
         for (var i = 0; i < count; i++)
         {
-            // Return to a tile already charging if a dodge forces the character off it. BossmodReborn also weighs every
-            // unlit tile at 10; here a goal point is worth two yalms of walking, so 10 on all four wiped out the distance
-            // between them and the first tile in scan order won: from beside the south tile the character crossed to the
-            // north one. Among unlit tiles the walk decides.
+            // Return to a tile already charging if a dodge forces the character off it. Unlit tiles carry no weight
+            // (BossmodReborn gives each 10), so the walk decides among them.
             // TODO: stay on tile if doom is almost expiring but there is an imminent AOE; damage better than death
             var pos = _tiles[i];
             if (_lightup[i])

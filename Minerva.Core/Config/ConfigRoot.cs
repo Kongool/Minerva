@@ -5,20 +5,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 /// <summary>
-/// Every <see cref="ConfigNode"/> in the assembly, one instance each, addressed by type. Ported in spirit
+/// Every <see cref="ConfigNode"/> in the assembly, one instance each, found by reflection. Ported in spirit
 /// from BossmodReborn's <c>ConfigRoot</c> (BSD-3; see THIRD-PARTY-NOTICES.txt).
-///
-/// <para><b>Why a registry rather than one settings class.</b> Each raid module declares its own node next
-/// to the fight it configures, so the strategy choices live with the code that reads them. The root
-/// discovers them by reflection, which means a newly ported module's settings appear without anything
-/// central being edited.</para>
-///
-/// <para><b>Why <see cref="Instance"/> is always usable.</b> Modules read their config in their
-/// constructors. The offline replay validator and the tests build modules with no plugin and no config
-/// file, so the root must hand out defaulted nodes rather than throw or return null — otherwise every
-/// configurable module becomes unloadable outside the game, which is precisely where they get checked.
-/// Loading a file layers saved values over those defaults; it never replaces the instances, so a node a
-/// module already holds a reference to stays the node it reads from.</para>
+/// Without a config file it hands out defaulted nodes; loading copies values in and never replaces an instance.
 /// </summary>
 public sealed class ConfigRoot
 {
@@ -32,10 +21,7 @@ public sealed class ConfigRoot
 
     public ConfigRoot() => this.Discover(typeof(ConfigRoot).Assembly);
 
-    /// <summary>
-    /// Register every concrete <see cref="ConfigNode"/> in an assembly. Modules live in the plugin assembly,
-    /// not this one, so the plugin calls this a second time with its own.
-    /// </summary>
+    /// <summary>Registers an assembly's concrete nodes. The plugin calls it again with its own, where modules live.</summary>
     public void Discover(Assembly asm)
     {
         foreach (var t in LoadableTypes(asm))
@@ -50,11 +36,7 @@ public sealed class ConfigRoot
         }
     }
 
-    /// <summary>
-    /// This node's single instance, created on demand. A module asking for a node the registry has not seen
-    /// gets a defaulted one rather than an exception — the alternative is that adding a config class to a
-    /// module makes it crash until the registry is rebuilt.
-    /// </summary>
+    /// <summary>This node's single instance, created with defaults if the registry has not seen it.</summary>
     public T Get<T>() where T : ConfigNode, new()
     {
         if (!this.nodes.TryGetValue(typeof(T), out var node))
@@ -76,9 +58,7 @@ public sealed class ConfigRoot
     };
 
     /// <summary>
-    /// Layer saved values over the defaults, keyed by node type name. Unknown keys and unreadable nodes are
-    /// skipped rather than aborting the load: a config file written by a newer build, or one naming a module
-    /// that has since been renamed, should cost you that one node's settings and nothing else.
+    /// Layers saved values over the defaults, keyed by node type name. Unknown keys and unreadable nodes are skipped.
     /// </summary>
     public void LoadFrom(string json, Action<string>? onError = null)
     {
@@ -123,8 +103,7 @@ public sealed class ConfigRoot
         return root.ToJsonString(SerializerOptions);
     }
 
-    // Values are copied into the existing instance rather than swapping it in: modules capture their node in
-    // their constructor, so replacing the instance would leave them reading a detached object forever.
+    // Copied into the existing instance: modules hold the node they captured in their constructor.
     private static void CopyFields(ConfigNode from, ConfigNode to)
     {
         foreach (var f in to.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance))
@@ -132,8 +111,7 @@ public sealed class ConfigRoot
                 f.SetValue(to, f.GetValue(from));
     }
 
-    // The plugin assembly also holds Dalamud-dependent types that fail to load headlessly, which makes
-    // GetTypes() throw; the survivors are what we can use. Same reasoning as ModuleRegistry.LoadableTypes.
+    // GetTypes() throws on the plugin assembly's Dalamud-dependent types when run headless; use those that loaded.
     private static IEnumerable<Type> LoadableTypes(Assembly asm)
     {
         try

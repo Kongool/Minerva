@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -322,9 +321,8 @@ sealed class SpinningNeedles(ModuleBase module) : Components.GenericRotatingAOE(
         {
             base.AddAIHints(slot, actor, assignment, hints);
             hints.AddForbiddenZone(new SDInvertedCircle(Center, 4f), Sequences.Ref(0).NextActivation);
-            // The game takes the half-yalm hitbox into the cone, so near its point every pair reaches all round: Rosa, 1.0y
-            // from the middle and 40 degrees off the cone's line, was hit (2026-11-22; Saar crossed 0.3s earlier, clear).
-            // The middle is ground to be off at each landing; crossing it between landings is still allowed.
+            // The game adds the half-yalm hitbox to the cone, so near its point each pair hits all round: the middle
+            // is forbidden at each landing.
             ref var next = ref Sequences.Ref(0);
             hints.AddForbiddenZone(new SDCircle(next.Origin, CentreRadius), next.NextActivation);
         }

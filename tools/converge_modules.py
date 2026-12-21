@@ -10,7 +10,7 @@ contain one and makes committed work look disposable.
 import pathlib, re, subprocess
 
 ROOT = pathlib.Path(".").resolve(); L = ROOT / "Modules"
-REPLAYS = r"C:\Users\korha\AppData\Roaming\XIVLauncher\pluginConfigs\Minerva\replays"
+REPLAYS = os.path.expandvars(r"%APPDATA%\XIVLauncher\pluginConfigs\Minerva\replays")
 ERR = re.compile(r"^(.*?\.cs)\((\d+),\d+\): error (CS\d+): ", re.M)
 
 def tracked():

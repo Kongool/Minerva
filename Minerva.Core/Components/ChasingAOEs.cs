@@ -4,15 +4,13 @@ namespace Minerva.Components;
 
 /// <summary>
 /// A "chasing AOE": an AOE that follows its target for a set number of casts, stepping at most
-/// <paramref name="moveDistance"/> toward them each time. The drawn instance sits at the predicted next
-/// position, so running keeps you ahead of it. Ported from BossmodReborn (BSD-3; see
+/// <paramref name="moveDistance"/> toward them each time. Ported from BossmodReborn (BSD-3; see
 /// THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class GenericChasingAOEs(ModuleBase module, float moveDistance, uint aid = default, string warningText = "GTFO from chasing aoe!") : GenericAOEs(module, aid, warningText)
 {
     private readonly float moveDistance = moveDistance;
 
-    /// <summary>One chaser: where it last landed, who it follows, and how many steps remain.</summary>
     public sealed class Chaser(AOEShape shape, Actor target, WPos prevPos, float moveDist, int numRemaining, DateTime nextActivation, double secondsBetweenActivations)
     {
         public AOEShape Shape = shape;
@@ -37,12 +35,8 @@ public class GenericChasingAOEs(ModuleBase module, float moveDistance, uint aid 
     private readonly List<AOEInstance> active = [];
 
     /// <summary>
-    /// How many explosions past the next one the chased player is kept clear of. Zero, as it always was, keeps them
-    /// out of the next explosion only: they stop once clear and move again when it lands. That is enough for a slow
-    /// chaser. Divine Favor (Forgiven Treachery, 2026-11-21) steps 3.5 yalms every 0.6s, which is running speed:
-    /// a toon that stood still for two seconds after clearing the first puddle was never ahead again, and three died.
-    /// Each further explosion reaches a step further and lands an interval later, so with a lead the walk out of them
-    /// lasts the whole chase.
+    /// How many explosions past the next one the chased player is kept clear of. Zero is enough for a slow chaser;
+    /// one at running speed needs a lead (Forgiven Treachery's Divine Favor steps 3.5 yalms every 0.6s).
     /// </summary>
     public int LeadSteps;
 
@@ -60,10 +54,7 @@ public class GenericChasingAOEs(ModuleBase module, float moveDistance, uint aid 
         return CollectionsMarshal.AsSpan(this.active);
     }
 
-    /// <summary>
-    /// Step the chaser nearest <paramref name="pos"/> forward one cast, dropping it once its last step
-    /// has resolved. Returns false when no chaser matched.
-    /// </summary>
+    /// <summary>Step the chaser nearest <paramref name="pos"/> forward one cast. Returns false when no chaser matched.</summary>
     public bool Advance(WPos pos, float moveDistance, DateTime currentTime, bool removeWhenFinished = true)
     {
         ++this.NumCasts;
@@ -104,14 +95,9 @@ public class GenericChasingAOEs(ModuleBase module, float moveDistance, uint aid 
     }
 
     /// <summary>
-    /// <para>The chased player's zone is a step and a radius around where the chaser last landed. The next explosion
-    /// lands a step toward them, so it reaches exactly that far, whichever way they face or run; the nearest way out
-    /// is straight away from the last landing, so the pathfinder has a direction.</para>
-    /// <para>BossmodReborn instead pushes the circle back along the player's facing. That keeps a player ahead only
-    /// while they keep running, as its AI does; Minerva's dodge stops once it is safe, and facing away the pushed
-    /// circle reached 7 yalms while the explosion reached 10. Zu's Airy Pursuit, 2026-10-31: three hits and a death.
-    /// The whole step is used even before the first explosion, so the walk away from it already leaves room for the
-    /// next.</para>
+    /// The chased player's zone is a step and a radius around where the chaser last landed: as far as the next
+    /// explosion reaches. BossmodReborn pushes the circle back along the player's facing instead, which keeps a
+    /// player ahead only while they keep running (Zu's Airy Pursuit).
     /// </summary>
     private void AddForbiddenZones(Actor actor, AIHints hints, bool isTarget)
     {
@@ -139,10 +125,9 @@ public class GenericChasingAOEs(ModuleBase module, float moveDistance, uint aid 
 }
 
 /// <summary>
-/// The standard chasing-AOE pattern: an overhead icon marks the targets, a long first cast
-/// (<paramref name="actionFirst"/>) plants the chaser on the nearest marked player, and instant
-/// follow-up casts (<paramref name="actionRest"/>) step it along. Ported from BossmodReborn (BSD-3;
-/// see THIRD-PARTY-NOTICES.txt).
+/// The standard chasing AOE: an icon marks the targets, a long first cast (<paramref name="actionFirst"/>) plants
+/// the chaser on the nearest marked player, and instant casts (<paramref name="actionRest"/>) step it along.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class StandardChasingAOEs(ModuleBase module, AOEShape shape, uint actionFirst, uint actionRest, float moveDistance, double secondsBetweenActivations, int maxCasts, bool resetTargets = false, uint icon = default, double activationDelay = 5.1d)
     : GenericChasingAOEs(module, moveDistance)

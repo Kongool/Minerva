@@ -8,17 +8,13 @@ using Minerva.Generation;
 namespace Minerva;
 
 /// <summary>
-/// Replays a recording through the matching boss module and reports how well the module covers the
-/// fight — which enemy casts it actually drew an AOE for, which it merely hints/warns about, and which
-/// it ignores entirely (candidates for a missing component). This is the automated round-trip check
-/// BMR authors do by eye. Fully offline: it only needs the timeline + the module registry.
+/// Replays a recording through the matching boss module and reports which enemy casts it drew, hinted or ignored.
 /// </summary>
 public sealed class ReplayValidator
 {
     /// <summary>
-    /// Per-fight coverage: <see cref="Drawn"/> produced an AOE, <see cref="Hinted"/> is watched by a
-    /// non-AOE component (raidwide/tankbuster/gaze/…), <see cref="Uncovered"/> was cast but the module
-    /// did nothing (single-target, or a mechanic you haven't handled yet).
+    /// <see cref="Drawn"/> produced an AOE, <see cref="Hinted"/> is watched by a non-AOE component,
+    /// <see cref="Uncovered"/> was cast but the module did nothing.
     /// </summary>
     public sealed record Result(
         string ModuleName, int EnemyActions,
@@ -35,16 +31,13 @@ public sealed class ReplayValidator
         /// <summary>What the module drew and what the solver would do with it, at each second asked for with --aoes.</summary>
         public IReadOnlyList<string> Dumps { get; init; } = [];
 
-        /// <summary>How the fight's gazes would have driven facing, measured frame by frame. Empty when the
-        /// fight has none.</summary>
+        /// <summary>How the fight's gazes would have driven facing. Empty when the fight has none.</summary>
         public string GazeNote { get; init; } = "";
 
-        /// <summary>When the dodge asked for Sprint and whether it came (the recorded decision's Sprint flag against the
-        /// player's Sprint status). Empty when it never asked.</summary>
+        /// <summary>When the dodge asked for Sprint and whether it came. Empty when it never asked.</summary>
         public string SprintNote { get; init; } = "";
 
-        /// <summary>For a backline player: how long they stood in the boss's front while it fought someone else, where
-        /// every frontal cone lands. Empty for tanks and melee, or with no boss to face.</summary>
+        /// <summary>How long a backline player stood in the front of a boss fighting someone else. Empty for tanks and melee.</summary>
         public string FrontNote { get; init; } = "";
 
         public int Uncovered => this.UncoveredMechanics.Count + this.UncoveredVisuals.Count;
@@ -66,7 +59,7 @@ public sealed class ReplayValidator
                 b.AppendLine("  drawn AOE:  " + Join(this.Drawn));
             if (this.Hinted.Count > 0)
                 b.AppendLine("  hint only:  " + Join(this.Hinted));
-            // helper casts are only ever mechanics, so an uncovered one is a likely miss; boss self-casts are usually just visuals
+            // helper casts are only ever mechanics; boss self-casts are usually just visuals
             if (this.UncoveredMechanics.Count > 0)
                 b.AppendLine("  UNCOVERED (helper-cast — likely a missed mechanic): " + Join(this.UncoveredMechanics));
             if (this.UncoveredVisuals.Count > 0)
@@ -94,12 +87,7 @@ public sealed class ReplayValidator
     /// <summary>How many of the same thing, said the same way, before the list says it once with a count.</summary>
     private const int CollapseFrom = 3;
 
-    /// <summary>
-    /// The hits, one line each -- except where the same cast from the same caster is explained the same way over and
-    /// over, which is collapsed to a single counted line. A Bozja night on 2026-09-17 reported about a thousand hits
-    /// of which 924 were trash auto-attacking the tank, each correctly called expected damage and each on its own
-    /// line: the four that were worth reading were somewhere in the middle of it.
-    /// </summary>
+    /// <summary>One line per hit, with repeats of the same cast, caster and explanation collapsed to one counted line.</summary>
     public static List<string> HitLines(IReadOnlyList<Hit> hits, INameResolver? names = null)
     {
         var lines = new List<string>();
@@ -145,17 +133,15 @@ public sealed class ReplayValidator
     }
 
     /// <summary>
-    /// One enemy hit on the POV. <see cref="Drawn"/> is whether the module had the player inside a drawn
-    /// AOE in the two seconds before the hit -- components clear their zones on cast end, a frame before
-    /// the damage event arrives, so "inside right now" would call every dodged-late hit a module gap.
+    /// One enemy hit on the POV. <see cref="Drawn"/>: the player was inside a drawn AOE in the two seconds before,
+    /// since components clear their zones a frame before the damage event.
     /// </summary>
     public sealed record Hit(double Seconds, uint Action, string Caster, bool Drawn, DodgeDecision Decision, float Distance, bool Watched, uint StatusID, float FacingDeg, bool Gaze)
     {
         /// <summary>Instance id of the caster, for matching a status it applies a moment later.</summary>
         public ulong CasterID { get; init; }
 
-        /// <summary>An action of the POV's own that rooted it inside the dodge window, with when it fired
-        /// relative to the cast start -- the rotation stepping on the dodge. Empty when nothing did.</summary>
+        /// <summary>An action of the POV's own that rooted it inside the dodge window, and when. Empty when none did.</summary>
         public string RootedBy { get; init; } = "";
 
         /// <summary>The hit is on another player: the module's picture is here, their dodge's decisions are not.</summary>
@@ -164,15 +150,13 @@ public sealed class ReplayValidator
         /// <summary>The same action hit every player present within half a second: a raidwide, whatever the module calls it.</summary>
         public bool PartyWide { get; init; }
 
-        /// <summary>The POV stood in a drawn zone within the last three quarters of a second before the hit: in it
-        /// when it resolved, not merely near one earlier. Zones vanish a frame before the damage event.</summary>
+        /// <summary>The POV stood in a drawn zone within 0.75s before the hit: in it when it resolved.</summary>
         public bool Inside { get; init; }
 
         /// <summary>How many players the event resolved on.</summary>
         public int TargetsHit { get; init; }
 
-        /// <summary>It hit at least four players and at least half of everyone present: a proximity AOE or a
-        /// raidwide with a drawn core, either way meant to land on people standing outside the drawing.</summary>
+        /// <summary>It hit at least four players and half of everyone present: meant to land outside the drawing too.</summary>
         public bool Proximity { get; init; }
 
         /// <summary>A spread the module drew: the cast targets one player and hits everyone in the circle.</summary>
@@ -184,19 +168,16 @@ public sealed class ReplayValidator
         /// <summary>The spread or stack was on the POV: the cast's main target.</summary>
         public bool Mine { get; init; }
 
-        /// <summary>A bait the module drew on the POV (a limit-cut line, a cleave aimed at whoever is marked): it lands on
-        /// whoever carries it.</summary>
+        /// <summary>A bait the module drew on the POV (a limit-cut line): it lands on whoever carries it.</summary>
         public bool Bait { get; init; }
 
         /// <summary>Whose spread or stack it was, when not the POV's.</summary>
         public string Owner { get; init; } = "";
 
-        /// <summary>The POV was stunned, asleep, bound or petrified when this landed: no dodge could have
-        /// moved it, whatever the decision said. Names the status.</summary>
+        /// <summary>The status that had the POV stunned, asleep, bound or petrified when this landed; empty if none.</summary>
         public string Incapacitated { get; init; } = "";
 
-        /// <summary>A knockback component watches this action: the shove is the mechanic, and the ground it
-        /// forbids is what the dodge planned around.</summary>
+        /// <summary>A knockback component watches this action: the shove is the mechanic.</summary>
         public bool Knockback { get; init; }
 
         /// <summary>No module was active: the cast-bar guesser was the only dodge.</summary>
@@ -205,16 +186,13 @@ public sealed class ReplayValidator
         /// <summary>The guesser draws this cast (a ground shape from the sheet, smaller than a raidwide).</summary>
         public bool Guessed { get; init; }
 
-        /// <summary>The game's sheet calls this cast single-target: a tankbuster or an auto-attack, which lands on
-        /// whoever holds it and is not ground anybody could have walked off.</summary>
+        /// <summary>The game's sheet calls this cast single-target: a tankbuster or an auto-attack, not ground to walk off.</summary>
         public bool SheetSingleTarget { get; init; }
 
-        /// <summary>The game's sheet gives this cast a circle too big to be ground anyone could leave -- the arena and
-        /// then some. Undrawable by design, in Minerva and in BossmodReborn both.</summary>
+        /// <summary>The game's sheet gives this cast a circle bigger than the arena: undrawable by design.</summary>
         public bool SheetRaidwide { get; init; }
 
-        /// <summary>What the game's sheet says the cast is: the shape expression when guessed, else
-        /// "single-target", "raidwide", or empty when the sheet gives no ground shape.</summary>
+        /// <summary>The sheet's verdict: the shape expression when guessed, else a word such as "raidwide", or empty.</summary>
         public string Sheet { get; init; } = "";
 
         public string Why => (this.NoModule && this.Guessed ? $"no module here; the cast-bar guesser drew this as {this.Sheet}. " : "") + this.Explain();
@@ -233,8 +211,7 @@ public sealed class ReplayValidator
                         "gaze" => $"no module here; the name reads as a gaze, so the guesser turns {you} away from it rather than drawing ground. Nothing to walk out of; whether the turn beat the snapshot is the question." + gave,
                         _ => "no module here, and the game's sheet gives this cast no ground shape, so the guesser could not draw it: a module would be needed." + gave,
                     };
-                // an incapacitated character cannot be moved by anyone: that answers the hit before any
-                // dodge reasoning does (Orthos, 2026-09-06: stunned, then killed by the next cast)
+                // an incapacitated character cannot be moved: that answers the hit before any dodge reasoning
                 if (this.Incapacitated.Length > 0 && !this.Gaze)
                     return $"{you} were {this.Incapacitated} when it landed, so no dodge could move {them}: the mechanic to answer is whatever applied that, not this one." + gave;
                 // a spread or stack is meant to land on its people; the question is only who shared it
@@ -273,8 +250,7 @@ public sealed class ReplayValidator
                 {
                     if (this.Gaze)
                         return $"a gaze; they were facing it {this.FacingDeg.ToString("0", CultureInfo.InvariantCulture)} degrees off. Their own decisions are on their box's recording.{gave}";
-                    // the sheet's verdicts hold for anyone's hits, before "drew nothing" can call them a gap: Rosa's and
-                    // Xia's auto-attacks from the adds read as module gaps when judged from Saar's recording (2026-10-03)
+                    // the sheet's verdicts come before "drew nothing": another player's auto-attacks are not module gaps
                     if (!this.Drawn && !this.Watched && this.SheetSingleTarget)
                         return $"the game's sheet says this is single-target (a tankbuster or an auto-attack), expected on whoever holds it.{gave}";
                     if (!this.Drawn && !this.Watched && this.SheetRaidwide)
@@ -295,14 +271,10 @@ public sealed class ReplayValidator
                         ? (this.Decision.Turning ? "Minerva was turning you away and the turn did not take." : "Minerva flagged the gaze but Face is off, so it only warned.")
                         : "the decision log carries no gaze flag (recorded before facing was logged, or the module never raised one).") + gave;
                 }
-                // A module that draws nothing for a cast the sheet calls single-target has not missed a zone: there
-                // is none. The Thunder God, 2026-09-15: 35 auto-attacks and 12 tankbuster hits on the tank were all
-                // reported as module gaps, which buried the four hits that were really about the dodge.
+                // A cast the sheet calls single-target has no zone to miss.
                 if (!this.Drawn && !this.Watched && this.SheetSingleTarget)
                     return $"the game's sheet says this is single-target (a tankbuster or an auto-attack), expected on whoever holds it.{gave}";
-                // and neither has it missed one for a circle that covers the arena: Ultima the High Seraph's Ultimate
-                // Illusion (2026-09-15) is a range-80 circle, which no module draws, here or in BossmodReborn. Whether
-                // there is a shelter to stand in is a question about the fight, not about this cast's shape.
+                // Nor has a circle that covers the arena (Ultima the High Seraph's Ultimate Illusion, range 80).
                 if (!this.Drawn && !this.Watched && this.SheetRaidwide)
                     return $"the game's sheet gives this a circle bigger than the arena, so there is no edge to walk out of: expected damage, unless the fight has a shelter to stand in and the module never pointed at it.{gave}";
                 if (this.Watched)
@@ -316,12 +288,7 @@ public sealed class ReplayValidator
         }
     }
 
-    /// <summary>
-    /// Player actions that root the character for longer than an animation lock, by field measurement:
-    /// Occult Jump is two seconds in the air, and three of the day's vulnerability stacks were the dodge
-    /// starting the instant it left the ground (2026-09-05). Onslaught and Primal Rend are shorter but
-    /// also move the character toward the target, which is usually the wrong way. Extend as found.
-    /// </summary>
+    /// <summary>Player actions that root the character for longer than an animation lock, with the measured seconds.</summary>
     private static readonly Dictionary<uint, (string Name, float Seconds)> RootingActions = new()
     {
         [49077] = ("Occult Jump", 2.0f),
@@ -332,9 +299,8 @@ public sealed class ReplayValidator
     public static Result Validate(ReplayTimeline timeline, ModuleRegistry registry) => Validate(timeline, registry, 0);
 
     /// <summary>
-    /// Validate with the hits judged for <paramref name="povOverride"/> instead of the recorder -- another
-    /// player in the same pull. The module's zones are the same for everyone, so "did it draw what they
-    /// stood in" is answerable here; their dodge's decisions are not, and the wording says so.
+    /// Judges the hits for <paramref name="povOverride"/>, another player in the pull, instead of the recorder.
+    /// The module's zones are the same for everyone; that player's dodge decisions are not in this recording.
     /// </summary>
     public static Result Validate(ReplayTimeline timeline, ModuleRegistry registry, ulong povOverride, IReadOnlyList<double>? dumpAt = null, IShapeResolver? shapes = null)
     {
@@ -368,14 +334,10 @@ public sealed class ReplayValidator
         var hits = new List<Hit>();
         var dumps = new List<string>();
         var nextDump = 0;
-        // With no module the live dodge runs on the cast-bar guesser; replay the same guesser so a trash
-        // recording is judged like a module fight (Eureka Orthos, 2026-09-06). Needs the game's sheets.
+        // With no module the live dodge runs on the cast-bar guesser: replay it too. Needs the game's sheets.
         var guess = shapes != null ? new AutoHints(world, shapes) : null;
         var scratch = new AIHints();
-        // Facing audit: a fight built out of gazes drives ResolveFacing every frame, and a heading that
-        // keeps changing means the live plugin re-faces (and cancels auto-attack) over and over. Sampled
-        // at 10Hz, which is coarse next to a frame but fine for "how long was a gaze up and how often
-        // would it have turned".
+        // Facing audit, sampled at 10Hz: a heading that keeps changing means the live plugin re-faces over and over.
         var lastInsideForbiddenTicks = 0L; // the POV stood in ground the module forbade, however it was published
         long gazeFrames = 0, refaceFrames = 0, holdFrames = 0, gazeSamples = 0;
         // Sprint asked for (a run of decisions with the flag) and whether the player then had Sprint up
@@ -386,17 +348,13 @@ public sealed class ReplayValidator
         long frontSamples = 0, frontFightSamples = 0;
         var maxArcs = 0;
         var impossibleFrames = 0L;
-        var lastGazeSample = 0L; // 0, not MinValue: subtracting from MinValue wraps (the same trap as lastInsideDrawnTicks)
+        var lastGazeSample = 0L; // 0, not MinValue: subtracting from MinValue wraps
         var castEndDecision = new Dictionary<ulong, DodgeDecision>(); // the decision in force when each caster's cast ended: the hit event arrives after the guess is gone
         long lastSpreadOnMeTicks = 0, lastStackOnMeTicks = 0; // when the POV last carried a spread / stack marker
         long lastBaitOnMeTicks = 0; // when a module last had a bait on the POV
-        var lastInsideDrawnTicks = 0L; // when the POV was last inside something the module drew (0, not MinValue: a subtraction from MinValue wraps and called every early hit "drawn")
+        var lastInsideDrawnTicks = 0L; // when the POV was last inside something the module drew (0, not MinValue: subtracting from MinValue wraps)
         var autos = new HashSet<uint> { 7u, 8u, 870u, 871u, 872u, 873u }; // the generic auto-attacks; the module adds its own
-        // A mechanic usually has two ids: the boss casts the telegraph and a helper casts the damage, and a
-        // module that watches only the first leaves the second looking like a hole in its coverage. Three
-        // fights in one evening reported it that way (Imbalanced Diet, A Beast Unleashed, Familiar Tactics)
-        // and in every case the module knew the mechanic perfectly well. The game gives both ids the same
-        // NAME, so that is the join.
+        // A mechanic often has two ids, the boss's telegraph and a helper's damage, sharing one name: join on the name.
         var watchedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var gazes = new HashSet<uint>(); // actions a gaze component watches: a status from one is judged by facing, not by zones
         var knockbacks = new HashSet<uint>(); // actions a knockback component watches: the shove is the mechanic
@@ -404,18 +362,14 @@ public sealed class ReplayValidator
         var myCasts = new List<(long Start, long End, uint Action, float Total)>(); // the POV's own hardcasts
         var enemyEvents = new List<(long Ticks, uint Action, HashSet<ulong> Players)>(); // who each enemy event hit, for the raidwide test
         var playersSeen = new HashSet<ulong>();
-        // "It hit everyone" has to mean the party, not the zone. An Occult Crescent critical engagement has
-        // up to forty-eight players in the actor table, so counting them all meant a raidwide never once
-        // qualified and nine of them were reported as module gaps (2026-09-06, Imbalanced Diet).
+        // "It hit everyone" means the party, not the zone: an Occult Crescent CE has up to forty-eight players.
         var partySeen = new HashSet<ulong>();
         var alivePartyAt = new List<(long Ticks, HashSet<ulong> Ids)>(); // living party members at each enemy event
         var povStatuses = new List<(long Ticks, uint Status, ulong Source)>(); // statuses the POV gained, to attach late ones to their hit
         var castStarts = new Dictionary<(ulong Caster, uint Action), long>(); // when each enemy cast began
         foreach (var (ticks, op) in timeline.Ops)
         {
-            // A damaging enemy hit on the POV, judged against what the dodge knew at that instant. Read
-            // before the op applies: the decision and the drawn-AOE memory are "what Minerva had", not what
-            // the hit changed.
+            // Hits are read before the op applies: the decision and the drawn-AOE memory are what Minerva had.
             if (pov != 0 && op is ActorState.OpCastEvent mine && mine.InstanceID == pov && mine.Value is { } my)
                 myActions.Add((ticks, my.Action.ID));
             if (op is ActorState.OpCastEvent any && any.Value is { } anyEv && world.Actors.Find(any.InstanceID) is { IsAlly: false, Type: not (ActorType.Player or ActorType.Pet or ActorType.Chocobo or ActorType.Buddy) })
@@ -427,9 +381,7 @@ public sealed class ReplayValidator
                 if (hitPlayers.Count > 0)
                 {
                     enemyEvents.Add((ticks, anyEv.Action.ID, hitPlayers));
-                    // who could have been hit at all: a raidwide passes over the dead, and "it hit everyone"
-                    // has to mean everyone it could reach (Ultima the High Seraph, 2026-09-15: one corpse in
-                    // the party and all 38 ticks of Ultimate Illusion read as module gaps)
+                    // a raidwide passes over the dead: "everyone" is everyone alive
                     var aliveNow = new HashSet<ulong>();
                     foreach (var id in partySeen)
                         if (world.Actors.Find(id) is { IsDead: false })
@@ -439,8 +391,7 @@ public sealed class ReplayValidator
             }
             if (pov != 0 && op is ActorState.OpCastEvent cev && cev.Value is { } ev && !autos.Contains(ev.Action.ID) && HitsPov(ev, pov, out var statusID)
                 && world.Actors.Find(cev.InstanceID) is { } src
-                // an allied NPC's spell is not a mechanic: the Scions heal and shield you through a solo duty, and
-                // every Succor and Helios was counted as a hit (The Bozja Incident, 2026-09-15: 20 of Varis's 44)
+                // an allied NPC's spell is not a mechanic: the Scions heal and shield you through a solo duty
                 && !src.IsAlly
                 && src.Type is not (ActorType.Player or ActorType.Pet or ActorType.Chocobo or ActorType.Buddy))
             {
@@ -462,30 +413,23 @@ public sealed class ReplayValidator
                         : wasCast && AutoHints.LooksLikeGaze(names?.ActionName(ev.Action.ID)) ? "gaze"
                         : sheet.Kind == ShapeKind.SingleTarget ? "single-target"
                         : sheet.Kind == ShapeKind.Circle ? "raidwide" : "";
-                    // the guess vanishes when the cast ends, a frame before the hit: judge the decision that
-                    // stood while the zone was still drawn, not the "no module" the hit instant reads
+                    // the guess vanishes a frame before the hit: judge the decision that stood while the zone was drawn
                     if (guessed && castEndDecision.TryGetValue(cev.InstanceID, out var whileDrawn))
                         d = whileDrawn;
                 }
                 var dist = me != null && d.Found ? (d.Target - me.Position).Length() : 0f;
-                // "drawn" means the module drew THIS action's zone, when the action is one that is cast; an
-                // uncast helper hit (no cast bar) can only be judged by whether the POV stood in any drawn
-                // zone in the two seconds before -- components clear zones on cast end, a frame before the hit
-                // Either the module drew a zone when THIS action's cast began, or the POV stood in a drawn zone
-                // in the two seconds before the hit (zones drawn ahead of the cast, from a marker or a tether,
-                // never "rise" at cast start -- Pallmagia's Esoteric Instruction). Neither alone is right.
+                // Drawn when this action's cast began, or the POV stood in a drawn zone in the two seconds before: a zone
+                // drawn ahead of the cast from a marker or tether does not rise at cast start (Pallmagia's Esoteric Instruction).
                 var drawnRecently = drawn.Contains(ev.Action.ID) || ticks - lastInsideDrawnTicks <= 2 * TimeSpan.TicksPerSecond
                     || ticks - lastInsideForbiddenTicks <= 2 * TimeSpan.TicksPerSecond || guessed;
-                // in the zone when it resolved (Shantotto 2026-09-06: two Large Specimen hits from 15 and 19 yalms
-                // off 13-yalm cores read as "the AOE was larger than drawn" until the report could say "outside")
+                // in the zone when it resolved, so a hit taken outside the drawn core can be reported as "outside"
                 var inside = ticks - lastInsideDrawnTicks <= 3 * TimeSpan.TicksPerSecond / 4;
                 var playersHit = 0;
                 foreach (var tgt in ev.Targets)
                     if (playersSeen.Contains(tgt.ID))
                         ++playersHit;
                 var (isSpread, isStack) = StackSpreadKind(module, ev.Action.ID);
-                // an icon-driven spread or stack resolves under an id the component never names: the marker on
-                // the POV a moment ago, and the cast being aimed at the POV, say what this was
+                // an icon-driven spread or stack resolves under an id the component never names: go by the marker a moment ago
                 var onMe = ev.MainTargetID == pov;
                 if (onMe && ticks - lastSpreadOnMeTicks <= 3 * TimeSpan.TicksPerSecond / 4)
                     isSpread = true;
@@ -547,8 +491,7 @@ public sealed class ReplayValidator
                 else if (myCasts.Count > 0 && myCasts[^1].End == long.MaxValue)
                     myCasts[^1] = myCasts[^1] with { End = ticks };
             }
-            // Trust and Duty Support NPCs are people here: they share stacks and take raidwides, and without them every
-            // stack done with them read "you took it alone" (the Ghimlyt Dark, 2026-09-29: Magitek Ray hit all four)
+            // Trust and Duty Support NPCs are people here: they share stacks and take raidwides
             if (op is ActorState.OpCreate made && made.Type is ActorType.Player or ActorType.Buddy)
                 playersSeen.Add(made.InstanceID);
             if (op is PartyState.OpModify joined && joined.Member.InstanceID != 0)
@@ -561,11 +504,7 @@ public sealed class ReplayValidator
             {
                 castStarts[(ci.InstanceID, cast.Action.ID)] = ticks;
                 var caster = world.Actors.Find(ci.InstanceID);
-                // Buddy is Duty Support: Alphinaud's Avatar and friends run full job rotations, and without
-                // this every one of their casts lands in the uncovered list as a mechanic nobody handled.
-                // A Treno run reported 23 uncovered casts, 21 of which were the NPC party's own abilities —
-                // and this report is the pass/fail signal the module loop runs on, so the noise is not
-                // cosmetic. ReplayAnalysis already excludes Buddy; this was the copy that did not.
+                // Buddy is Duty Support: their job rotations would all land in the uncovered list.
                 if (caster != null && caster.Type is not (ActorType.Player or ActorType.Pet or ActorType.Chocobo or ActorType.Buddy))
                 {
                     enemyCastAid = cast.Action.ID;
@@ -588,8 +527,7 @@ public sealed class ReplayValidator
             }
             module?.Update();
 
-            // What the module watches, learnt from each component as it appears: a module with states switches them on
-            // as the fight goes, from the pull, and one learnt only at activation would watch nothing.
+            // Learnt from each component as it appears: a module with states switches them on as the fight goes.
             if (module != null)
             {
                 foreach (var c in module.Components)
@@ -604,8 +542,7 @@ public sealed class ReplayValidator
                 }
             }
             DrawCounts(module, countsAfter);
-            // a Sprint request opens on the first decision that carries it; it came if Sprint (status 50) went up within
-            // a second and a half of it
+            // a Sprint request opens on the first decision that carries it; it came if Sprint went up within 1.5s
             if (op is OpDodgeDecision dd && !foreign)
             {
                 if (dd.Value.Sprint && !sprintAsking)
@@ -637,10 +574,7 @@ public sealed class ReplayValidator
                 ++gazeSamples;
                 var gh = new AIHints();
                 module.BuildAIHints(Math.Max(0, world.Party.FindSlot(pov)), pcFacing, gh);
-                // A component that publishes a forbidden zone without a drawable AOE -- Tiny Terror's
-                // growing spheres add theirs straight to the hints -- is invisible to the drawn-AOE count,
-                // so a hit inside one was reported as "the module has no component for it" when the module
-                // had one and the dodge was acting on it. Standing in forbidden ground counts as drawn.
+                // A forbidden zone published without a drawable AOE (Tiny Terror's growing spheres) counts as drawn too.
                 if (gh.InImminentDanger(pcFacing.Position, world.CurrentTime.AddSeconds(30d), 0f))
                     lastInsideForbiddenTicks = ticks;
                 if (gh.ForbiddenDirections.Count > 0)
@@ -687,14 +621,10 @@ public sealed class ReplayValidator
 
             if (module != null)
             {
-                // Reference, not radius. A dynamic arena that swaps which holes are cut out of the floor
-                // -- Treno's rocks crumbling one by one -- keeps exactly the same extent, so a radius
-                // comparison reports "the module never changed bounds" for a module that changes them
-                // thirteen times. Bounds are immutable, so a reassignment is the change.
+                // Reference, not radius: an arena that only swaps its holes (Treno's rocks) keeps the same extent.
                 if (!ReferenceEquals(module.Bounds, initialBounds))
                     boundsChanged = true;
-                // an environment object appeared mid-fight near the arena (likely an arena change); the exit
-                // portal and the lore memo a hundred yalms off are not one (Acrolith, 2026-09-06)
+                // an environment object appearing near the arena is likely an arena change; a far exit portal is not
                 if (op is ActorState.OpCreate created && created.Type == ActorType.EventObj
                     && (new WPos(created.PosRot.X, created.PosRot.Z) - module.Center).LengthSq() <= (module.Bounds.Extent + 15f) * (module.Bounds.Extent + 15f))
                     arenaMarkerSpawned = true;
@@ -804,15 +734,7 @@ public sealed class ReplayValidator
         return null;
     }
 
-    /// <summary>
-    /// How many things each component is currently telling the player to move out of — AOE zones, plus stack
-    /// and spread circles, which hang off a different base class and used to be counted as nothing at all
-    /// (so a spread mechanic could never be seen as covered, however correctly it was handled).
-    /// <para>Kept per component rather than summed. Components interact: a module may blank one overlay while
-    /// another lights up, and a single total then stays flat across the very op that drew something.</para>
-    /// </summary>
-    // The module's own auto-attack ids: every ported module names them AutoAttack in its AID enum. An
-    // auto-attack is not a mechanic, and a hits list that is mostly "the boss hit the tank" explains nothing.
+    // The module's own auto-attack ids, named AutoAttack in every ported module's AID enum: not mechanics.
     private static IEnumerable<uint> AutoAttackIds(ModuleBase module)
     {
         var ns = module.GetType().Namespace;
@@ -822,11 +744,10 @@ public sealed class ReplayValidator
         foreach (var name in Enum.GetNames(aid))
             // "AutoAttack", and the prefixed forms every port uses: BossAutoAttack, HelperAutoAttack, EphemeralAuto
             if (name.Contains("AutoAttack", StringComparison.OrdinalIgnoreCase) || name.EndsWith("Auto", StringComparison.Ordinal))
-                yield return Convert.ToUInt32(Enum.Parse(aid, name)); // AutoAttack, or an add's like AwzdeiAuto (Aw'aern, 2026-09-06: six "module gap" hits that were the tank tanking)
+                yield return Convert.ToUInt32(Enum.Parse(aid, name));
     }
 
-    // a damaging effect on the POV among the event's resolved targets -- or a status applied to it (a gaze
-    // petrifies without a point of damage), reported through statusID
+    // a damaging effect on the POV, or a status applied to it (a gaze petrifies without damage), given in statusID
     private static bool HitsPov(ActorCastEvent ev, ulong pov, out uint statusID)
     {
         statusID = 0;
@@ -843,9 +764,7 @@ public sealed class ReplayValidator
                     damaged = true;
                 else if (eff.Type == ActionEffectType.ApplyStatusEffectTarget && statusID == 0)
                     statusID = eff.Value;
-                // Bad Breath (Pallmagia) lands as an effect of a type this enum does not name, with no damage
-                // and its Heavy arriving half a second later as a status op: anything the game bothered to
-                // resolve on the POV beyond a miss is a hit
+                // Bad Breath (Pallmagia) lands as an unnamed effect type with no damage: anything beyond a miss is a hit
                 else if ((byte)eff.Type is not (0 or 1 or 2 or 7 or 8 or 9 or 20 or 27))
                     anything = true;
             }
@@ -854,8 +773,7 @@ public sealed class ReplayValidator
         return false;
     }
 
-    // What the module drew and what the solver would do with it at one instant: the offline half of "why did
-    // it stand there" (Alexander 2026-09-06: three seconds of "no safe spot" under ten Divine Arrow lines).
+    // What the module drew and what the solver would do with it at one instant.
     // The solve runs with the live AI's defaults (5s horizon, 1y margin, 1s lead, unsprinted speed, no uptime goal).
     private static string DescribeFrame(ModuleBase? module, AutoHints? guess, WorldState world, ulong pov, double seconds)
     {
@@ -869,7 +787,7 @@ public sealed class ReplayValidator
         var slot = Math.Max(0, world.Party.FindSlot(pov));
         if (module == null)
         {
-            // no module: the cast-bar guesser's zones, solved inside the same player-centred window the live dodge uses without a footprint
+            // no module: the guesser's zones, solved in the live dodge's player-centred window
             foreach (var z in guess!.Active)
             {
                 var inIt = z.Shape.Check(me.Position, z.Origin, z.Rotation);
@@ -922,8 +840,7 @@ public sealed class ReplayValidator
         return b.ToString();
     }
 
-    /// <summary>One line on how the fight's gazes would have driven facing and held the dodge. Seconds are
-    /// derived from the 10Hz sampling, so they are the share of the fight rather than exact clock time.</summary>
+    /// <summary>Seconds come from the 10Hz sampling: a share of the fight, not exact clock time.</summary>
     private static string GazeSummary(long gazeFrames, long reface, long hold, long impossible, int maxArcs, long samples)
     {
         if (gazeFrames == 0 || samples == 0)
@@ -937,7 +854,7 @@ public sealed class ReplayValidator
         return b.ToString();
     }
 
-    /// <summary>The live dodge's hints for trash, minus the footprint: the guessed zones inside a 30-yalm window on the player.</summary>
+    /// <summary>The live dodge's hints for trash, minus the footprint.</summary>
     private static void TrashHints(AutoHints guess, Actor me, AIHints into)
     {
         into.Clear();
@@ -1003,7 +920,6 @@ public sealed class ReplayValidator
         return (spread, stack);
     }
 
-    /// <summary>The game's Sprint status.</summary>
     private const uint SprintStatus = 50;
 
     private static string SprintSummary(List<(double At, bool Came)> asks)
@@ -1022,7 +938,6 @@ public sealed class ReplayValidator
         return $"boss's front: {front / 10.0:0.0}s of {samples / 10.0:0.0}s ({100.0 * front / samples:0}%) inside the front 90 degrees of a boss fighting someone else; a backline role keeps out of it";
     }
 
-    /// <summary>Does a module have a bait on <paramref name="me"/>?</summary>
     private static bool BaitedOn(ModuleBase module, Actor me)
     {
         foreach (var c in module.Components)
@@ -1032,12 +947,9 @@ public sealed class ReplayValidator
     }
 
     /// <summary>
-    /// Is this cast a step of something a component already shows? A rotating sequence (Philia's Cat o' Nine Tails)
-    /// puts every step on screen from the opening cast, so the step casts themselves add nothing and read as uncovered;
-    /// so does a bait drawn from an icon before its cast. Covered when a drawn shape is due within a second of the cast
-    /// ending, at the cast's aim (within two yalms): where it is aimed for a cast at someone -- and a bait must be on
-    /// that someone -- else the caster or the cast's location. Aimed casts are held to their target because an add's
-    /// Fire on a player otherwise borrowed any shape drawn near the add (Construct 10, 2026-09-25).
+    /// Is this cast a step of something already shown: a rotating sequence (Philia's Cat o' Nine Tails) or a bait drawn
+    /// from an icon? Yes when a drawn shape is due within a second of the cast ending, within two yalms of its aim.
+    /// A cast at someone is held to that target, or an add's Fire would borrow any shape drawn near the add.
     /// </summary>
     private static bool AlreadyDrawn(ModuleBase module, Actor caster, ActorCastInfo cast, WorldState world)
     {
@@ -1080,8 +992,8 @@ public sealed class ReplayValidator
             });
     }
 
-    /// <summary>Did any single component start showing more than it was? Components can be added mid-fight
-    /// by a phase change, so a slot that did not exist before counts as having been at zero.</summary>
+    /// <summary>Did any one component start showing more? Not summed, since one may blank as another lights up;
+    /// a slot added mid-fight counts from zero.</summary>
     private static bool AnyRose(List<int> before, List<int> after)
     {
         for (var i = 0; i < after.Count; ++i)
@@ -1090,10 +1002,7 @@ public sealed class ReplayValidator
         return false;
     }
 
-    // collect the action ids components explicitly watch so raidwides, tankbusters, gazes etc. count as
-    // "handled" even though they draw no AOE zone. Any uint field whose name ends in Action qualifies:
-    // CastCounter calls it WatchedAction, but CastStackSpread splits it into StackAction/SpreadAction, and
-    // matching only the first name filed every cast-driven stack and spread as an uncovered mechanic.
+    // Actions watched without a zone (raidwides, tankbusters): any uint field whose name ends in Action.
     private static void CollectWatchedActions(ModuleComponent c, HashSet<uint> watched)
     {
         foreach (var f in c.GetType().GetFields())

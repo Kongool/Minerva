@@ -1,7 +1,7 @@
 namespace Minerva.QuestBattle;
 
-/// <summary>A point a quest script walks through. <paramref name="Pathfind"/> false walks the straight line to it
-/// instead of asking the navmesh, for the legs the mesh does not know (a jump down, a ramp it never built).</summary>
+/// <summary>A point a quest script walks through. <paramref name="Pathfind"/> false walks straight to it, for legs
+/// the navmesh does not know (a jump down).</summary>
 public record struct Waypoint(Vector3 Position, bool Pathfind = true);
 
 public enum NavigationStrategy
@@ -15,9 +15,8 @@ public enum NavigationStrategy
 }
 
 /// <summary>
-/// The game's condition flags a quest script reacts to, by Dalamud's name for them. Minerva.Core does not reference
-/// Dalamud, so the plugin forwards each change by name (<see cref="QuestBattle.OnConditionChange"/>); a flag not listed
-/// here is simply never forwarded. Add a name when a script needs one.
+/// The game's condition flags a quest script reacts to, by Dalamud's names; the plugin forwards each change by name
+/// (<see cref="QuestBattle.OnConditionChange"/>). Add a name when a script needs one.
 /// </summary>
 public enum ConditionFlag
 {
@@ -26,8 +25,8 @@ public enum ConditionFlag
     Jumping61,
 }
 
-/// <summary>The navmesh, for a quest script's walk between waypoints. Installed by the plugin (Ariadne, else
-/// vnavmesh); null in tests and offline, where scripts still advance on events but walk nowhere.</summary>
+/// <summary>The navmesh for a quest script's walk, installed by the plugin. Null offline, where scripts still
+/// advance on events but walk nowhere.</summary>
 public interface IQuestNavigation
 {
     bool IsReady { get; }
@@ -38,8 +37,7 @@ public interface IQuestNavigation
 
 /// <summary>
 /// One step of a quest battle: where to walk, what to click, what to fight, and what event ends it. Ported from
-/// BossmodReborn's <c>QuestObjective</c> (BSD-3; see THIRD-PARTY-NOTICES.txt) with its builder API intact, so the
-/// duty scripts port as written.
+/// BossmodReborn's <c>QuestObjective</c> (BSD-3; see THIRD-PARTY-NOTICES.txt) with its builder API intact.
 /// </summary>
 public sealed class QuestObjective(WorldState ws)
 {
@@ -209,23 +207,9 @@ public sealed class QuestObjective(WorldState ws)
 }
 
 /// <summary>
-/// A solo duty played start to finish: the walk between rooms, the things to click, the mobs to clear, the character
-/// to play. Ported from BossmodReborn's <c>QuestBattle</c> (BSD-3; see THIRD-PARTY-NOTICES.txt), which is how a solo
-/// duty Odysseus hands to the boss engine gets finished. Until 2026-10-01 Minerva had none of the 97 scripts, so a
-/// duty handed to it was fought where the character stood and walked nowhere.
-///
-/// <para>What changed in the port:</para>
-/// <list type="bullet">
-/// <item>The walk is not <c>ForcedMovement</c>. The script publishes the path still ahead
-/// (<see cref="AIHints.QuestTravel"/>), and the AI hands it to the navmesh follower whenever nothing is dangerous:
-/// a dodge still comes first, and casting is never interrupted for a walk.</item>
-/// <item>No dashes toward waypoints. BossmodReborn pressed the job's gap closer on long legs; Minerva presses no
-/// buttons.</item>
-/// <item>Nothing runs while a boss module is in charge, as in BossmodReborn, where a zone module's hints are only
-/// asked for without an active boss module. Objectives still advance on events meanwhile.</item>
-/// <item>Pathfinding comes from <see cref="Navigation"/>, which the plugin installs; offline it is null and the
-/// script advances without walking.</item>
-/// </list>
+/// A solo duty played start to finish. Ported from BossmodReborn's <c>QuestBattle</c> (BSD-3; see
+/// THIRD-PARTY-NOTICES.txt). Unlike it, the walk is published as <see cref="AIHints.QuestTravel"/> for the navmesh
+/// follower, so a dodge comes first, and no gap closers are pressed. Nothing runs while a boss module is in charge.
 /// </summary>
 public abstract class QuestBattle : ZoneModule
 {
@@ -241,8 +225,7 @@ public abstract class QuestBattle : ZoneModule
     /// <summary>The last waypoint of an objective's path, where a click or a wait follows, wants a closer arrival.</summary>
     public const float FinalTolerance = 0.5f;
 
-    /// <summary>How far around the character something to fight counts as "a target", BossmodReborn's load range for
-    /// overworld duties; Minerva's trash horizon.</summary>
+    /// <summary>How far around the character something to fight counts as a target.</summary>
     public const float TargetRange = 30f;
 
     public List<QuestObjective> Objectives;
@@ -394,9 +377,8 @@ public abstract class QuestBattle : ZoneModule
     }
 
     /// <summary>
-    /// Is there something to fight: the character is in combat, or an enemy worth attacking is within reach.
-    /// BossmodReborn's test, asked before the objective's own hints raise anything, so "worth attacking" means
-    /// already in a fight (Minerva seeds those at 0, everything else below).
+    /// Is there something to fight: the character is in combat, or an enemy already in a fight is within reach
+    /// (Minerva seeds those at priority 0, everything else below).
     /// </summary>
     public static bool HaveTarget(Actor player, AIHints hints)
     {

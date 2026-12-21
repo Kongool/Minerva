@@ -6,16 +6,10 @@ using System.Threading.Tasks;
 namespace Minerva;
 
 /// <summary>
-/// The navmesh's way to a walk's destination, for walks that are not dodging anything: uptime, a positional, a spot the
-/// module assigned. Those walks have no AOE to bend around, so the solve hands over a straight line, and nothing on
-/// Minerva's side knows about walls: the steer walks the chord, and the floor probe calls the top of a rock floor.
-/// Korha, Eureka Anemos 2026-11-17: two uptime walks from the south side of a rock (z3fa_t1_rck01, at 20.4,-411.8) ran
-/// straight into its 88-degree south face, and StuckWalk stood them down and retried the same line. The mesh goes round:
-/// east via (26.1,-414.2) to (25.9,-407.1), and to the rock's top only from the west, where it can be climbed.
-/// <para>The mesh answers asynchronously, so the route is kept per destination and asked again only when the destination
-/// moves (<see cref="ReplanYalms"/>), the character is no longer on it (<see cref="OffRouteYalms"/>), or a walk stuck
-/// (<see cref="Replan"/>), and never more than once a <see cref="ReplanSeconds"/>. A route that runs along the chord
-/// anyway is not used: the steer walks a straight line better than a follower walks waypoints.</para>
+/// The navmesh's way to a walk's destination, for walks that are not dodging anything (uptime, a positional, an
+/// assigned spot): the solve hands those a straight line and knows nothing of walls (Eureka Anemos: straight into
+/// a rock face the mesh goes round). The route is kept per destination; one that runs along the chord anyway is
+/// not used, since the steer walks a straight line better than a follower walks waypoints.
 /// </summary>
 public sealed class MeshWalk
 {
@@ -52,8 +46,7 @@ public sealed class MeshWalk
 
     /// <summary>
     /// A walk did not move the character: ask the mesh again from where it stands, at once, and take its route even
-    /// for a short or straight walk. Once per destination; false when this destination was already re-planned, which
-    /// means the mesh cannot help and the walk should stand down.
+    /// for a short or straight walk. False when this destination was already re-planned: the mesh cannot help.
     /// </summary>
     public bool Replan()
     {
@@ -67,7 +60,7 @@ public sealed class MeshWalk
     /// <summary>
     /// The mesh route still ahead of a character at <paramref name="from"/> walking to <paramref name="dest"/>, with its
     /// heights; null to steer the chord (the route is pending, the mesh had none, or it does not bend).
-    /// <paramref name="pathfind"/> is the mesh's pathfinder, null when it cannot be asked.
+    /// <paramref name="pathfind"/> returns null when the mesh cannot be asked.
     /// </summary>
     public IReadOnlyList<Vector3>? Route(Vector3 from, WPos dest, DateTime now, Func<Vector3, Vector3, Task<List<Vector3>>?> pathfind)
     {
@@ -113,10 +106,8 @@ public sealed class MeshWalk
 
         if (ahead is not { Count: > 0 } || offRoute)
             return null;
-        // The route ends where this walk goes. One kept for a destination up to ReplanYalms off ended where that walk went:
-        // Saar, Occult Crescent 2026-11-19 (Demi-Medusa), reached a flank spot and was sent on to the rear 3.6y away; the
-        // kept route's end, the flank spot, lay behind once the walk was a yalm past it, read as a bend off the chord, and
-        // walked the character back to it. Back and forth on the spot for 17 seconds, out of melee for the second half.
+        // The route must end where this walk goes: one kept for a destination up to ReplanYalms off would walk the
+        // character back to its own end (Demi-Medusa: a flank spot, then the rear 3.6y away).
         ahead[^1] = new Vector3(dest.X, ahead[^1].Y, dest.Z);
         if (!this.forced && ((dest - at).Length() < MinChordYalms || Straight(at, dest, ahead)))
             return null;
@@ -126,8 +117,8 @@ public sealed class MeshWalk
 
     /// <summary>
     /// The mesh route is safe to walk now: clear of every zone on the clock of the walk, inside the arena, and off the
-    /// remembered obstacles. Known ground (<see cref="AIHints.WalkableGround"/>) is left out: it stands in for a floor
-    /// map Minerva does not have, and calls every cell nobody has stood on solid, which is most of any way round.
+    /// remembered obstacles. Known ground (<see cref="AIHints.WalkableGround"/>) is left out: it calls every cell
+    /// nobody has stood on solid, which is most of any way round.
     /// </summary>
     public static bool Clear(AIHints hints, WPos player, IReadOnlyList<Vector3> route, DateTime now, float margin, float moveSpeed)
     {
@@ -148,7 +139,7 @@ public sealed class MeshWalk
     }
 
     // the waypoints from the end of the leg nearest the character (a leg from where the route was asked to its first
-    // waypoint included); at a corner the later leg wins, so the corner reached is dropped
+    // waypoint included); at a corner the later leg wins
     internal static List<Vector3> Ahead(WPos start, List<Vector3> route, WPos at, out float off)
     {
         var from = start;

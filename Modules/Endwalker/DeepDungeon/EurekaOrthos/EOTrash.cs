@@ -1,28 +1,9 @@
-// Eureka Orthos trash: the casts a wall stops, and a few shapes the cast-bar guess (AutoHints) draws too small.
-// Everything else on the trash floors is still the guess, which reads shapes off the game's sheet.
-//
-// Too small: the sheet gives no angle for three gaze cones and no hole for four rings, and the guess says 90 degrees
-// and 8y. Nagumo's Splatoon presets say 100-120 degrees and holes of 6-7.5y; drawn at theirs, with their wider outer
-// edge where they have one. A too-generous hole on the 31-39 chimera's Dragon's Voice has killed a toon before.
-//
-// These are long casts over a circle too wide to walk out of, which the guess leaves alone as raidwides. Each is drawn as
-// its circle less the ground a wall hides from the caster (the game is asked, live only), so the dodge walks behind a
-// wall or out of reach, whichever is nearer. Which casts: BossmodReborn's EOFloorModule (its AddLOS list) and Nagumo's
-// Splatoon presets (the ones labelled "hide behind a wall"), 2026-11-24, with the sheet's range for each. The user
-// confirms the same of Pilgrim's Traverse's Lahar, where it was seen. Nothing here has been seen in a recording.
-// From BossmodReborn's EOFloorModule, 2026-11-26, three casts the guess drops as raidwides (30y and over) and does
-// nothing about:
-//  - Allagan Fear (91-98 Orthos Fitter, 30y) is a gaze not named like one; the Splatoon preset says look away too.
-//  - Electric Whorl (60y) is a ring. BossmodReborn's hole is 8y; drawn at 6, the smallest hole the presets give any
-//    ring in here, since a hole drawn too big is the fault that has killed a toon.
-//  - Catharsis is a 40y circle with a 10s cast: time enough to walk out of.
-// Not done:
-//  - Interrupts and stuns (Quake, High Voltage, Winds of Winter can be stopped; Minerva presses no buttons).
-//  - The spikes of Gelid Charge and Smoldering Scales.
-//  - Second hits with no cast bar (the Killing Paw's swipe, Sewer Water's other half, Headspin), and the 93-98
-//    chimera's breaths and the 86-89 Sweeps, which the presets draw off-centre.
-//  - Beastly Roar and Unholy (floors 91-98): 30y circles cast out of combat, by the presets. The guess drops them as
-//    raidwides. Their cast times are not known, and whether a wall stops them is not either.
+// Eureka Orthos trash: the casts a wall stops, and shapes the cast-bar guess draws too small or drops.
+// The sheet has no angle for three gaze cones and no hole for the rings: drawn at Nagumo's Splatoon presets' sizes.
+// Long casts over a circle too wide to walk out of are drawn less the ground a wall hides from the caster.
+// Allagan Fear is a gaze not named like one; Electric Whorl is a ring, its hole drawn at 6y, not BossmodReborn's 8y.
+// Not covered: interrupts and stuns, Gelid Charge's and Smoldering Scales' spikes, second hits with no cast bar,
+// the 93-98 chimera's breaths, the 86-89 Sweeps, Beastly Roar and Unholy. Nothing here was seen in a recording.
 using System;
 using System.Collections.Generic;
 using Minerva;

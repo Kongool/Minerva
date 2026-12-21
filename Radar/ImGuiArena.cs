@@ -7,9 +7,8 @@ using Minerva;
 namespace Minerva.Radar;
 
 /// <summary>
-/// ImGui-backed <see cref="Arena"/>: maps world (XZ) coordinates to a square canvas (north-up) and
-/// draws with the window draw list. Filled zones come from <see cref="ZoneMeshes"/>, which cuts them to
-/// the field and keeps them between frames; this class only turns their offsets into screen vertices.
+/// ImGui-backed <see cref="Arena"/>: maps world (XZ) coordinates to a square canvas. Filled zones come from
+/// <see cref="ZoneMeshes"/>, already cut to the field.
 /// </summary>
 public sealed unsafe class ImGuiArena : Arena
 {
@@ -20,22 +19,20 @@ public sealed unsafe class ImGuiArena : Arena
     private float scale = 1f;
 
     /// <summary>
-    /// Cut AOE fills off at the arena edge by geometry rather than by painting over them. On by default;
-    /// the radar turns it off when the user does. Painting over stops working the moment the window is
-    /// made transparent -- a translucent mask dims the overspill instead of hiding it -- and a FATE's
-    /// 50-yalm cone on a 25-yalm ring showed exactly that.
+    /// Cut AOE fills off at the arena edge by geometry rather than by painting over them: on a transparent window a
+    /// painted mask only dims the overspill.
     /// </summary>
     public bool ClipZones = true;
 
     private readonly ZoneMeshes meshes = new();
 
     /// <summary>
-    /// Screen-space rotation (radians) applied about the arena centre. 0 = north-up (default). Set to
-    /// <c>player.Rotation.Rad + π</c> to make the local player's facing point up ("rotate with character").
+    /// Screen rotation in radians about the arena centre; 0 is north-up, <c>player.Rotation.Rad + π</c> puts the
+    /// player's facing up.
     /// </summary>
     public float Rotation;
 
-    // the rotation's sine and cosine, worked out once per value rather than once per vertex
+    // the rotation's sine and cosine, kept per value
     private float rotationFor = float.NaN;
     private float rotSin;
     private float rotCos = 1f;
@@ -43,18 +40,12 @@ public sealed unsafe class ImGuiArena : Arena
     // screen points for one polyline, reused
     private Vector2[] points = new Vector2[128];
 
-    /// <summary>Set the transform for this frame from a canvas rectangle.</summary>
     private bool clipPushed;
 
     /// <summary>
-    /// Start a drawing pass over the given canvas.
-    /// <para><paramref name="clip"/> confines everything drawn until <see cref="End"/> to the canvas
-    /// rectangle. Without it a shape larger than the arena paints over whatever else the window holds:
-    /// Pallmagia's Dark II is a 100x50 rect on a 20y arena, so at scale it covers the canvas and keeps
-    /// going, straight over the toolbar above it. ImGui clips to the *window*, and the canvas is only part
-    /// of one.</para>
-    /// <para>Pass <c>false</c> for a pass that only reads coordinates (hit-testing a click), which needs no
-    /// clip and would otherwise have to remember to balance it.</para>
+    /// Start a drawing pass. <paramref name="clip"/> confines it to the canvas until <see cref="End"/>, so a shape
+    /// larger than the arena (Pallmagia's Dark II) does not paint over the toolbar; pass <c>false</c> for a pass
+    /// that only reads coordinates.
     /// </summary>
     public void Begin(Vector2 canvasTopLeft, Vector2 canvasSize, float margin = 14f, bool clip = true)
     {
@@ -73,7 +64,7 @@ public sealed unsafe class ImGuiArena : Arena
         }
     }
 
-    /// <summary>Finish the pass and release the canvas clip. Safe to call when none is held.</summary>
+    /// <summary>Safe to call when no clip is held.</summary>
     public void End()
     {
         if (!this.clipPushed)
@@ -101,7 +92,6 @@ public sealed unsafe class ImGuiArena : Arena
         return this.screenCenter + new Vector2(x, z) * this.scale; // +Z (south) => +Y (down)
     }
 
-    /// <summary>Inverse transform: screen pixel back to a world position (for click-to-place, debug).</summary>
     public WPos ScreenToWorld(Vector2 screen)
     {
         var o = (screen - this.screenCenter) / this.scale;
@@ -117,17 +107,12 @@ public sealed unsafe class ImGuiArena : Arena
 
     public override void ZoneShape(AOEShape shape, WPos origin, Angle rotation, uint color)
     {
-        // A caller that named no colour means danger, not "invisible with a black ring round it". Both
-        // AOEShape.Draw and Arena.ZoneCircle default the argument to zero, and zero here painted a
-        // transparent fill and then an outline forced to full alpha -- (0 & 0x00FFFFFF) | (255 << 24) is
-        // opaque black. Tiny Terror, 2026-09-06: the first flare drew as a hollow black circle.
+        // Zero means no colour was named: drawn as given it is a transparent fill with an opaque black outline.
         if (color == 0u)
             color = Colors.AOE;
 
-        // A custom shape is drawn from its combined polygon, cut-outs and all (ZoneMeshes builds it that way). Its
-        // contour loops are only the shapes it unites, and filled one by one they paint its holes too. Moko the
-        // Restless, 2026-10-18: the band outside a shrinking floor (a 24.5y square less a 20y one) filled the whole
-        // arena red while the dodge, which reads the real shape, said nothing was imminent.
+        // A custom shape's contour loops, filled one by one, would paint its holes too (Moko the Restless's band
+        // outside a shrinking floor), so the mesh is built from its combined polygon.
         this.DrawMesh(this.meshes.Get(shape, origin, rotation), color, outline: true);
     }
 
@@ -168,7 +153,6 @@ public sealed unsafe class ImGuiArena : Arena
 
     public override Vector2 WorldPositionToScreenPosition(WPos p) => this.W2S(p);
 
-    /// <summary>Text centred on a world position, with an optional outline for legibility over the arena.</summary>
     public override void TextWorld(WPos center, string text, uint color, float fontSize = 17f, uint outlineColor = 0u, float outlineWidth = 0f)
     {
         if (string.IsNullOrEmpty(text))
@@ -177,8 +161,7 @@ public sealed unsafe class ImGuiArena : Arena
         var size = ImGui.CalcTextSize(text);
         var at = this.W2S(center) - (size * 0.5f);
 
-        // the outline is four offset copies rather than a real stroke: ImGui has no stroked text, and a
-        // label sitting on a bright AOE is unreadable without one
+        // four offset copies: ImGui has no stroked text
         if (outlineWidth > 0f && outlineColor != 0u)
             for (var dx = -1; dx <= 1; dx += 2)
                 for (var dy = -1; dy <= 1; dy += 2)
@@ -187,7 +170,6 @@ public sealed unsafe class ImGuiArena : Arena
         this.draw.AddText(at, color, text);
     }
 
-    /// <summary>An icon glyph centred on a world position, drawn in Dalamud's icon font.</summary>
     public override void IconWorld(WPos center, char glyph, uint color, float fontSize = 17f)
     {
         var s = glyph.ToString();
@@ -199,8 +181,7 @@ public sealed unsafe class ImGuiArena : Arena
     public override void AddLine(WPos a, WPos b, uint color, float thickness = 1f)
         => this.draw.AddLine(this.W2S(a), this.W2S(b), color, thickness);
 
-    /// <summary>A filled triangle, cut to the field when zones are. No outline: modules tile areas with these, and an
-    /// outline would draw every seam.</summary>
+    /// <summary>No outline: modules tile areas with these, and an outline would draw every seam.</summary>
     public override void AddTriangleFilled(WPos a, WPos b, WPos c, uint color)
     {
         if (this.ClipZones)
@@ -215,8 +196,7 @@ public sealed unsafe class ImGuiArena : Arena
     public override void ActorMarker(WPos pos, Angle rotation, float radius, uint color)
     {
         var r = MathF.Max(radius, 0.5f);
-        // the ring is the real hitbox, but the facing arrow is only a readability cue — sizing it off the
-        // hitbox too makes a large boss a screen-filling triangle, so cap it and let the ring carry the size
+        // the ring is the hitbox; the facing arrow is capped so a large boss is not a screen-filling triangle
         var ar = MathF.Min(r, 1.5f);
         var fwd = rotation.ToDirection();
         var side = fwd.OrthoL();
@@ -227,13 +207,7 @@ public sealed unsafe class ImGuiArena : Arena
         this.draw.AddCircle(this.W2S(pos), r * this.scale, WithAlpha(color, 160), 24, 1.5f);
     }
 
-    /// <summary>
-    /// An eye, drawn in screen space so it stays upright.
-    /// <para>Built from world coordinates it would tumble with the radar whenever the view is camera-
-    /// aligned, and an upside-down eye is just a shape. Its size is also clamped in pixels rather than
-    /// yalms: the marker has to stay readable at any zoom, unlike an AOE, whose size <i>is</i> the
-    /// information.</para>
-    /// </summary>
+    /// <summary>An eye, upright whatever the rotation, its size clamped in pixels to stay readable at any zoom.</summary>
     public override void Eye(WPos pos, float radius, uint color)
     {
         const float minHalfWidth = 7f;   // pixels; below this the lids merge into a blob
@@ -242,7 +216,7 @@ public sealed unsafe class ImGuiArena : Arena
         var w = Math.Clamp(radius * this.scale, minHalfWidth, maxHalfWidth);
         var h = w * 0.62f;
 
-        // two parabolic lids meeting at the corners: cheap, and reads as an eye at marker size
+        // two parabolic lids meeting at the corners
         const int segments = 10;
         for (var side = -1; side <= 1; side += 2)
         {
@@ -286,11 +260,7 @@ public sealed unsafe class ImGuiArena : Arena
         ("W", new WDir(-1f, 0f)),
     ];
 
-    /// <summary>
-    /// Cardinal letters just outside the boundary. They go through <see cref="W2S"/> like everything else,
-    /// so they follow the radar's rotation rather than being painted at fixed screen corners — which is
-    /// what keeps a camera-aligned radar readable instead of disorienting.
-    /// </summary>
+    /// <summary>Cardinal letters just outside the boundary; they follow the radar's rotation.</summary>
     public void DrawCompass()
     {
         var radius = this.Bounds.Extent;
@@ -309,14 +279,8 @@ public sealed unsafe class ImGuiArena : Arena
     }
 
     /// <summary>
-    /// Hide everything drawn beyond the arena edge by painting over it with <paramref name="background"/>.
-    /// Works for any arena that is star-shaped from its centre — every shape we use (circle, square, rect,
-    /// donut, convex polygon): each boundary edge is extruded radially outward far enough to cover the
-    /// canvas, tiling the whole exterior with no corner gaps. For a donut it also fills the inner hole.
-    /// Call after module content, then redraw the boundary.
-    /// <para>The colour is used exactly as given, alpha included. A translucent one dims the overspill
-    /// rather than erasing it — painting over is all this can do, so partial opacity means partial hiding.
-    /// A fully transparent one hides nothing, so nothing is drawn.</para>
+    /// Paint over everything beyond the arena edge with <paramref name="background"/>, alpha as given, by pushing
+    /// each boundary edge outward from the centre. Call after module content, then redraw the boundary.
     /// </summary>
     public void ClipOutsideArena(uint background)
     {
@@ -324,9 +288,7 @@ public sealed unsafe class ImGuiArena : Arena
             return;
 
         const float k = 4f; // radial blow-up factor; boundary sits at ~half-canvas so 4x always clears the corners
-        // The mask is emitted after any widgets the host window already submitted, so without a clip rect it
-        // paints straight over them — a playback toolbar disappears under the very mask meant to tidy the
-        // field. Confine it to the drawing canvas; the blow-up can then be as generous as it likes.
+        // Without a clip rect the mask paints over the widgets the window has already drawn.
         this.draw.PushClipRect(this.canvasTopLeft, this.canvasTopLeft + this.canvasSize, true);
         if (this.Bounds is ArenaBoundsCustom)
         {
@@ -360,13 +322,9 @@ public sealed unsafe class ImGuiArena : Arena
         this.draw.PopClipRect();
     }
 
-    // --- helpers ---
-
     /// <summary>
-    /// A zone's mesh: its triangles written straight into the draw list (one reservation, not one call per
-    /// triangle), then its outline at full alpha.
-    /// <para>Raw triangles carry no anti-aliased fringe, so two sharing an edge meet without the hairline seam
-    /// ImGui's own fill leaves there; the outline gives the shape its smooth edge.</para>
+    /// A zone's triangles written straight into the draw list, then its outline at full alpha. Raw triangles have no
+    /// anti-aliased fringe, so shared edges show no seam; the outline gives the smooth edge.
     /// </summary>
     private void DrawMesh(ZoneMeshes.Mesh mesh, uint color, bool outline)
     {
@@ -376,8 +334,7 @@ public sealed unsafe class ImGuiArena : Arena
         {
             if (verts.Length >= ushort.MaxValue)
             {
-                // past what one 16-bit reservation can address: a custom polygon this large is not expected, but
-                // drawn a triangle at a time it still draws
+                // past what one 16-bit reservation can address
                 var aa = this.SuspendAntiAliasedFill();
                 for (var i = 0; i + 2 < indices.Length; i += 3)
                     this.draw.AddTriangleFilled(this.R2S(verts[indices[i]]), this.R2S(verts[indices[i + 1]]), this.R2S(verts[indices[i + 2]]), color);
@@ -410,11 +367,8 @@ public sealed unsafe class ImGuiArena : Arena
     }
 
     /// <summary>
-    /// Turns anti-aliased fill off for a run of triangles that tile one surface, returning the previous
-    /// flags to restore. ImGui's AA fill insets each triangle by half a pixel and feathers the edge, so
-    /// two triangles sharing an edge never reach full opacity along it and whatever is underneath bleeds
-    /// through as a hairline. Fanning a polygon or extruding a contour therefore paints itself with seams:
-    /// on the arena mask that reads as a sunburst of spokes, and on an AOE fill as a crease across it.
+    /// Turns anti-aliased fill off for triangles that tile one surface and returns the flags to restore. ImGui
+    /// feathers each triangle's edge, so a shared edge shows as a hairline.
     /// </summary>
     private ImDrawListFlags SuspendAntiAliasedFill()
     {
@@ -423,7 +377,7 @@ public sealed unsafe class ImGuiArena : Arena
         return saved;
     }
 
-    /// <summary>One polyline call per ring rather than one line per edge: half the vertices, and joined corners.</summary>
+    /// <summary>One polyline per ring, not one line per edge: half the vertices, and joined corners.</summary>
     private void PolylineRel(ReadOnlySpan<WDir> ring, WDir delta, uint color, float thickness, bool closed)
     {
         if (ring.Length < 2)

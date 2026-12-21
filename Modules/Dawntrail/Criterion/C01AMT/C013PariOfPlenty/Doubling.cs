@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -33,7 +32,7 @@ public class Doubling(ModuleBase module) : Components.CastTowers(module, (uint)A
     {
         base.OnCastStarted(caster, spell);
 
-        // Only check the north actor to see which side is safe since
+        // The north actor alone shows which side is safe.
         if (spell.Action.ID is var id && id is (uint)AID.FableflightLeft or (uint)AID.FableflightLeft1)
         {
             if (caster.Position.AlmostEqual(northPos, 1.0f))

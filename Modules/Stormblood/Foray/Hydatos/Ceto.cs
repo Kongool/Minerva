@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -78,8 +77,7 @@ sealed class Petrattraction(ModuleBase module) : Components.GenericKnockback(mod
 }
 
 sealed class CircleBlade(ModuleBase module) : Components.SimpleAOEGroups(module, [(uint)AID.CircleBlade1, (uint)AID.CircleBlade2], 7f);
-// Fire Toss lands on the player it is cast on, wherever that player goes: HydatosField keeps the others off the
-// target, here and outside this fight. BossmodReborn drew a circle on the spot the target left (2026-12-12).
+// Fire Toss follows its target, so HydatosField handles it; BossmodReborn draws the spot the target left.
 
 sealed class CetoStates : StateMachineBuilder
 {
@@ -101,8 +99,7 @@ sealed class CetoStates : StateMachineBuilder
 [ModuleInfo(Group = ModuleGroup.EurekaNM, GroupID = 639u, CFCID = 639u, NameID = 7955u, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "xan, Malediktus (ported from BMR)")]
 public sealed class Ceto(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
 {
-    // fought among Hydatos's own mobs, and BossmodReborn's list of what it does has holes (Daphne's far Tentacles):
-    // the cast-bar guess goes on drawing every cast the AID enum above does not name
+    // BossmodReborn's action lists have holes, so the cast-bar guess draws every cast the AID enum does not name
     protected override bool GuessCoversOthers => true;
 
     private static readonly uint[] trash = [(uint)OID.FaithlessGuard, (uint)OID.HydatosDelphyne, (uint)OID.DarkGargoyle];

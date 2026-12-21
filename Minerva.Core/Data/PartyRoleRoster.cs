@@ -3,30 +3,14 @@ using System.Text.Json;
 namespace Minerva;
 
 /// <summary>
-/// Turns an external roster into <see cref="PartyRolesConfig"/> entries.
-/// <para>
-/// Minerva inherited BossmodReborn's role-CONSUMING half — every component's <c>AddAIHints</c> takes an
-/// <see cref="PartyRolesConfig.Assignment"/> — but none of its producing half: no auto-assign, no
-/// priority tables, no config UI. Nothing wrote <c>Assignments</c>, so every member resolved to
-/// <see cref="PartyRolesConfig.Assignment.Unassigned"/> and anything keyed on a role — tower soaks,
-/// tether pairs — silently did nothing.
-/// </para>
-/// <para>
-/// The rules live here, in the game-free core, so they can be tested without a Dalamud host; the IPC
-/// plumbing that feeds them lives in the plugin.
-/// </para>
+/// Turns an external roster into <see cref="PartyRolesConfig"/> entries, which Minerva has no auto-assign or
+/// config UI to produce.
 /// </summary>
 public static class PartyRoleRoster
 {
     /// <summary>
-    /// Roster JSON to content-id/role pairs. Entries without a usable content id or a recognised role
-    /// are skipped, which is how a member the producer could not place — a third tank, an unknown job —
-    /// arrives as simply absent.
-    /// <para>
-    /// A role claimed by TWO members is dropped from both. That only happens when the two sides
-    /// disagree about the party (a stale entry, a toon mid-swap), and picking one would send two
-    /// players to the same tower — the one outcome worse than sending nobody.
-    /// </para>
+    /// Roster JSON to content-id/role pairs. Entries without a usable content id or role are skipped, and a role
+    /// claimed by two members is dropped from both: picking one would send two players to the same tower.
     /// </summary>
     public static Dictionary<ulong, PartyRolesConfig.Assignment> Parse(string json)
     {
@@ -64,10 +48,7 @@ public static class PartyRoleRoster
         return seen;
     }
 
-    /// <summary>
-    /// The eight standard slots. Anything else — including the empty string a producer sends for a
-    /// member it could not place — is not a role, and the modules already default to Unassigned.
-    /// </summary>
+    /// <summary>The eight standard slots; anything else, the empty string included, is null.</summary>
     public static PartyRolesConfig.Assignment? ParseAssignment(string? role) => role switch
     {
         "MT" => PartyRolesConfig.Assignment.MT,

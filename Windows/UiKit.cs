@@ -3,11 +3,7 @@ using Dalamud.Bindings.ImGui;
 
 namespace Minerva.Windows;
 
-/// <summary>
-/// The handful of widgets the Aegis look is made of and ImGui does not ship: a segmented switch, a toggle
-/// that is filled when on, a framed label, a card with a title strip. All drawn from the theme's own
-/// colours so they cannot drift from it.
-/// </summary>
+/// <summary>The widgets the Aegis look is made of and ImGui does not ship, drawn from the theme's own colours.</summary>
 internal static class UiKit
 {
     public static readonly Vector4 Amber = new(1f, 0.7f, 0.2f, 1f);
@@ -22,8 +18,7 @@ internal static class UiKit
 
     public static uint U32(Vector4 c) => ImGui.ColorConvertFloat4ToU32(c);
 
-    /// <summary>Tooltip on the last item. Help lives here rather than beside the control: that is what lets
-    /// a page of settings fit at once, and the label alone is enough once you know what it does.</summary>
+    /// <summary>Tooltip on the last item.</summary>
     public static void Tip(string? help)
     {
         if (help != null && ImGui.IsItemHovered())
@@ -52,7 +47,7 @@ internal static class UiKit
         return clicked;
     }
 
-    /// <summary>A framed label. Not a control — it states something.</summary>
+    /// <summary>A framed label, not a control.</summary>
     public static void Pill(string text, Vector4 border, Vector4 color)
     {
         var pad = new Vector2(6f, 3f);
@@ -71,9 +66,8 @@ internal static class UiKit
     private static float cardWidth;
 
     /// <summary>
-    /// Open a card: a title strip, then the caller's content, closed by <see cref="EndCard"/> which draws the
-    /// border around whatever was drawn. Border-after-content is what makes this safe inside a table cell —
-    /// tables own the draw list's channel splitter, so a card cannot paint a background underneath.
+    /// Open a card: a title strip, then the caller's content, closed by <see cref="EndCard"/>, which draws the border
+    /// afterwards. A table owns the draw list's channel splitter, so a card in a cell cannot paint a background.
     /// </summary>
     public static void BeginCard(string title, string? status = null)
     {
@@ -95,8 +89,7 @@ internal static class UiKit
         ImGui.BeginGroup();
     }
 
-    /// <param name="fill">Extend the border to the bottom of the current window rather than the content, for a
-    /// card that is meant to be a column.</param>
+    /// <param name="fill">Extend the border to the bottom of the window, for a card that is a column.</param>
     public static void EndCard(bool fill = false)
     {
         ImGui.EndGroup();

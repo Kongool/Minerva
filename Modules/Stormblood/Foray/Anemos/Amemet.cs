@@ -1,4 +1,4 @@
-// Eureka Anemos, Amemet (NM, R4.9). Written from one pull of 14s, 2026-11-16 21:06; BossmodReborn has no Anemos fights.
+// Eureka Anemos, Amemet (NM, R4.9). Written from one pull; BossmodReborn has no Anemos fights.
 //  - Razor Scales: the sheet's 60-degree cone (hit at up to 23 degrees off the cast, 17.7y to 27.8y out; missed from 39).
 //  - Its cast is 1.7s: a toon in front when it starts is hit.
 using Minerva;

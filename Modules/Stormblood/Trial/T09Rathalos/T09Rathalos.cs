@@ -1,6 +1,5 @@
 // Ported from Veyn's bossmod (awgil/ffxiv_bossmod, BSD-3; see THIRD-PARTY-NOTICES.txt). BossmodReborn has no
-// module for this fight, so this one comes from the original project; numbered T09 because Minerva's Stormblood
-// trials follow BossmodReborn's numbering, where T05 is already Yojimbo.
+// module for this fight. Numbered T09 because BossmodReborn's T05 is already Yojimbo.
 using System;
 using System.Collections.Generic;
 using System.Linq;

@@ -3,12 +3,8 @@ using System.Reflection;
 namespace Minerva;
 
 /// <summary>
-/// Every <see cref="ZoneModule"/> in an assembly, indexed by content-finder condition.
-///
-/// <para>Separate from <see cref="ModuleRegistry"/> because the lookup is different in kind: a boss module
-/// is chosen by CFC <i>and</i> a present actor, so a zone can hold dozens and the right one is whichever
-/// boss you are standing in front of. A zone has exactly one zone module, chosen by CFC alone, and it is
-/// up for as long as you are there.</para>
+/// Every <see cref="ZoneModule"/> in an assembly, indexed by content-finder condition: one per zone, chosen by CFC
+/// alone.
 /// </summary>
 public sealed class ZoneModuleRegistry
 {
@@ -16,7 +12,6 @@ public sealed class ZoneModuleRegistry
 
     private readonly Dictionary<uint, Info> byCFC = [];
 
-    /// <summary>Modules registered.</summary>
     public int Count => this.byCFC.Count;
 
     /// <summary>CFCs that had more than one zone module claim them; the first registered won.</summary>
@@ -39,8 +34,7 @@ public sealed class ZoneModuleRegistry
 
                 if (reg.byCFC.TryGetValue(attr.CFCID, out var existing))
                 {
-                    // Recorded rather than thrown: a duplicate is a porting mistake, and losing the whole
-                    // registry over one is worse than running with the first and saying so.
+                    // Recorded, not thrown: one duplicate should not lose the whole registry.
                     reg.Collisions.Add($"CFC {attr.CFCID}: {type.FullName} collides with {existing.ModuleType.FullName}");
                     continue;
                 }
@@ -49,7 +43,7 @@ public sealed class ZoneModuleRegistry
         return reg;
     }
 
-    /// <summary>The module for this zone, or null. Never returns a WIP module unless asked for one.</summary>
+    /// <summary>The module for this zone, or null.</summary>
     public ZoneModule? Create(WorldState ws, uint cfcID, ModuleMaturity minMaturity = ModuleMaturity.WIP)
     {
         if (cfcID == 0 || !this.byCFC.TryGetValue(cfcID, out var info) || info.Attr.Minerva < minMaturity)

@@ -30,11 +30,8 @@ internal class SpearheadingInitiatives(WorldState ws) : QuestBattle(ws)
             .WithInteract(0x1E9A80)
     ];
 
-    // The False Temple troops march in from the start, targetable, and each objective sends one off to fight a mob; the
-    // objective ends on its death, and the rest of the column despawns at the cutscene without ever fighting. The user,
-    // 2026-10-05: kill the trooper when it goes after a mob, then the mob it was fighting; killing the mob first makes
-    // the trooper reset. Busy with a mob, a trooper is not in a fight with us, so nothing stopped for one, and the route
-    // walked on past it. Marching troopers are left alone: chasing the column only drags the character off the route.
+    // Each objective sends one marching trooper to fight a mob and ends on the trooper's death. Kill the trooper, then
+    // its mob: killing the mob first resets the trooper. Troopers still marching are left alone.
     private static readonly uint[] Troops = [0x11F8, 0x11F9, 0x11FA, 0x11FE, 0x11FF, 0x1200, 0x1203, 0x121A];
     private static readonly uint[] Wildlife = [0x11FB, 0x11FC, 0x13A5, 0x13A6]; // Redhorn Ogre, Downy Aevis, Ice Sprite, Ornery Karakul
 

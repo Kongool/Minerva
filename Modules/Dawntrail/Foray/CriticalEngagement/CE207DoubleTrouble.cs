@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -107,11 +106,8 @@ sealed class DualCut(ModuleBase module) : Components.GenericAOEs(module)
                 caster1 = null;
             }
         }
-        // BossmodReborn pushes the second cone 5y along its own facing and pulls it back once the first
-        // lands, for a boss that closes the distance between the cuts. This one does not move: both casts
-        // report the same origin, and the guessed offset carved a safe-looking pocket behind the apex.
-        // Double Trouble, 2026-09-19: Saar stood in that pocket, took the cut it said was clear, and died
-        // to the pair. Both halves are drawn where the cast says they land.
+        // BossmodReborn pushes the second cone 5y along its facing. This boss does not move between the cuts, so
+        // both halves are drawn where the cast says.
         void AddAOE(WPos position, Angle rotation, DateTime activation)
         {
             _aoes.Add(new(cone, position, rotation, activation, shapeDistance: cone.Distance(position, rotation)));

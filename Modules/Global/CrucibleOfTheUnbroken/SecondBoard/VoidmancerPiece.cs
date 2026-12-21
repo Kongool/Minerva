@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -33,8 +32,8 @@ public enum AID : uint
 public enum SID : uint
 {
     WitsEnd = 5424, // 4C5D/4C5E->player, extra=0x1/0x2/0x4/0x5/0x6/0x7/0x8 - reaching 12 stacks will cause confuse on the player
-    ForwardMarch = 2161, // VoidmancerPiece->player; Korha 2026-10-24 (BMR has only the two turns)
-    AboutFace = 2162, // VoidmancerPiece->player; Korha 2026-10-22, twice
+    ForwardMarch = 2161, // VoidmancerPiece->player (BMR has only the two turns)
+    AboutFace = 2162, // VoidmancerPiece->player
     LeftFace = 2163, // VoidmancerPiece->player, extra=0x0
     RightFace = 2164, // VoidmancerPiece->player, extra=0x0
     ForcedMarch = 1257, // VoidmancerPiece->player, extra=0x4
@@ -90,12 +89,8 @@ sealed class DeathDriveBait(ModuleBase module) : Components.BaitAwayIcon(module,
     private readonly List<Actor> zombies = module.Enemies((uint)OID.ZombiePiece);
 
     /// <summary>
-    /// Drop Death Drive where it raises the fewest zombies. About 4.5s after it lands it raises every corpse its circle
-    /// touches: all eleven Death Drives of Korha's four pulls (2026-10-22, 10-24), not one corpse outside it. With twenty
-    /// corpses on the floor there is often no spot clear of all of them, so: of the floor clear of everything else
-    /// drawn, the spot touching the fewest corpses, nearest the baiter, and every corpse that spot does not touch is
-    /// ground the baiter keeps off until the drop. 2026-10-24: Korha killed three zombies at (134,9), the drop on the
-    /// same spot raised seven, and they confused and killed her.
+    /// Death Drive raises every corpse its circle touches. The baiter is sent to the clear spot touching the fewest
+    /// corpses, nearest first, and kept off every corpse that spot does not touch until the drop.
     /// </summary>
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
@@ -114,10 +109,8 @@ sealed class DeathDriveBait(ModuleBase module) : Components.BaitAwayIcon(module,
         }
     }
 
-    /// <summary>Room left clear around the chosen drop, in yalms. The dodge keeps its safety margin from every forbidden
-    /// edge and stands on a grid; a spot in a gap between two corpses' circles thinner than that is no spot at all, and
-    /// with none the dodge stood still on the corpses it was meant to leave (replayed, 2026-10-24). A corpse this close is
-    /// counted as raised: wherever in the room the baiter ends up, nothing else is.</summary>
+    /// <summary>Room left clear around the chosen drop, in yalms: the dodge cannot stand in a thinner gap between
+    /// corpses. A corpse this close is counted as raised.</summary>
     private const float DropRoom = 2f;
 
     private WPos? BestDrop(int slot, Actor actor, List<Actor> corpses, float radius)
@@ -169,9 +162,7 @@ sealed class DeathDriveBait(ModuleBase module) : Components.BaitAwayIcon(module,
     }
 }
 
-// All three Mindjacks recorded so far were Forward March or About Face, which BMR's version (and this one, until
-// 2026-10-24) did not list, so no walk was ever aimed: Korha marched 18.7y off the east edge into the bleeding
-// wall at 211 HP and died five seconds later.
+// BossmodReborn's version does not list Forward March or About Face, so its march runs into the bleeding wall.
 sealed class Mindjack(ModuleBase module) : Components.StatusDrivenForcedMarch(module, 3.0f, (uint)SID.ForwardMarch, (uint)SID.AboutFace, (uint)SID.LeftFace, (uint)SID.RightFace);
 
 sealed class VoidmancerPieceStates : StateMachineBuilder
@@ -193,9 +184,7 @@ public sealed class VoidmancerPiece(WorldState ws, Actor primary) : ModuleBase(w
 
     public override bool ShouldPrioritizeAllEnemies => true;
 
-    // Living zombies before the boss. Each zombie hit stacks Wits End and twelve stacks confuse; with no healing, their
-    // chip damage is what killed Korha on 2026-10-24. A zombie has 1,344 HP to the boss's 16,010, and its corpse stays
-    // down unless a Death Drive lands on it (see DeathDriveBait).
+    // Living zombies before the boss: each zombie hit stacks Wits End, and twelve stacks confuse.
     protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         foreach (var e in hints.PotentialTargets)

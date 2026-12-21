@@ -4,18 +4,9 @@ namespace Minerva;
 public abstract partial class StateMachineBuilder
 {
     /// <summary>
-    /// One state of a fight's timeline: BossmodReborn's <c>StateMachine.State</c> and its builder wrapper in one.
-    ///
-    /// <para>A BossmodReborn module describes a fight twice over. Its components say what each mechanic looks like;
-    /// its states lay those mechanics out in order -- this cast, then that one -- and switch components on and off as
-    /// the fight walks through them. Each state waits for something (a cast to start or end, a component's count, a
-    /// timeout), runs its exit actions, and hands over to the next, whose enter actions run.</para>
-    ///
-    /// <para>Until 2026-10-17 Minerva recorded these and ran none of them: everything a state activated was on for
-    /// the whole phase and nothing was ever switched off. That was thought the safe direction -- an idle component
-    /// draws nothing -- and it is not, for a component that remembers. Another Mount Rokkon, read against Splatoon's
-    /// presets: Gorai's cross forbidden from the pull, Moko's Oni's Claw never clearing, Unnatural Wail's targets
-    /// piling up from one cast to the next. 3,372 deactivations across 108 module files were being dropped.</para>
+    /// One state of a fight's timeline: BossmodReborn's <c>StateMachine.State</c> and its builder wrapper in one. Its
+    /// exit actions must run: a component that remembers goes wrong if left on for the whole phase (Another Mount
+    /// Rokkon's Gorai).
     /// </summary>
     public sealed class State
     {
@@ -33,8 +24,7 @@ public abstract partial class StateMachineBuilder
         public readonly uint ID;
         public readonly string Name;
 
-        /// <summary>Expected duration in seconds, as the module author declared it: what timeouts and overdue checks
-        /// measure against, and what <see cref="StateMachine.NextTransitionWithFlag"/> adds up.</summary>
+        /// <summary>Expected duration in seconds, as the module author declared it.</summary>
         public float Duration => this.Raw.Duration;
 
         /// <summary>Hint flags the module attached to this state's end (raidwide, tankbuster, knockback, downtime…).</summary>
@@ -43,27 +33,23 @@ public abstract partial class StateMachineBuilder
         /// <summary>BossmodReborn's <c>state.Raw</c>: the hooks a ported states file sets directly.</summary>
         public StateRaw Raw { get; }
 
-        /// <summary>The phase this state belongs to.</summary>
         public PhaseDef Phase { get; }
 
-        /// <summary>The states this one can hand over to; <see cref="StateRaw.Update"/> returns an index into it.
-        /// One for a plain chain, one per branch for a fork, none at the end of a chain.</summary>
+        /// <summary>The states this one can hand over to: one for a chain, one per branch for a fork, none at the end.</summary>
         public State[]? NextStates { get; internal set; }
 
         internal Action? Enter;
         internal Action? Exit;
 
-        /// <summary>Per-state hooks, mirroring BossmodReborn's <c>state.Raw</c>.</summary>
         public sealed class StateRaw(float duration)
         {
-            /// <summary>The module author's note about what this state is. Purely documentary.</summary>
+            /// <summary>The module author's note about what this state is.</summary>
             public string Comment = "";
 
             /// <summary>Expected duration in seconds.</summary>
             public float Duration = duration;
 
-            /// <summary>Given seconds since the state began, the index in <see cref="NextStates"/> to move to, or -1 to
-            /// stay. Called every frame while the state is active.</summary>
+            /// <summary>Given seconds since the state began, the index in <see cref="NextStates"/> to move to, or -1 to stay.</summary>
             public Func<float, int>? Update;
         }
 
@@ -89,8 +75,7 @@ public abstract partial class StateMachineBuilder
         public State ExecOnEnter<T>(Action<T> fn, bool condition = true) where T : ModuleComponent => this.OnEnter(this.ExecFor(fn), condition);
         public State ExecOnExit<T>(Action<T> fn, bool condition = true) where T : ModuleComponent => this.OnExit(this.ExecFor(fn), condition);
 
-        /// <summary>A fresh instance of the component when this state hands over, so the next round of the mechanic
-        /// starts from nothing (its cast counts, its targets).</summary>
+        /// <summary>A fresh instance of the component when this state hands over, so the next round starts from nothing.</summary>
         public State ResetComp<T>(bool condition = true) where T : ModuleComponent => this.OnExit(() =>
         {
             this.module.DeactivateComponent<T>();
@@ -122,17 +107,9 @@ public abstract partial class StateMachineBuilder
 }
 
 /// <summary>
-/// The running state machine: BossmodReborn's, run the way BossmodReborn runs it.
-///
-/// <para>Phases in order, each ending when its transition holds; within a phase, a walk from its initial state along
-/// whatever each state's update chooses. A phase change ends the active state (its exit actions run), runs the phase's
-/// own exit actions, and clears every component that does not ask to keep across phases
-/// (<see cref="ModuleComponent.KeepOnPhaseChange"/>), as BossmodReborn's <c>SimplePhase</c> does.</para>
-///
-/// <para>When it starts: a module whose states file declares states starts on the pull, as in BossmodReborn, so a
-/// timeline's timeouts count from the fight and not from the boss being loaded. A module with no states -- one phase
-/// that switches components on, Minerva's own modules and most small ports -- starts the moment it is built, as it
-/// always has.</para>
+/// BossmodReborn's state machine. A phase change ends the active state, runs the phase's exit actions and clears
+/// every component without <see cref="ModuleComponent.KeepOnPhaseChange"/>. A module with states starts on the
+/// pull, so its timeouts count from the fight; one without starts when it is built.
 /// </summary>
 public sealed class StateMachine(ModuleBase module)
 {
@@ -152,16 +129,12 @@ public sealed class StateMachine(ModuleBase module)
     /// <summary>When the current phase began; <c>default</c> before the machine starts.</summary>
     public DateTime PhaseEnteredAt { get; private set; }
 
-    /// <summary>Has the machine been started (<see cref="Start"/>)?</summary>
     public bool Started { get; private set; }
 
     /// <summary>The last phase's own end has held: the module says its fight is over.</summary>
     public bool Finished { get; private set; }
 
-    /// <summary>
-    /// Seconds since the current phase began, or 0 before the machine starts. Phase time, not state time: a module
-    /// uses it to hold off at the start of a phase, which no cast or state transition says.
-    /// </summary>
+    /// <summary>Seconds since the current phase began, or 0 before the machine starts.</summary>
     public float TimeSincePhaseEnter
         => this.PhaseEnteredAt == default ? 0f : (float)(module.World.CurrentTime - this.PhaseEnteredAt).TotalSeconds;
 
@@ -169,9 +142,8 @@ public sealed class StateMachine(ModuleBase module)
     public float TimeSinceTransition => (float)(module.World.CurrentTime - this.LastTransition).TotalSeconds;
 
     /// <summary>
-    /// When the next state whose ending carries <paramref name="flag"/> will end -- "when is the next raidwide",
-    /// answered off the module author's declared durations from the active state forward. <see cref="DateTime.MaxValue"/>
-    /// when it cannot say: nothing active, a fork in the way, or the end of the chain. BossmodReborn's contract exactly.
+    /// When the next state whose ending carries <paramref name="flag"/> will end, by the declared durations.
+    /// <see cref="DateTime.MaxValue"/> when it cannot say: nothing active, a fork in the way, or the end of the chain.
     /// </summary>
     public DateTime NextTransitionWithFlag(StateHint flag)
     {
@@ -187,7 +159,6 @@ public sealed class StateMachine(ModuleBase module)
         return DateTime.MaxValue;
     }
 
-    /// <summary>Enter the first phase and its initial state.</summary>
     internal void Start(IReadOnlyList<StateMachineBuilder.PhaseDef> declared)
     {
         this.phases = declared;
@@ -259,9 +230,8 @@ public sealed class StateMachine(ModuleBase module)
     }
 
     /// <summary>
-    /// What a state's ending means, mirroring BossmodReborn's <c>StateMachine.StateHint</c>. Read by
-    /// <see cref="NextTransitionWithFlag"/>; otherwise recorded, and several of these are things Minerva already
-    /// derives from components instead.
+    /// What a state's ending means: BossmodReborn's <c>StateMachine.StateHint</c>. Read only by
+    /// <see cref="NextTransitionWithFlag"/>.
     /// </summary>
     [Flags]
     public enum StateHint

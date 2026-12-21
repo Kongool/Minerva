@@ -1,4 +1,4 @@
-// Eureka Pagos, Holy Cow (NM, R7.42). Written from one pull of 28s, 2026-12-06 19:25; BossmodReborn has no Pagos fights.
+// Eureka Pagos, Holy Cow (NM, R7.42). Written from one pull; BossmodReborn has no Pagos fights.
 //  - Ancient Holy is a 29.7s cast the pull never saw the end of (it died at 28s); what it does is not known, and a
 //    circle of 40 leaves nowhere to go anyway.
 using Minerva;

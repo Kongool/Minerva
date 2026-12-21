@@ -1,13 +1,6 @@
-// Eureka Hydatos: what the cast-bar guess (AutoHints) gets wrong. Everything else in the zone is still the guess.
-//  - The Hydatos Delphyne's Fire Toss (3.0s) is cast ON a player and lands on that player wherever it has gone: 5y
-//    round it. The cast carries the spot the player stood on when it began, and the guess (and BossmodReborn's Ceto,
-//    which draws it as a plain circle) drew 5y round that spot. 2026-12-12, eleven casts on tracked toons: every
-//    target walked 5.5y to 6.6y out of the drawn circle and was hit anyway, and three times it walked into friends
-//    or they dodged the same phantom the same way -- Saar, Grakur and Rosa died 2.3y to 3.1y from Korha, Miso'rry
-//    3.4y. Nearest miss 7.0y from the target. It took 33,000 to 45,000 off toons with 31,000 to 34,000 HP (strangers
-//    2,000 to 9,000 mostly; Korha 16,000 to 22,000).
-//    So: nothing for the target, who cannot get away from it and should not drag it about; for everyone else 6y
-//    round the target, where it is now.
+// Eureka Hydatos: the casts the cast-bar guess gets wrong.
+// The Hydatos Delphyne's Fire Toss lands on its target wherever the target has gone, not on the spot the cast carries.
+// Nothing is drawn for the target; everyone else keeps 6y from where the target is now.
 using System;
 using System.Collections.Generic;
 using Minerva;

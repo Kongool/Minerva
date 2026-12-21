@@ -15,8 +15,7 @@ public enum DodgeReason : byte
     Positional = 3,
     /// <summary>Wanted to move and found nowhere reachable and safe in time.</summary>
     NoSafeSpot = 4,
-    /// <summary>Standing on ground that will fire, with time still to spare: stepping off it now, while the
-    /// step is short, rather than at the last second when the way out may be through another telegraph.</summary>
+    /// <summary>Standing on ground that will fire, with time to spare: stepping off it while the step is short.</summary>
     Clearing = 5,
     /// <summary>Safe where it stands, but not where the module asked it to stand: taking up an assigned spot.</summary>
     Positioning = 6,
@@ -52,11 +51,9 @@ public enum DodgeBlocker : byte
 }
 
 /// <summary>
-/// A walk the mover reports running but that does not move the character. Soaking Wet (Astrologian, the roommate's box),
-/// 2026-10-04: 54 seconds stood at one spot while Minerva walked her for uptime, the navmesh saying the walk was under way
-/// the whole time. Steering zeroes the cast budget, and Daedalus counts a running navmesh walk as moving, so she cast
-/// nothing ("Holding: mechanic imminent"). After <see cref="NoProgressSeconds"/> without <see cref="ProgressYalms"/> of
-/// progress, walks for uptime and positionals stand down for <see cref="StandDownSeconds"/>; danger still moves.
+/// A walk the mover reports running but that does not move the character, which leaves it casting nothing. After
+/// <see cref="NoProgressSeconds"/> without <see cref="ProgressYalms"/> of progress, walks for uptime and
+/// positionals stand down for <see cref="StandDownSeconds"/>; danger still moves.
 /// </summary>
 public sealed class StuckWalk
 {
@@ -88,26 +85,15 @@ public sealed class StuckWalk
         return true;
     }
 
-    /// <summary>Call off the stand-down just begun: the walk gets another way there (<see cref="MeshWalk.Replan"/>).
-    /// Progress is still timed from now, so a way that does not move the character either stands down in turn.</summary>
+    /// <summary>Call off the stand-down just begun: the walk gets another way there (<see cref="MeshWalk.Replan"/>).</summary>
     public void Resume() => this.until = default;
 }
 
 /// <summary>
-/// A dodge the mover reports running but that does not move the character: there is a wall in the way, and nothing on
-/// Minerva's side knows about walls outside an arena. <see cref="StuckWalk"/> stands uptime walks down and lets danger
-/// move; this is the danger half. Pilgrim's Traverse floor 91, 2026-11-24: Korha ran from Invoked Dreamer's Endless
-/// Nightmare (an 18y circle), stopped at 17.5y against the room's wall and stood there 1.6s with the dodge steering at a
-/// point a yalm and a half behind it. Hit for 226,000, then for 263,000 by a line cast down the same spot.
-/// <para>After <see cref="NoProgressSeconds"/> and <see cref="NoProgressFrames"/> frames without
-/// <see cref="ProgressYalms"/> of progress the heading is blocked: a slab of ground that cannot be walked, square to the
-/// heading, <see cref="SlabHalfWidth"/> to either side and <see cref="SlabDepth"/> deep, kept for
-/// <see cref="BlockSeconds"/>. A wall is straight where one meets it, so the next solve looks along it or back the way
-/// it came; a shallow or narrow block is stepped over to a spot that is still behind the wall. The slab begins
-/// <see cref="GapYalms"/> in front of the character, which is never inside it.</para>
-/// <para>Only a dodge that was moving counts: <see cref="MinWalkYalms"/> walked on it before it stopped. A character
-/// that has not moved at all may be held by something this cannot see (a root, an animation, sinking sand), and
-/// walling it in would trap it once it could move.</para>
+/// A dodge that does not move the character: a wall Minerva does not know about (Pilgrim's Traverse floor 91).
+/// After <see cref="NoProgressSeconds"/> and <see cref="NoProgressFrames"/> frames without progress the heading is
+/// blocked by a slab of unwalkable ground, kept for <see cref="BlockSeconds"/>. Only a dodge that had walked
+/// <see cref="MinWalkYalms"/> counts: a character that never moved may be rooted, and a slab would trap it.
 /// </summary>
 public sealed class StuckDodge
 {
@@ -136,18 +122,14 @@ public sealed class StuckDodge
     public int Count => this.blocks.Count;
 
     /// <summary>
-    /// True on a frame the dodge has gone <see cref="NoProgressSeconds"/> without moving the character, whether or not
-    /// that makes a block. One that never moved on this dodge may be held by the fight -- or pressed against a rock it
-    /// met on an earlier walk (Grakur beside Ovni, 2026-12-20: an uptime walk left him against it, and the dodge from
-    /// Concussive Oscillation steered into it for all five seconds of the cast). No block is made for that, but the
-    /// navmesh can be asked for its own way out (<see cref="MeshEscape.Replan"/>).
+    /// True on a frame the dodge has gone <see cref="NoProgressSeconds"/> without moving the character, whether or
+    /// not that makes a block: the navmesh can then be asked for its own way out (<see cref="MeshEscape.Replan"/>).
     /// </summary>
     public bool Stalled { get; private set; }
 
     /// <summary>
-    /// Note this frame. <paramref name="dodging"/>: a steer away from danger went out through a mover that reports it is
-    /// driving, and nothing is holding the character. <paramref name="steer"/>: where that steer points. True on the
-    /// frame a heading is blocked.
+    /// Note this frame. <paramref name="dodging"/>: a steer away from danger went out through a mover that reports
+    /// it is driving, and nothing is holding the character. True on the frame a heading is blocked.
     /// </summary>
     public bool Observe(bool dodging, WPos position, WPos steer, DateTime now)
     {
@@ -221,12 +203,8 @@ public sealed class StuckDodge
 }
 
 /// <summary>
-/// The last moments of a gaze, when no walk may run: a step turns the character along its walk, and no facing survives
-/// that. BossmodReborn's AI stops for half a second.
-/// <para>The countdown is NaN when no gaze is coming, and every comparison with NaN is false: the quest battle walk
-/// asked "more than <see cref="Seconds"/> to go?", got false with no gaze anywhere, and never ran. Solo duty scripts
-/// planned their route and stood still from their first commit until 2026-10-04 (The Oracle of Light, newtoon1 and
-/// newtoon2). Ask this instead.</para>
+/// The last moments of a gaze, when no walk may run: a step turns the character along its walk. Ask this rather
+/// than comparing the countdown, which is NaN when no gaze is coming.
 /// </summary>
 public static class GazeHold
 {
@@ -236,12 +214,9 @@ public static class GazeHold
 }
 
 /// <summary>
-/// The last half-yalm of a walk. The followers call a point reached half a yalm short of it (Ariadne's steer stops there,
-/// and our own hook did), which is harmless when the spot has a yalm of clearance and not when it is a gap thinner than
-/// that. Elm Gigas, Saar 2026-10-11: sent to a cell in a 0.8y gap between two Inspirited Crosswinds arms, he stopped
-/// 0.5y short of it, 0.1y inside one arm, and stood there for 3.8 seconds with the dodge asking for a move the follower
-/// would not make; the arm hit him. While that close the steer is aimed a yalm on through the point, so the follower
-/// keeps walking, until the character is within <see cref="Reached"/> of it.
+/// The last half-yalm of a walk. A follower calls a point reached half a yalm short of it, too far in a gap
+/// thinner than that (Elm Gigas: 0.8y between two Inspirited Crosswinds arms). So while that close the steer is
+/// aimed a yalm on through the point, until the character is within <see cref="Reached"/> of it.
 /// </summary>
 public static class FinalApproach
 {
@@ -260,8 +235,7 @@ public static class FinalApproach
     }
 }
 
-/// <summary>Which mover a steer went through. Mirrors the plugin's movement controller so a log can say
-/// whether a steer had anything under it.</summary>
+/// <summary>Which mover a steer went through.</summary>
 public enum Mover : byte
 {
     None = 0,
@@ -271,20 +245,17 @@ public enum Mover : byte
     NavSteer = 2,
     /// <summary>The navmesh plugin walking a handed-over path.</summary>
     NavPath = 3,
-    /// <summary>The navmesh plugin walking a route with heights: a quest battle's, or the mesh's way round a wall
-    /// (<see cref="MeshWalk"/>).</summary>
+    /// <summary>The navmesh plugin walking a route with heights: a quest battle's, or the mesh's way round a wall.</summary>
     NavTravel = 4,
 }
 
 /// <summary>
 /// When a dodge needs Sprint: the way out is longer than walking covers before the ground under the character fires.
-/// Eale's Arresting Gaze, 2026-10-03: Rosa's way out of the cone was 18.4y with 2.9s left, walking covers 17.4y, and she
-/// was paralysed a yalm and a half short. Sprint (+30%) covers about 22y. She did sprint -- half a second before the hit.
+/// Eale's Arresting Gaze: the way out of the cone is 18.4y with 2.9s left; walking covers 17.4y, Sprint (+30%) about 22y.
 /// </summary>
 public static class DodgeSprint
 {
-    /// <summary>Ask once the walk needs more than this share of the time left: a walk that just fits has no room for a
-    /// late start, a bend in the route or a cast it waits on.</summary>
+    /// <summary>Ask once the walk needs more than this share of the time left.</summary>
     public const float Slack = 0.85f;
 
     /// <summary>Only for ground firing within this many seconds; further off, walking still has time to work.</summary>
@@ -297,10 +268,8 @@ public static class DodgeSprint
     public const double HoldSeconds = 2d;
 
     /// <summary>
-    /// Whether to ask this frame. <see cref="Wanted"/> is a threshold the walk itself crosses back over: a step later the
-    /// way out is a step shorter and the ask is gone, so it stood for one frame, and a caster mid-cast or a GCD's
-    /// animation lock let that frame pass. Daedalus pressed Sprint for it twice in a day of asks (2026-10-04). Once
-    /// asked, it holds for <see cref="HoldSeconds"/> while the dodge is under way, and lets go as soon as it is not.
+    /// Whether to ask this frame. Once wanted, the ask holds for <see cref="HoldSeconds"/> while the dodge is under
+    /// way: a step later the walk is back under the threshold, and one frame is too short to act on.
     /// </summary>
     public static bool Holds(bool wantedNow, bool dodging, DateTime now, ref DateTime askedUntil)
     {
@@ -331,28 +300,16 @@ public static class DodgeSprint
 }
 
 /// <summary>
-/// Whose route the navmesh follower is walking. Ariadne has one follower and no notion of an owner: a steer or a path
-/// from anyone replaces whatever it held, and <c>ariadne.PathIsRunning</c> stays up either way. Holminster Switch,
-/// 2026-10-02: Theseus sent a wall-to-wall walk to the next pack, Minerva's uptime steer replaced it every tick, and the
-/// tank stood on the first pack for 22 seconds while Theseus believed its walk was under way.
+/// Whose route the navmesh follower is walking. Ariadne has one follower and no notion of an owner: a steer or a
+/// path from anyone replaces whatever it held, and <c>ariadne.PathIsRunning</c> stays up either way.
 /// </summary>
 public static class FollowerOwnership
 {
     /// <summary>
-    /// Does the follower still hold what Minerva last gave it? <paramref name="followerSteering"/> and
-    /// <paramref name="followerWaypoints"/> are what the backend reports, null where it cannot say (vnavmesh has no
-    /// steer); then the answer is the old one, "ours if we issued something".
-    /// <list type="bullet">
-    /// <item>A steer is ours while the follower is steering: nobody else uses Ariadne's SteerTo.</item>
-    /// <item>A path is ours while the follower is not steering and holds no more waypoints than we handed it: a follower
-    /// only ever consumes them, so more means someone else's path replaced ours.</item>
-    /// </list>
-    /// <para>The count alone cannot tell a path of the same size or smaller from ours. Saar, Eureka Pyros 2026-12-07
-    /// (Flauros): two corners handed over to walk out of Wild Charge, replaced by Charon's two-waypoint walk to the
-    /// party leader; counted as ours, never handed over again, and the leader's walk took Saar back across the lane
-    /// twice. So where the follower says how far its path still runs (<paramref name="followerRemaining"/>, Ariadne's
-    /// <c>Path.RemainingDistance</c>), that must be the length left on ours (<paramref name="ownRemaining"/>, from
-    /// <see cref="Remaining"/>) to within <see cref="RemainingSlackYalms"/>.</para>
+    /// Does the follower still hold what Minerva last gave it? The follower arguments are null where the backend
+    /// cannot say; then it is ours if we issued something. A steer is ours while the follower is steering; a path
+    /// while it holds no more waypoints than we handed it and, where it reports its remaining length, that matches
+    /// ours (<see cref="Remaining"/>) to within <see cref="RemainingSlackYalms"/>.
     /// </summary>
     public static bool Owns(Mover mode, bool issued, bool? followerSteering, int? followerWaypoints, int issuedWaypoints,
         float? followerRemaining = null, float? ownRemaining = null)
@@ -364,15 +321,13 @@ public static class FollowerOwnership
             _ => false,
         };
 
-    /// <summary>Both lengths are measured from the same position in the same frame, so they agree to rounding; the
-    /// slack is for a follower that drops a waypoint between the two questions.</summary>
+    /// <summary>Slack for a follower that drops a waypoint between the two questions.</summary>
     public const float RemainingSlackYalms = 0.75f;
 
     /// <summary>
-    /// The length left on the path Minerva handed over, measured as the follower measures its own: from the character
-    /// to the first waypoint still held, then along the rest. <paramref name="held"/> is how many waypoints the
-    /// follower reports; it only ever consumes them from the front. Null when that says nothing (none held, or more
-    /// than were handed over).
+    /// The length left on the path Minerva handed over, as the follower measures its own: from the character to the
+    /// first waypoint still held, then along the rest. Null when <paramref name="held"/>, the follower's waypoint
+    /// count, says nothing (none held, or more than were handed over).
     /// </summary>
     public static float? Remaining(System.Numerics.Vector3 at, System.Collections.Generic.IReadOnlyList<System.Numerics.Vector3>? issued, int? held)
     {
@@ -390,17 +345,15 @@ public static class FollowerOwnership
 }
 
 /// <summary>
-/// What the dodge decided at one moment of a fight, in the shape a person asks about afterwards: did it
-/// want to move, to where, why, and what stopped it. Recorded into the replay beside the world (see
-/// <see cref="OpDodgeDecision"/>) so a hit taken can be explained from the log rather than from memory.
+/// What the dodge decided at one moment: did it want to move, to where, why, and what stopped it. Recorded into
+/// the replay (<see cref="OpDodgeDecision"/>) so a hit taken can be explained from the log.
 /// </summary>
 public readonly record struct DodgeDecision(bool NeedToMove, bool Found, WPos Target, DodgeReason Reason, DodgeBlocker Blocker, bool Steering)
 {
     /// <summary>True once a recorded decision has been applied; the default is "nothing known yet".</summary>
     public bool Known { get; init; }
 
-    /// <summary>The escape is longer than walking covers in the time left, so Minerva asked for Sprint
-    /// (<see cref="DodgeSprint"/>, published as <c>Minerva.Hints.WantSprint</c>).</summary>
+    /// <summary>Minerva asked for Sprint (<see cref="DodgeSprint"/>, published as <c>Minerva.Hints.WantSprint</c>).</summary>
     public bool Sprint { get; init; }
 
     /// <summary>A gaze was up: the hints carried forbidden directions this frame.</summary>
@@ -415,31 +368,24 @@ public readonly record struct DodgeDecision(bool NeedToMove, bool Found, WPos Ta
     /// <summary>The mover reported it was actually driving. A steer with this false never became motion.</summary>
     public bool MoverBusy { get; init; }
 
-    /// <summary>The mover fields were recorded (logs before 2026-09-05 evening have none).</summary>
+    /// <summary>The mover fields were recorded (older logs have none).</summary>
     public bool MoverKnown { get; init; }
 
-    /// <summary>The enemy the walk back to uptime was aimed at this frame (0 = none). This is what tells a replay
-    /// whether the character was being walked to the add or back to the boss.</summary>
+    /// <summary>The enemy the walk back to uptime was aimed at this frame (0 = none).</summary>
     public ulong UptimeTargetID { get; init; }
 
     /// <summary>The uptime target was recorded (logs before recorder revision 3 have none).</summary>
     public bool UptimeTargetKnown { get; init; }
 
-    /// <summary>
-    /// The navmesh follower was walking a path Minerva did not hand it: another plugin had the feet. Recorded so a
-    /// walk the dodge never ordered can be put down to the follower or ruled out (Korha, Provenance Watcher
-    /// 2026-12-12: 21y into a cone while the decision read "no need to move", and nothing on record said who drove).
-    /// </summary>
+    /// <summary>The navmesh follower was walking a path Minerva did not hand it: another plugin had the feet.</summary>
     public bool ForeignPath { get; init; }
 
-    /// <summary>Yalms that path had left when it was first seen; 0 when the follower could not say. Held for as
-    /// long as the path runs, so it does not write a line a frame.</summary>
+    /// <summary>Yalms that path had left when it was first seen; 0 when the follower could not say.</summary>
     public float ForeignRemaining { get; init; }
 
     /// <summary>
     /// The steer Minerva handed the follower last tick was gone when this tick came to renew it, with the character
-    /// not yet there: something stopped it or put a path in its place between two ticks. <see cref="MoverBusy"/>
-    /// cannot show this, being read just after the steer is renewed. Held a second so it does not flicker.
+    /// not yet there. Held a second so it does not flicker.
     /// </summary>
     public bool FollowerTaken { get; init; }
 
@@ -486,10 +432,8 @@ public readonly record struct DodgeDecision(bool NeedToMove, bool Found, WPos Ta
         : this.ForeignRemaining > 0f ? string.Create(CultureInfo.InvariantCulture, $" -- another plugin's path in the navmesh ({this.ForeignRemaining:0}y left when seen)")
         : " -- another plugin's path in the navmesh";
 
-    /// <summary>
-    /// The answer to "why did I eat that", given whether the module had drawn anything for the hit and how
-    /// far the chosen spot was. Each branch names the one thing to change.
-    /// </summary>
+    /// <summary>The answer to "why did I eat that", given whether the module had drawn anything for the hit and how
+    /// far the chosen spot was.</summary>
     public string Explain(bool drawn, float distanceToTarget)
     {
         var dist = distanceToTarget.ToString("0.0", CultureInfo.InvariantCulture);
@@ -516,8 +460,7 @@ public readonly record struct DodgeDecision(bool NeedToMove, bool Found, WPos Ta
             DodgeBlocker.Incapacitated => $"a safe spot {dist}y away was found, but you were stunned, asleep or bound: no dodge could move you, and nothing here was a dodge failure. The mechanic to answer is whatever applied it.",
             DodgeBlocker.RunnerPath => $"a spot {dist}y away was wanted, but a duty runner was walking its own route and the ground was not yet judged lethal, so Minerva left the feet to it.",
             DodgeBlocker.Stuck => $"a spot {dist}y away was wanted, but the last walk had not moved the character, so walks for uptime were standing down: look at what is holding the feet (navmesh, another plugin).",
-            // walking for uptime or a positional means the destination was judged clear, so a hit there is a zone
-            // the module never drew (Web of Terror, 2026-09-05: back toward the boss into an undrawn funnel lane)
+            // a walk for uptime or a positional goes to ground judged clear, so a hit there is a zone the module never drew
             DodgeBlocker.None when this.Steering && this.Reason == DodgeReason.Clearing
                 => $"Minerva was stepping off ground that was going to fire, to a spot {dist}y away, and something landed on the way: the zone that caught you resolved sooner than the one being cleared.",
             DodgeBlocker.None when this.Steering && this.Reason is DodgeReason.Uptime or DodgeReason.Positional or DodgeReason.Positioning or DodgeReason.Travel
@@ -530,10 +473,8 @@ public readonly record struct DodgeDecision(bool NeedToMove, bool Found, WPos Ta
     }
 }
 
-/// <summary>
-/// The dodge decision as a replay op: recorded when it changes, so the log carries what Minerva chose
-/// beside what the world did. Applying it sets <see cref="WorldState.LastDodge"/> and nothing else.
-/// </summary>
+/// <summary>The dodge decision as a replay op, recorded when it changes. Applying it sets
+/// <see cref="WorldState.LastDodge"/> and nothing else.</summary>
 public sealed class OpDodgeDecision(DodgeDecision value) : WorldState.Operation
 {
     public readonly DodgeDecision Value = value;
@@ -549,8 +490,7 @@ public sealed class OpDodgeDecision(DodgeDecision value) : WorldState.Operation
             .Emit((uint)this.Value.Mover).Emit(this.Value.MoverBusy).Emit(this.Value.UptimeTargetID, "X").Emit(this.Value.ForeignRemaining);
     }
 
-    /// <summary>The parser's half of <see cref="Write"/>. The mover fields are trailing and optional, so
-    /// a log written before they existed still reads.</summary>
+    /// <summary>The fields from the mover on are trailing and optional, so a log written before they existed still reads.</summary>
     public static OpDodgeDecision Read(OpTokenReader r)
     {
         var flags = r.NextU32();

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -58,16 +57,13 @@ sealed class ShiningShot : Components.SimpleAOEs
     }
 }
 
-// Three pushes 2.6s apart, each 21y from its caster. The push starts 0.48-0.52s after its cast ends (10 pushes, Korha's
-// and Saar's, 2026-11-22), from wherever the player is by then, but the base list lets the caster go when the cast ends.
-// In that half second the dodge set off for the next push's spot, 2.5-3.8y further from the caster, and the push
-// carried the toon that much further: past the floor's edge on 7 of those 10, and into the damage beyond it (about
-// 18.3 from the centre, some 45k a time) on 3, with all four toons hit in the second set. The guard now holds until the push starts.
+// The push starts about 0.5s after its cast ends (measured), from wherever the player is by then, so the guard
+// holds until the push starts.
 [SkipLocalsInit]
 sealed class SaltwaterShot(ModuleBase module) : Components.SimpleKnockbacks(module, (uint)AID.SaltwaterShot, 21f)
 {
     private const double PushStartsAfterSeconds = 0.5d;
-    // just past the latest push seen (0.52s): held any longer, the guard is still up mid-push and calls the landing danger
+    // just past the latest push seen (0.52s): any longer and the guard is still up mid-push
     private const double HoldAfterCastSeconds = 0.55d;
     private (WPos Origin, DateTime Push, DateTime Until)? held;
 

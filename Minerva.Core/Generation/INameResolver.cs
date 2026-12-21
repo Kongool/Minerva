@@ -1,11 +1,6 @@
 namespace Minerva.Generation;
 
-/// <summary>
-/// Resolves action/object ids to human names from game data, so the generator can emit readable
-/// enum members (<c>PunutiyPress = 36492</c>) instead of numeric placeholders. Like
-/// <see cref="IShapeResolver"/>, this is the seam between game-data lookups (plugin) and the
-/// game-free generator (core). Names are sanitized to valid C# identifiers by the generator.
-/// </summary>
+/// <summary>Resolves action and object ids to names from game data, so the generator emits readable enum members.</summary>
 public interface INameResolver
 {
     /// <summary>Display name for an action id, or null if unknown.</summary>

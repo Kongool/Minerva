@@ -4,14 +4,8 @@ using Dalamud.Bindings.ImGui;
 namespace Minerva.Windows;
 
 /// <summary>
-/// The Aegis palette: basalt ground, travertine text, bronze accent, Tyrian purple for what is selected.
-/// <para>The colours are chosen around a constraint rather than a mood. The radar's own colours are a
-/// language — red means this will hurt you, green means stand here — so the chrome may not use red or
-/// green for anything, or the eye is pulled to the furniture instead of the mechanic. That rules out the
-/// two obvious Roman choices (legion vermilion, bronze verdigris) and leaves the two that sit furthest
-/// from the signals in hue: bronze, and the purple Rome reserved for people who mattered. Here it is
-/// reserved for the one row that is currently selected.</para>
-/// <para>Neutrals are warm rather than grey — a true grey beside bronze reads as unconsidered.</para>
+/// The Aegis palette. The radar uses red and green as signals, so the chrome uses neither: bronze for accent,
+/// Tyrian purple for what is selected.
 /// </summary>
 public static class AegisTheme
 {
@@ -32,9 +26,8 @@ public static class AegisTheme
     private static Vector4 Alpha(Vector4 c, float a) => new(c.X, c.Y, c.Z, a);
 
     /// <summary>
-    /// Apply the palette for one window. Returns the counts to hand back to <see cref="Pop"/> — ImGui's
-    /// colour and variable stacks are global, so every push has to be balanced or the next window inherits
-    /// a palette it never asked for.
+    /// Apply the palette for one window. Hand the counts back to <see cref="Pop"/>: ImGui's style stacks are global,
+    /// so an unbalanced push leaks into the next window.
     /// </summary>
     public static (int Colors, int Vars) Push()
     {
@@ -93,7 +86,6 @@ public static class AegisTheme
             ++v;
         }
 
-        // carved rather than moulded: a small radius and a real border suit stone better than soft cards
         Var(ImGuiStyleVar.FrameRounding, 2f);
         Var(ImGuiStyleVar.GrabRounding, 2f);
         Var(ImGuiStyleVar.WindowBorderSize, 1f);

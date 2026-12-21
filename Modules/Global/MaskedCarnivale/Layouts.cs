@@ -1,13 +1,7 @@
 namespace Minerva.Global.MaskedCarnivale;
 
 /// <summary>
-/// The handful of arena shapes every Masked Carnivale stage is fought in, ported from BossmodReborn
-/// (BSD-3; see THIRD-PARTY-NOTICES.txt). The Carnivale reuses one room with a few furniture layouts, so
-/// 50-odd stage modules share these rather than each declaring its own bounds.
-///
-/// <para>BMR's two <c>*Blockers</c> fields are omitted: they are <c>RelSimplifiedComplexPolygon</c> values
-/// produced by its polygon clipper, which Minerva does not have. Three stage files use them and stay
-/// staged; the other 113 references across the Carnivale are to the three simple members below.</para>
+/// Arena shapes shared by the Masked Carnivale stages, ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public static class Layouts
 {
@@ -34,9 +28,7 @@ public static class Layouts
     public static readonly ArenaBoundsCustom Layout2Corners = new(circleBig, walls, AdjustForHitboxInwards: true);
     public static readonly ArenaBoundsCustom LayoutBigQuad = new(circleBig, bigQuad, AdjustForHitboxInwards: true);
 
-    // The same two arenas as line-of-sight blockers rather than as bounds: a stage where the pillars break
-    // sight needs the polygon, not the walkable region, and it is built from the ADJUSTED circle so the
-    // blocker geometry lines up with the bounds the player is actually confined to.
+    // Line-of-sight blockers, built from the adjusted circle so they line up with the walkable bounds.
     public static readonly RelSimplifiedComplexPolygon Layout2CornersBlockers = PolygonClipper.GetCombinedPolygon(ArenaCenter, circleBigAdj, walls);
     public static readonly RelSimplifiedComplexPolygon LayoutBigQuadBlockers = PolygonClipper.GetCombinedPolygon(ArenaCenter, circleBigAdj, bigQuad);
     public static readonly ArenaBoundsCustom CircleSmall = new([new Polygon(ArenaCenter, 16.01379f, 32)]);

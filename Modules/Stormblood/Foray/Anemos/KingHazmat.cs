@@ -1,5 +1,5 @@
-// Eureka Anemos, King Hazmat (NM, R3.75). Written from two pulls of 98s and 12s, 2026-11-17 20:05 and 20:08; BossmodReborn has no Anemos fights.
-//  - Scalding Scolding: a cone at its target, 48,473 on the one player it hit. The sheet has no angle for it and nobody
+// Eureka Anemos, King Hazmat (NM, R3.75). Written from two pulls; BossmodReborn has no Anemos fights.
+//  - Scalding Scolding: a cone at its target. The sheet has no angle for it and nobody
 //    of ours stood near, so it is drawn at 120 degrees until a miss says less.
 //  - Self-destruct: the Duds that Bombshell Drop leaves; the sheet's circle of 8, which hit nobody of ours.
 using Minerva;

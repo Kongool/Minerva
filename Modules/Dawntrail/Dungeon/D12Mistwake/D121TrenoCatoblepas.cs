@@ -1,14 +1,5 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py.
-//
-// Replaces Minerva's earlier recording-derived draft of this fight (Modules/Dawntrail/Dungeon/TrenoCatoblepas/),
-// which predated BMR having a module for it. Facts carried over from that draft, verified against a recording:
-//   - Dawntrail dungeon CFC 1064, zone 1314. Boss 'Treno Catoblepas' 0x4841, single instance, 12.2M HP,
-//     NameID 14270 — a lightning/petrify beast.
-//   - Trust NPC casts are NOT player dangers: a Duty Support recording of this fight yields ~17 ally casts from
-//     Y'shtola / Alisaie / Thancred's Avatars (Jolt III, Verstone, Verthunder II, the *OfTheSeventhDawn spells).
-//     "Ignore other players" filters real players but not Trust NPCs, so extractor drafts of this duty need them
-//     stripped by hand.
-//   - OIDs 0x4851/0x4842/0x4843 are add mobs (188K HP, multiple instances), not voidzone puddles.
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+// OIDs 0x4851, 0x4842 and 0x4843 are adds, not voidzone puddles.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -112,10 +103,7 @@ sealed class ArenaChanges(ModuleBase module) : ModuleComponent(module)
 }
 
 [SkipLocalsInit]
-// blockersImpassable: the rocks are real collision, not decoration. BossmodReborn leaves this false, but
-// across nine recordings and ~20,000 player position samples not one sample falls inside a live rock --
-// only inside ground where a rock had already crumbled. Declaring it lets the dodge route around them
-// instead of steering through the very thing whose shadow it is heading for.
+// blockersImpassable: the rocks are real collision (measured); BossmodReborn leaves this false.
 sealed class BedevilingLight(ModuleBase module) : Components.CastLineOfSightAOE(module, (uint)AID.BedevilingLight, 30f, blockersImpassable: true)
 {
     private readonly ArenaChanges arena = module.FindComponent<ArenaChanges>()!;
@@ -190,10 +178,7 @@ sealed class RayOfLightning(ModuleBase module) : Components.LineStack(module, ic
                 hints.AddForbiddenZone(new SDCone(b.Source.Position, 100f, b.Source.AngleTo(r), Angle.Asin((2.5f + r.HitboxRadius) / (r.Position - b.Source.Position).Length())), b.Activation);
             }
 
-            // Forbidding the rock cones leaves several legal lanes, and the dodge will take whichever is
-            // nearest — which scatters the stack around the boss between pulls and can walk it into the next
-            // boulder as the field changes. Bias south so the bait lands somewhere predictable; this only
-            // scores positions, so if south is genuinely blocked the forbidden zones still win.
+            // The rock cones leave several legal lanes; bias south so the stack lands somewhere predictable.
             var southOfBoss = b.Source.Position.Z;
             hints.GoalZones.Add(p => p.Z > southOfBoss ? 1f : 0f);
         }

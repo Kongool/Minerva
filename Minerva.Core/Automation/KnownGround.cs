@@ -1,19 +1,16 @@
 ﻿namespace Minerva;
 
 /// <summary>
-/// Ground somebody has stood on, by two-yalm cell: the one fact about a floor that cannot be wrong, kept so
-/// the floor probe (a downward raycast) is overruled where it contradicts it. Eureka Orthos, 2026-09-06:
-/// the probe rejected a dodge target three yalms from the player on every frame for six seconds, on a flat
-/// floor the whole party had just walked, and the character stood in a Nerve Gas cone instead.
+/// Ground somebody has stood on, by two-yalm cell, kept to overrule the floor probe (a downward raycast), which
+/// can reject a flat floor the whole party has just walked (Eureka Orthos).
 /// </summary>
 public sealed class KnownGround
 {
     public const float Cell = 2f;
 
     /// <summary>
-    /// The cap only bounds memory, about 40 bytes a cell (10 MB here). 32,768 filled in about 70 minutes of one Occult
-    /// Crescent visit (2026-11-15), every player and enemy in sight observed every frame; eight times that outlasts an
-    /// evening, and if it does fill, <see cref="Observe"/> starts over rather than stop learning.
+    /// The cap only bounds memory, about 40 bytes a cell. 32,768 fill in about 70 minutes of one Occult Crescent
+    /// visit; eight times that outlasts an evening.
     /// </summary>
     public const int MaxCells = 262144;
 
@@ -24,10 +21,8 @@ public sealed class KnownGround
     public void Reset() => this.cells.Clear();
 
     /// <summary>
-    /// Full, the ground starts over from where everyone stands now. It used to stop learning instead, and in one long
-    /// visit to an open zone everything not stood on before the cap stayed solid. Occult Crescent, 2026-11-15: about an
-    /// hour in (after Eye to Eye), the ground under every toon read as wall outside a fight, and the dodge ran them
-    /// about looking for the floor; with a module loaded its own arena replaces this, so fights were fine.
+    /// Full, the ground starts over: were it to stop learning, everything not yet stood on would read as wall for
+    /// the rest of a long visit to an open zone (Occult Crescent).
     /// </summary>
     public void Observe(WPos p)
     {
@@ -40,10 +35,8 @@ public sealed class KnownGround
     public bool Contains(WPos p) => this.cells.Contains(Key(p));
 
     /// <summary>
-    /// Has anyone stood in this cell or one touching it? The looser test, for deciding where the dodge may
-    /// send someone rather than whether a single point is solid: the edge of the ground people have walked
-    /// is still ground, and insisting on an exact cell would pin the character to the party's own footprints.
-    /// One cell of slack is two yalms.
+    /// Has anyone stood in this cell or one touching it? The test for where the dodge may send someone: the edge of
+    /// walked ground is still ground.
     /// </summary>
     public bool Near(WPos p)
     {

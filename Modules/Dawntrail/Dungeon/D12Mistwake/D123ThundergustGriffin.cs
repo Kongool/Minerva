@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -181,10 +180,7 @@ sealed class ElectrifyingFlight(ModuleBase module) : Components.GenericKnockback
 }
 
 [SkipLocalsInit]
-// The three Thunderbolt telegraphs. Every one starts in the same instant as a real Thunderbolt from a
-// sibling helper and resolves 1.2s earlier (recording 2026-08-20: 16 Visual1 and 10 Thunderbolt2 casts at
-// t+15.4s, 4.0s against 5.2s), so the danger the player has to move for is already drawn by Thunderbolt.
-// BossmodReborn reaches the same conclusion -- it names them Visual and draws nothing.
+// Telegraphs: each starts with a real Thunderbolt, which is the one drawn, and ends 1.2s before it.
 sealed class ThunderboltVisuals(ModuleBase module) : Components.IgnoredCasts(module,
     [(uint)AID.ThunderboltVisual1, (uint)AID.ThunderboltVisual2, (uint)AID.ThunderboltVisual3],
     "telegraph for Thunderbolt, which is drawn");

@@ -1,9 +1,7 @@
-// Eureka Pyros, Glaukopis (NM, R3.2). Written from one pull of 139s, 2026-12-10 20:16; BossmodReborn has no Pyros fights.
-//  - Each of its three attacks is followed by an Edict, on which its Daughters repeat it smaller.
-//  - Shapes are the sheet's. Rush is cast at a spot and drawn as the line it runs there (the sheet gives a length of 3).
-//  - Wilder Fire hit all 31 in reach, 12,159 at most.
-//  - Not drawn: the Daughters' own Little Rush has a 0.2s cast, and they hit single players for 999,999 with no cast
-//    bar five times in the pull, none of them ours; what earns that is not known.
+// Eureka Pyros, Glaukopis (NM). Hand-written from one pull; BossmodReborn has no Pyros fights.
+// Each attack is followed by an Edict, on which its Daughters repeat it smaller. Shapes are the sheet's.
+// Rush is drawn as the line to its spot (the sheet gives a length of 3).
+// Not covered: the Daughters' Little Rush (0.2s cast) and their uncast 999,999 hits on single players, cause unknown.
 using Minerva;
 
 namespace Minerva.Stormblood.Foray.Pyros.Glaukopis;

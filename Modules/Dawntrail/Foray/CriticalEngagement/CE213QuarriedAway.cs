@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -106,15 +105,9 @@ sealed class OccultStoneII : Components.SimpleAOEs
     }
 }
 
-// Fourfold Attack Order: each golem's 90-degree cone fires after the long cast, then three more times 7.3s apart. Before each
-// of those it turns 90 degrees clockwise, for as many waves as the blue arrow on its caster says, then holds. From
-// BossmodReborn, which kept everything in one list, keyed on counts and list order. Saar, Occult Crescent 2026-11-19 21:19:
-// the first Attack Order's arrows were applied three times (a refreshed status reads as a new one). Each copy predicted
-// the waves again, also matching its own predictions, and each cast removed one cone, so the list never emptied. The second
-// and third Attack Orders drew ten cones left from the first, at the golems' old spots and 80-160s stale, and none of their
-// own. Saar stood still in two real cones each time and died twice.
-// Now each golem is predicted once per set, a set starts clean at its first long cast, the real Acclaim cast replaces its
-// wave's prediction (which runs 1.1s early on the first wave), and a cast removes its own golem's next cone.
+// Fourfold Attack Order: each golem's 90-degree cone fires after the long cast, then three more times 7.3s apart,
+// turning 90 degrees clockwise before each for as many waves as its blue arrow says. Unlike BossmodReborn, each
+// golem is predicted once per set, and the real Acclaim cast replaces its wave's prediction.
 sealed class Acclaim(ModuleBase module) : Components.GenericAOEs(module)
 {
     private readonly List<AOEInstance> aoes = [];
@@ -133,8 +126,8 @@ sealed class Acclaim(ModuleBase module) : Components.GenericAOEs(module)
         {
             case (uint)AID.AcclaimLong when caster.OID == (uint)OID.AlabasterGolemVisual:
             {
-                // a long cast from a set long gone starts a new one. Not the Attack Order's cast: it can start in the same frame
-                // as the long casts and after them (11-01 14:30), and resetting there wiped the cones just added.
+                // a long cast from a set long gone starts a new one. Not the Attack Order's cast: it can start after
+                // the long casts, and a reset there would wipe the cones just added.
                 if (this.longs.Count > 0 && this.longs[0].Activation < World.CurrentTime.AddSeconds(-StaleSeconds))
                     this.Reset();
                 var finish = Module.CastFinishAt(spell);
@@ -227,8 +220,7 @@ sealed class Acclaim(ModuleBase module) : Components.GenericAOEs(module)
         return span[..max];
     }
 
-    // The real cast for a wave: the golem's predicted cone for that wave takes its facing and time. One not predicted (an
-    // arrow never seen) is added as cast.
+    // The real cast for a wave: the golem's predicted cone takes its facing and time; one not predicted is added as cast.
     private void Place(WPos origin, Angle rotation, DateTime finish)
     {
         var best = -1;

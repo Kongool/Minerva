@@ -1,10 +1,8 @@
 namespace Minerva.Components;
 
 /// <summary>
-/// Mechanics that require players to either hold still or keep moving (pyretic / freezing / forced-stop).
-/// Subclasses set each player's <see cref="Requirement"/> from status or cast handlers; this base shows
-/// the matching hint. Ported from BossmodReborn's StayMove (BSD-3; see THIRD-PARTY-NOTICES.txt); Minerva
-/// omits BMR's special-mode AI (it has no movement-forcing auto-dodge modes).
+/// Players must hold still or keep moving; subclasses set each player's <see cref="Requirement"/>.
+/// Ported from BossmodReborn's StayMove (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class StayMove(ModuleBase module, double maxTimeToShowHint = 1e3d) : ModuleComponent(module)
 {
@@ -46,11 +44,7 @@ public class StayMove(ModuleBase module, double maxTimeToShowHint = 1e3d) : Modu
             this.PlayerStates[slot] = default;
     }
 
-    /// <summary>
-    /// Publish the requirement as a machine-readable special mode, so consumers other than the hint text
-    /// can act on it — the auto-dodge (don't steer into a stand-still punisher) and, via the plugin's IPC,
-    /// a rotation plugin that must stop casting while "stop everything" is up.
-    /// </summary>
+    /// <summary>Publishes the requirement as a special mode for the auto-dodge and, over IPC, a rotation plugin.</summary>
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         if (slot < 0 || slot >= this.PlayerStates.Length)
@@ -67,7 +61,7 @@ public class StayMove(ModuleBase module, double maxTimeToShowHint = 1e3d) : Modu
             hints.AddSpecialMode(mode, state.Activation, state.Finish);
     }
 
-    // set a player's requirement, but only if the new priority is at least the current one
+    // only if the new priority is at least the current one
     protected void SetState(int slot, in PlayerState state)
     {
         if (slot >= 0 && slot < this.PlayerStates.Length && this.PlayerStates[slot].Priority <= state.Priority)

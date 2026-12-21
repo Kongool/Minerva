@@ -11,10 +11,8 @@ using Minerva.Replay;
 namespace Minerva.Windows;
 
 /// <summary>
-/// The main window shrunk to what can be read at a glance: is the AI on, what is it working from, what is it doing
-/// right now, and is this being recorded. Modelled on SealBreaker's mini widget, which does the same job.
-/// <para>The point is that it is small enough to leave on screen. Minimising the full window hides the state
-/// entirely, and the state is the reason the window is open at all.</para>
+/// The main window shrunk to its state, small enough to leave on screen: is the AI on, what is it working from,
+/// what is it doing, and is this being recorded.
 /// </summary>
 public sealed class MiniWindow : Window
 {
@@ -54,7 +52,6 @@ public sealed class MiniWindow : Window
 
         ImGui.Dummy(new Vector2(MinContentWidth, 0f));
 
-        // what it is working from, and whether it may act
         UiKit.Pill(cfg.AutoDodgeEnabled ? "AI On" : "AI Off",
             cfg.AutoDodgeEnabled ? UiKit.Alpha(AegisTheme.Bronze, 0.7f) : AegisTheme.Rule,
             cfg.AutoDodgeEnabled ? AegisTheme.BronzeBright : AegisTheme.TravertineDim);
@@ -77,9 +74,7 @@ public sealed class MiniWindow : Window
             this.plugin.ToggleRecording(showRecord: false);
         UiKit.Tip(recording ? "Stop recording and analyse it." : "Start recording this fight.");
 
-        // The one setting that can start a recording on its own, next to the button it arms: minimised to
-        // this window is exactly when a recording gets started or missed without anyone opening the Record
-        // page to check.
+        // The one setting that can start a recording on its own, next to the button it arms.
         ImGui.SameLine(0f, 8f);
         var auto = cfg.AutoRecordEncounters;
         if (UiKit.Toggle("Auto", auto, UiKit.Alpha(UiKit.Red, 0.18f), UiKit.Alpha(UiKit.Red, 0.7f)))
@@ -97,7 +92,6 @@ public sealed class MiniWindow : Window
         if (radar)
             this.plugin.ShowRadar();
 
-        // expand, right-aligned, as the last thing on the row
         ImGui.SameLine();
         var expandWidth = ImGui.GetFrameHeight() + 6f;
         var avail = ImGui.GetContentRegionAvail().X;
@@ -109,9 +103,7 @@ public sealed class MiniWindow : Window
             ImGui.SetTooltip("Back to the full window");
     }
 
-    /// <summary>
-    /// What the dodge is doing, in the radar's own words: the same four cases, so the two never disagree.
-    /// </summary>
+    /// <summary>What the dodge is doing, in the radar's own words, so the two never disagree.</summary>
     private (string Text, Vector4 Color) DodgeState(Configuration cfg)
     {
         if (!cfg.AutoDodgeEnabled)

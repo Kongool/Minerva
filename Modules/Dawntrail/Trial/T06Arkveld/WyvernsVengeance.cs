@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -52,13 +51,11 @@ sealed class WyvernsVengeance(ModuleBase module) : Components.Exaflare(module, 6
     }
 }
 
-// Don't think I am able to put the predicted path of the 'Laser' in, so this may have to do.
+// Not covered: the laser's predicted path.
 
-// Wyvern's Weal beam telegraphs (helpers)
 sealed class WyvernsWealAOE(ModuleBase module)
     : Components.SimpleAOEGroups(module, [(uint)AID.WyvernsWeal1, (uint)AID.WyvernsWeal4], new AOEShapeRect(60f, 3f));
 
-// Wyvern's Weal pulses (no-cast helper rects)
 sealed class WyvernsWealPulses(ModuleBase module) : Components.GenericAOEs(module)
 {
     private static readonly AOEShapeRect _shape = new(60f, 3f);
@@ -79,10 +76,7 @@ sealed class WyvernsWealPulses(ModuleBase module) : Components.GenericAOEs(modul
     }
 }
 
-// Wyvern's Weal: deterministic GTFO lane based on boss sweep cast.
-// 45046 = southeast/left sweep  → danger LEFT  → safe RIGHT
-// 45047 = north/right sweep     → danger RIGHT → safe LEFT
-// Lane extends 60y forward and 20y behind boss.
+// Wyvern's Weal: the whole side of the boss its sweep cast hits is forbidden.
 sealed class WyvernsWealIrregularCastLane(ModuleBase module) : Components.GenericAOEs(module)
 {
     private const float LenFront = 60f;
@@ -109,19 +103,16 @@ sealed class WyvernsWealIrregularCastLane(ModuleBase module) : Components.Generi
         if (caster != Module.PrimaryActor)
             return;
 
-        // Only the two sweep casts
         if (spell.Action.ID is not 45046u and not 45047u)
             return;
 
-        // 45047 = north/right sweep → danger RIGHT
-        // 45046 = southeast/left sweep → danger LEFT
+        // 45047 sweeps the right side, 45046 the left
         var dangerOnRight = spell.Action.ID == 45047u;
 
         _rotation = spell.Rotation;
         var forward = _rotation.ToDirection();
         var left = new WDir(-forward.Z, forward.X);
 
-        // asymmetric lateral extents
         var lw = dangerOnRight ? Narrow : Wide;
         var rw = dangerOnRight ? Wide : Narrow;
         var halfW = (lw + rw) * 0.5f;
@@ -133,7 +124,6 @@ sealed class WyvernsWealIrregularCastLane(ModuleBase module) : Components.Generi
         // pull the lane backward so it covers behind boss
         _origin -= forward * LenBack;
 
-        // Build matching visual + forbidden shapes
         _shape = new AOEShapeRect(LenFront, halfW, LenBack);
         _forbid = new SDRect(_origin, forward, LenFront, LenBack, halfW);
 
@@ -154,7 +144,6 @@ sealed class WyvernsWealIrregularCastLane(ModuleBase module) : Components.Generi
         if (_forbid == null || World.CurrentTime >= _until)
             return;
 
-        // Hard forbid entire lane immediately
         hints.AddForbiddenZone(_forbid, _until);
     }
 }

@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -110,20 +109,14 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
         }
     }
 
-    // Each pool by itself, with its middle. During Drain Aether the wanted colour is asked for as the pool nearest the
-    // toon: "stand in any of the five" has no clock (a walk that starts outside them all is leaving danger wherever it
-    // goes), and the solve took the pool nearest the boss. Replaying Korha's 2026-11-26 pull with the trap above
-    // fixed, the toon left the dark pool for a light one 26y off, through another on the way, and reached it 0.5s
-    // before the hit.
+    // Each pool with its middle. During Drain Aether the wanted colour is the pool nearest the toon: asked for as
+    // "any of the five", the solve takes the one nearest the boss, however far.
     private readonly List<(WPos Middle, ShapeDistance Outside)> lightPools = [];
     private readonly List<(WPos Middle, ShapeDistance Outside)> darkPools = [];
 
     /// <summary>
-    /// Pools as forbidden ground (or, <paramref name="inverted"/>, everything but the pools), answered yes or no as the
-    /// shape's own check was, but with each pool's box tried first. The shape's check walks all 115 edges of the five
-    /// pools for every point, and "everything but the pools" is asked of nearly every cell of the solve several times:
-    /// on the first pull (2026-11-26) each solve cost about 83ms while a toon lacked a buff, 280ms at worst in Drain
-    /// Aether, and 183 of Korha's 190 dropped frames were this.
+    /// Pools as forbidden ground, or everything but the pools when <paramref name="inverted"/>. Each pool's box is
+    /// tried first, because walking every pool edge for every cell of a solve is too slow.
     /// </summary>
     private sealed class Pools : SDYesNo
     {
@@ -150,10 +143,8 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
             }
         }
 
-        // A yes or no (SDYesNo), so the solve's own margin is not laid over it: the shape this replaces measured a real
-        // distance to the pool's edge, and at a margin of a yalm the ragged 3-4y pools had next to no ground left in
-        // them (Saar's client runs at 1.0). Standing in a pool means half a yalm inside its edge instead: a mover stops
-        // a little short of where it is sent.
+        // A yes or no, so the solve's margin is not laid over the ragged 3-4y pools, which would leave no ground in
+        // them. Standing in a pool means half a yalm inside its edge.
         public override float Distance(WPos p)
             => this.inverted ? (this.Clearance(p, true) >= InsideYalms ? 1f : -1f) : (this.Inside(p) ? -1f : 1f);
 
@@ -177,8 +168,7 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
 
         private const float InsideYalms = 0.5f;
 
-        /// <summary>How far outside every pool a point is, in yalms, 0 inside one; or, <paramref name="within"/>, how far
-        /// inside a pool it is, 0 outside them all.</summary>
+        /// <summary>Yalms outside every pool, 0 inside one; with <paramref name="within"/>, yalms inside a pool, 0 outside.</summary>
         public float Clearance(WPos p, bool within = false)
         {
             if (this.Inside(p) != within)
@@ -232,14 +222,9 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
         }
     }
 
-    // Not BMR, which sends an unbuffed toon to the fuller boss's colour and everyone there once the gap passes 25%, so
-    // the whole party piled onto one boss and seesawed (the Final Verse kill, 2026-11-26: all four dark, then all four
-    // light; the gap ran from -26% to +9% and the Eater waited at 1 HP for 35s). The party is split instead: damage
-    // dealers first, then tanks, then healers, each in id order, take light and dark in turn, so every client gives
-    // the same answer with nothing to configure. When the gap reaches SkewOn percent of Grief's HP everyone takes the
-    // fuller boss's colour until it is back under SkewOff. A colour held is a boss attacked: the other boss stays
-    // forbidden for that toon (the subclasses' priorities), so Daedalus's own Split mode must be off in these duties
-    // or it fights that forbid every frame.
+    // Not BMR, which piles the whole party onto the fuller boss's colour. The party is split by role, then id, taking
+    // light and dark in turn, so every client agrees; at a gap of SkewOn percent everyone takes the fuller boss's
+    // colour until SkewOff. Daedalus's own Split mode must be off in these duties.
     private const float SkewOn = 6f, SkewOff = 1.5f;
     private int skew; // +1: the Eater is the fuller, everyone takes dark; -1: Grief is, everyone takes light
 
@@ -282,10 +267,8 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
     /// <summary>A toon that keeps dark through both halves of Drain Aether.</summary>
     protected virtual bool StaysDarkThroughDrain(Actor actor) => false;
 
-    // The buff's own timer. At Quantum 40 it lasts 60s, and a toon whose buff runs out gains Hysteria (296) and runs
-    // off the floor: Xia 2026-11-26 22:37 and 22:55, Rosa 22:54, each dead 2.6-4s after the buff ended, each during a
-    // stretch where the colour order was standing down. So the colour held is taken again from a pool when little time
-    // is left, and at the last moment even through a hold: the components that place toons ask MustRefresh and yield.
+    // The buff lasts 60s at Quantum 40, and running out gives Hysteria (the toon runs off the floor). So the colour is
+    // taken again when little time is left, and at the last moment even through a hold.
     private const double RefreshSeconds = 20d, LastMomentSeconds = 8d;
     private const float StepOutYalms = 4.5f; // from a pool's middle; the widest pool reaches 2.9y
     private const double StayInSeconds = 4d; // the walk back in, about a second, and three inside
@@ -367,19 +350,11 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
             }
             if (MustRefresh(slot))
             {
-                // Taken again: the colour a mechanic wants of everyone, else the colour held. (Without the first half,
-                // at the Bounds of Sin cast a dark toon was told to take dark again, not light: Xia and Rosa soaked
-                // their towers dark and the party took two stacks of Damage Down, 2026-11-28 14:53 and 14:58.)
+                // A mechanic's colour comes first: a Bounds of Sin tower soaked dark is Damage Down for the party.
                 var light = ForcedLightFor(slot, actor) ?? lightBuff[slot];
-                // The buff is given on WALKING INTO a pool and never while standing in one: toons parked in a pool
-                // for 26-35s got no refresh at all (three pulls, 2026-11-28). So a toon standing in a pool of the
-                // colour it already holds is first sent well clear of it (not a step: at the edge it only dithers);
-                // once clear, the pool is wanted and it walks back in.
+                // The buff is given only on walking into a pool, so a toon standing in one is first sent well clear of it.
                 var pool = _sdfs.Count > 1 ? _sdfs[light ? 0 : 1] : null;
-                // And not again at once: the game takes up to a second to give the buff after the walk in. Sent out
-                // the moment it was back inside, Saar crossed the edge four times in four seconds and was never
-                // refreshed; her buff ran out during the exaflares (dead, 2026-11-28 15:20). Korha's took on the
-                // third crossing. So after a walk out the toon gets StayInSeconds inside before the next one.
+                // The game takes up to a second to give the buff, so the toon stays in StayInSeconds before the next walk out.
                 if (pool != null && lightBuff[slot] == light && pool.Distance(actor.Position) < 0f && World.CurrentTime >= nextStepOut[slot])
                     steppingOut[slot] = true;
                 var leaving = false;
@@ -439,11 +414,8 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
                 if (pools.Count != 0)
                     aoeWant.ShapeDistance = Nearest(pools, actor.Position);
             }
-            // The other colour is solid ground to keep the walk off it, but not for a toon standing in it: a solve that
-            // starts inside an obstacle has no way out. Korha, 2026-11-26 (first recording of the fight): in a light pool
-            // when Drain Aether began, he stood there two seconds and reached the dark pool 0.2s after the hit; then, in
-            // that dark pool with light wanted, he stood five seconds with the target flickering inside it and was hit
-            // again. Solid again once the toon is a yalm clear.
+            // The other colour is solid ground, but not for a toon standing in it: a solve that starts inside an
+            // obstacle has no way out.
             if (((Pools)aoeAvoid).Clearance(actor.Position) > ObstacleClearYalms)
                 hints.TemporaryObstacles.Add(aoeAvoid);
         }
@@ -451,17 +423,9 @@ abstract class LightAndDarkBase(ModuleBase module) : Components.GenericAOEs(modu
 }
 
 /// <summary>
-/// The lanes of a crystal exaflare field (Abyssal Blaze, Scourging Blaze): each crystal sends a line of blasts both
-/// ways along its direction, so its whole lane is hit sooner or later and only the ground no lane crosses is safe.
-/// <para>Not BMR, which outlines that ground for a human and leaves the dodge to the single blasts. A blast is only
-/// danger within the dodge's few seconds, so the far end of a lane looks safe until the line arrives: Korha walked
-/// into a corner and was boxed in (the Final Verse, 2026-11-26 21:34), and at Quantum 40, with twenty-four lines, he
-/// wove along the edge and took two blasts (22:37). There the free ground is a pocket two yalms wide, too narrow for
-/// "anywhere outside the lanes" (the solve stops at a lane's edge), so the party is sent to one spot: the point
-/// farthest from every blast the lines can make (they step four yalms), and of those the nearest the middle. While
-/// the lanes are up that spot replaces the single blasts for the dodge, and the pool colour order stands down (every
-/// pool lies in a lane). The spot's circle is a yalm, because the solve cannot hit a smaller one, so the spot must be
-/// at least that far from every blast; at Quantum 40 it is 1.08y, and the worst point of the circle 0.1y.</para>
+/// The lanes of a crystal exaflare field (Abyssal Blaze, Scourging Blaze). Not BMR, which leaves the dodge to the
+/// single blasts: at Quantum 40 the free ground is a pocket two yalms wide, so the party is sent to the one spot
+/// farthest from every blast. While the lanes are up the pool colour order stands down: every pool lies in a lane.
 /// </summary>
 sealed class ExaflareLanes
 {
@@ -532,9 +496,8 @@ sealed class ExaflareLanes
     public WPos Spot => spot;
 
     /// <summary>
-    /// Is the spot inside (or within a yalm of) a zone some other mechanic has forbidden and that is due within three
-    /// seconds? Not sooner: at Quantum 40 an eight-second Blade of First Light covers the pocket from the fourth
-    /// second of the lines, and leaving then would be weaving through all of them again.
+    /// Is the spot within a yalm of another mechanic's zone due within three seconds? No sooner: leaving early for
+    /// Blade of First Light's eight-second cast means weaving through the lanes again.
     /// </summary>
     public bool SpotTaken(AIHints hints, DateTime now)
     {

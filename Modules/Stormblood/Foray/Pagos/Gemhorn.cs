@@ -1,4 +1,4 @@
-// Eureka Pagos, Gemhorn (NM, R4.0). Written from one pull of 33s, 2026-12-05 19:27; BossmodReborn has no Pagos fights.
+// Eureka Pagos, Gemhorn (NM, R4.0). Written from one pull; BossmodReborn has no Pagos fights.
 //  - A FATE's boss rather than a notorious monster proper; treated the same.
 //  - Spinkick: the sheet's half circle of 8 from its middle, once at 3.7s and three more at 1.7s; nobody of ours in one.
 using Minerva;

@@ -1,11 +1,7 @@
 namespace Minerva;
 
 /// <summary>
-/// Which recordings to delete, and why. Recordings are the evidence every diagnosis in this project rests on, so
-/// the rules are deliberately timid: the newest one is never deleted, nor is the one being written, and both limits
-/// are off until somebody sets them.
-/// <para>Kept apart from the file system so the policy can be tested without one, and so "what would this remove"
-/// can be answered before anything is removed.</para>
+/// Which recordings to delete, and why. Never the newest nor the one being written; every limit is off until set.
 /// </summary>
 public static class ReplayRetention
 {
@@ -18,17 +14,10 @@ public static class ReplayRetention
     public const long BytesPerMB = 1024L * 1024L;
 
     /// <summary>
-    /// What to delete from <paramref name="files"/>, oldest first.
+    /// What to delete, oldest first: recordings older than <paramref name="keepDays"/>, written before
+    /// <paramref name="currentRevision"/>, or over <paramref name="maxTotalMB"/> in total. Zero or less turns a
+    /// rule off. <paramref name="inUse"/> is the recording being written.
     /// </summary>
-    /// <param name="keepDays">Delete recordings older than this many days. Zero or less: never by age.</param>
-    /// <param name="maxTotalMB">Keep the folder under this size, deleting oldest first. Zero or less: no cap.</param>
-    /// <param name="now">The clock, so age is testable.</param>
-    /// <param name="inUse">The recording being written right now, which is never deleted.</param>
-    /// <param name="currentRevision">
-    /// Retire anything written before this recorder revision. This is the rule that matches how the pile actually goes
-    /// stale: as more of the fight is exposed to recording, an older log cannot answer what a new one can, whatever
-    /// its age or size. Zero or less: keep every revision.
-    /// </param>
     public static List<Doomed> Plan(IReadOnlyList<Entry> files, int keepDays, int maxTotalMB, DateTime now, string? inUse = null, int currentRevision = 0)
     {
         var doomed = new List<Doomed>();
@@ -39,8 +28,7 @@ public static class ReplayRetention
         var ordered = new List<Entry>(files);
         ordered.Sort(static (a, b) => a.Modified.CompareTo(b.Modified));
 
-        // The newest recording is the one somebody is about to ask about, and the one the plugin reloads into the
-        // playback tab. Never spend it, whatever the limits say.
+        // Never the newest: the plugin reloads it into the playback tab.
         var newest = ordered[^1].Path;
         bool Untouchable(Entry e) => e.Path == newest || (inUse != null && e.Path == inUse);
 
@@ -88,12 +76,11 @@ public static class ReplayRetention
         return doomed;
     }
 
-    /// <summary>"12 recordings, 563 MB" — what the folder holds, for a window that is about to offer to shrink it.</summary>
+    /// <summary>"12 recordings, 563 MB".</summary>
     public static string Describe(int count, long bytes)
         => $"{count} recording{(count == 1 ? "" : "s")}, {bytes / (double)BytesPerMB:0.#} MB";
 
-    /// <summary>How many of these were written before <paramref name="currentRevision"/>: the ones that cannot answer
-    /// what a recording made today can.</summary>
+    /// <summary>How many were written before <paramref name="currentRevision"/>.</summary>
     public static int CountObsolete(IReadOnlyList<Entry> files, int currentRevision)
     {
         var n = 0;

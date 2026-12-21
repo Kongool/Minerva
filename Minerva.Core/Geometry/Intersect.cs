@@ -134,9 +134,7 @@ public static class Intersect
         return u >= 0f && u <= lineDir.LengthSq() ? t : float.MaxValue;
     }
 
-    // RayPolygon is omitted: it takes a RelSimplifiedComplexPolygon, BossmodReborn's polygon-clipper type,
-    // which Minerva does not have. Nothing in the ported tree calls it -- the ray casts that are used are
-    // against circles, rects and lines below.
+    // RayPolygon is omitted: nothing in the ported tree calls it.
 
     // circle-shape intersections; they return true if shapes intersect or touch, false otherwise
     // these are used e.g. for player-initiated aoes

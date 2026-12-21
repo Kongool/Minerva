@@ -6,14 +6,8 @@ using LuminaOmen = Lumina.Excel.Sheets.Omen;
 namespace Minerva.Generation;
 
 /// <summary>
-/// Reads an action's shape out of the game's Action sheet (CastType/EffectRange/XAxisModifier) via Lumina.
-/// This is what turns the generator's output from "compiling stubs" into real <c>AOEShape*</c>
-/// constructions for the majority of mechanics.
-/// <para>Only the lookup lives here. The CastType table itself is <see cref="CastTypeShapes"/>, in the
-/// game-free core, so it can be tested — it is a copied table with no derivable logic, and two wrong
-/// entries in it produced shapes that silently contained nothing.</para>
-/// <para>The Action sheet does not carry a cone's angle; that lives in the Omen row it points at, whose
-/// VFX path encodes it by name (<c>gl_fan120_1bf</c> = a 120-degree cone), so the path is passed along.</para>
+/// Reads an action's shape out of the game's Action sheet via Lumina. A cone's angle is not on that sheet: the
+/// Omen row's VFX path encodes it by name (<c>gl_fan120_1bf</c> is a 120-degree cone), so the path is passed along.
 /// </summary>
 public sealed class LuminaShapeResolver : IShapeResolver, INameResolver
 {
@@ -39,11 +33,10 @@ public sealed class LuminaShapeResolver : IShapeResolver, INameResolver
         return CastTypeShapes.Resolve(a.CastType, a.EffectRange, a.XAxisModifier, omenPath);
     }
 
-    /// <summary>The action's own name, which is what tells an unscripted cast apart from a gaze
-    /// (<see cref="Minerva.Automation.AutoHints.LooksLikeGaze"/>).</summary>
+    /// <summary>The action's own name, which tells an unscripted cast apart from a gaze.</summary>
     public string? ActionName(uint actionId)
         => this.sheet != null && this.sheet.TryGetRow(actionId, out var a) ? a.Name.ExtractText() : null;
 
-    /// <summary>Not read in the plugin -- object names come from the actor table, which is always right.</summary>
+    /// <summary>Not read in the plugin: object names come from the actor table.</summary>
     public string? ObjectName(uint oid) => null;
 }

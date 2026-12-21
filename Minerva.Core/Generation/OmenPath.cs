@@ -4,16 +4,12 @@ using System.Text.RegularExpressions;
 namespace Minerva.Generation;
 
 /// <summary>
-/// Reads shape facts out of an Omen row's VFX path. The Action sheet says a cast is a cone but not
-/// how wide it is; the omen the action points at spells the angle in its filename
-/// (<c>gl_fan120_1bf</c> = a 120-degree cone). Parsing lives here, in the game-free core, so it can be
-/// tested against real path samples without the game or Lumina.
+/// Reads a cone's angle from an Omen row's VFX path: the Action sheet does not carry it, but the omen's filename
+/// does (<c>gl_fan120_1bf</c> is a 120-degree cone).
 /// </summary>
 public static partial class OmenPath
 {
-    // Two- and three-digit forms both occur in the wild: gl_fan060_1bf, er_gl_fan090_1bf,
-    // m0070_fan180_0h, and bare two-digit ones like *_fan54_. Bespoke boss omens instead number
-    // themselves fan01/fan02/fan03, so a value under 10 is a sequence index, not an angle.
+    // Two or three digits (fan060, fan54). Boss omens numbered fan01, fan02 carry a sequence index, not an angle.
     [GeneratedRegex(@"fan(\d{2,3})", RegexOptions.IgnoreCase)]
     private static partial Regex FanAngle();
 
@@ -21,8 +17,7 @@ public static partial class OmenPath
     private const int MaxAngleDeg = 360;
 
     /// <summary>
-    /// Half-angle in degrees for a cone omen — what <c>AOEShapeCone</c> takes — or null when the path
-    /// doesn't name one. The filename carries the *total* angle, so this halves it.
+    /// Half-angle in degrees (the filename carries the total), or null when the path names none.
     /// </summary>
     public static float? ConeHalfAngleDeg(string? path)
     {

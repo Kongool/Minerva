@@ -3,16 +3,13 @@ using System.Runtime.InteropServices;
 namespace Minerva.Components;
 
 /// <summary>
-/// Generic "bait away from raid" mechanic: an AOE is aimed at a target (by cast, icon, or tether) who
-/// must carry it clear of the group. Draws the local player's own bait as an outline and others' baits
-/// filled, warns when baiting into people or being clipped, and feeds the auto-dodge engine. Ported from
-/// BossmodReborn's GenericBaitAway (BSD-3; see THIRD-PARTY-NOTICES.txt), simplified for Minerva: no
-/// predicted-damage weighting.
+/// "Bait away from raid": an AOE aimed at a target (by cast, icon, or tether) who must carry it clear of the
+/// group. Ported from BossmodReborn's GenericBaitAway (BSD-3; see THIRD-PARTY-NOTICES.txt), simplified for
+/// Minerva: no predicted-damage weighting.
 /// </summary>
 public class GenericBaitAway(ModuleBase module, uint aid = default, bool alwaysDrawOtherBaits = true, bool centerAtTarget = false, bool tankbuster = false, bool onlyShowOutlines = false) : CastCounter(module, aid)
 {
-    /// <summary>How prominently to draw whoever is carrying the bait. Modules raise it for a bait that
-    /// will kill the party if mishandled.</summary>
+    /// <summary>How prominently to draw whoever is carrying the bait.</summary>
     public PlayerPriority BaiterPriority = PlayerPriority.Interesting;
 
     public struct Bait(Actor source, Actor target, AOEShape shape, DateTime activation = default, BitMask forbidden = default, Angle? customRotation = null, int maxCasts = 1, WDir offset = default, int? arenaProjectionLayer = null, bool? restrictToArenaProjectionLayer = true)
@@ -36,12 +33,8 @@ public class GenericBaitAway(ModuleBase module, uint aid = default, bool alwaysD
         public readonly Angle Rotation => this.CustomRotation ?? (this.Source != this.Target ? Angle.FromDirection(this.Target.Position - this.Source.Position) : this.Source.Rotation);
 
         /// <summary>
-        /// A bait originating from a bare position rather than an actor — a clone's remembered spot, or a
-        /// snapshot taken before the caster vanished. The position is wrapped in a throwaway actor so
-        /// <see cref="Rotation"/> keeps working; nothing else ever looks at it.
-        /// <para>Argument order matches BossmodReborn's overload, which puts <paramref name="customRotation"/>
-        /// before <paramref name="forbidden"/> — the opposite of the actor form. Ported call sites are
-        /// positional, so the order has to match rather than read consistently.</para>
+        /// A bait from a bare position, wrapped in a throwaway actor. As in BossmodReborn's overload,
+        /// <paramref name="customRotation"/> comes before <paramref name="forbidden"/>, the opposite of the actor form.
         /// </summary>
         public Bait(WPos source, Actor target, AOEShape shape, DateTime activation = default, Angle? customRotation = null, BitMask forbidden = default, int maxCasts = 1, WDir offset = default)
             : this(
@@ -140,17 +133,13 @@ public class GenericBaitAway(ModuleBase module, uint aid = default, bool alwaysD
             }
         }
 
-        // A tankbuster bait is predicted tankbuster damage on whoever carries it, as BossmodReborn's modules declare
-        // with damageType (dropped in the port). Minerva.Hints.SecondsUntilTankbuster never heard of these: Younger
-        // Tablitaur's 100-tonze Slash, 2026-10-25, killed the beastmaster that a Snarl ahead of it would have covered.
+        // A tankbuster bait is predicted tankbuster damage on whoever carries it (Younger Tablitaur's 100-tonze Slash).
         if (busted.Any())
             hints.AddPredictedDamage(busted, first, AIHints.PredictedDamageType.Tankbuster);
     }
 
-    // for the player's own bait: avoid clipping party members, as BossmodReborn does. Position-anchored shapes
-    // (circle/donut/cross) are forbidden at each other member's position. A cone or line from the source points
-    // wherever the baiter stands, so each member's direction from the source is forbidden, as Cleave does: the
-    // Mist Dragon's Frost Breath was carried into Yugiri (the Burn, 2026-09-28) with only a text hint to go on.
+    // The player's own bait is kept off party members, as BossmodReborn does: a circle, donut or cross at each
+    // member's position, a cone or line from the source by each member's direction from it.
     private void AddTargetSpecificHints(Actor actor, in Bait bait, AIHints hints)
     {
         if (bait.Source == bait.Target)
@@ -187,10 +176,8 @@ public class GenericBaitAway(ModuleBase module, uint aid = default, bool alwaysD
     }
 
     /// <summary>
-    /// Whether the player's own bait should also be kept off the player's own pet, as it is off party members.
-    /// <para>For hits a pet shares: in the Crucible of the Unbroken a familiar covering the beastmaster (Snarl) takes
-    /// both its own hit and the beastmaster's, so a Thunderbolt or Earthshaker carried through it lands twice on it.
-    /// Off by default: elsewhere a pet is not hurt by it, and steering a cleave off a fairy only costs uptime.</para>
+    /// Whether the player's own bait is also kept off the player's own pet. For hits a pet shares: in the Crucible of
+    /// the Unbroken a familiar covering the beastmaster takes both its own hit and the beastmaster's.
     /// </summary>
     protected virtual bool AvoidOwnPet => false;
 
@@ -224,10 +211,8 @@ public class GenericBaitAway(ModuleBase module, uint aid = default, bool alwaysD
 }
 
 /// <summary>
-/// A bait the whole party must STACK into (shared soak), rather than spread away. Subclasses add baits;
-/// this advises stacking and — unlike <see cref="GenericBaitAway"/> — does not forbid the bait for the
-/// auto-dodge engine (you approach it). Ported from BossmodReborn's GenericBaitStack (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt), simplified (no ShapeDistance overlap resolution).
+/// A bait the whole party must stack into, so the dodge does not forbid it. Ported from BossmodReborn's
+/// GenericBaitStack (BSD-3; see THIRD-PARTY-NOTICES.txt), simplified (no ShapeDistance overlap resolution).
 /// </summary>
 public abstract class GenericBaitStack(ModuleBase module, uint aid = default, bool onlyShowOutlines = false) : GenericBaitAway(module, aid, onlyShowOutlines: onlyShowOutlines)
 {
@@ -238,7 +223,6 @@ public abstract class GenericBaitStack(ModuleBase module, uint aid = default, bo
         var baits = this.ActiveBaits;
         if (baits.Count == 0)
             return;
-        // stacked if standing in any bait's shape
         foreach (var bait in baits)
             if (this.IsClippedBy(actor, in bait) || bait.Target == actor)
             {
@@ -250,11 +234,8 @@ public abstract class GenericBaitStack(ModuleBase module, uint aid = default, bo
 
     /// <summary>
     /// Stand in someone else's stack; holding one, keep clear of the others' and stand by a party member who holds none,
-    /// since they may not come to you. Ported from BossmodReborn, its predicted damage dropped as everywhere in Minerva.
-    /// <para>This was an empty override, on the reasoning that stacks are approached rather than avoided. Approaching
-    /// still has to be asked for: with nothing raised the dodge had no reason to go in. Holminster's Philia, Saar
-    /// 2026-10-05: Into the Light marked Alisaie's Avatar twice, and both times resolved on the three NPCs with Saar
-    /// outside the line.</para>
+    /// since they may not come to you. Ported from BossmodReborn, without its predicted damage.
+    /// Going in has to be asked for: with nothing raised the dodge has no reason to (Holminster's Philia).
     /// </summary>
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
@@ -279,8 +260,7 @@ public abstract class GenericBaitStack(ModuleBase module, uint aid = default, bo
             }
             else if (b.Target != actor)
             {
-                // holding a stack of our own: keep clear of the others', twice their width as BossmodReborn does, so
-                // the two do not overlap
+                // holding a stack of our own: keep clear of the others', at twice their width as BossmodReborn does
                 ShapeDistance clear = b.Shape switch
                 {
                     AOEShapeCone cone => new SDCone(origin, cone.Radius, b.Rotation, cone.HalfAngle * 2f),
@@ -308,8 +288,8 @@ public abstract class GenericBaitStack(ModuleBase module, uint aid = default, bo
 }
 
 /// <summary>
-/// Bait away driven by a cast: each cast of <c>WatchedAction</c> marks its target as the baiter. One
-/// line per mechanic. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// Bait away driven by a cast: each cast of <c>WatchedAction</c> marks its target as the baiter.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class BaitAwayCast(ModuleBase module, uint aid, AOEShape shape, bool centerAtTarget = false, bool endsOnCastEvent = false, bool tankbuster = false)
     : GenericBaitAway(module, aid, centerAtTarget: centerAtTarget, tankbuster: tankbuster)
@@ -383,9 +363,8 @@ public class BaitAwayChargeCast(ModuleBase module, uint aid, float halfWidth) : 
 }
 
 /// <summary>
-/// Bait away marked by an overhead icon: the iconed player carries the AOE, resolving after a delay (and
-/// cleared when the paired action is cast, if given). Ported from BossmodReborn (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt).
+/// Bait away marked by an overhead icon, resolving after a delay (and cleared when the paired action is cast, if
+/// given). Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class BaitAwayIcon(ModuleBase module, AOEShape shape, uint iconID, uint aid = default, double activationDelay = 5.1d, bool centerAtTarget = false, Actor? source = null, bool tankbuster = false)
     : GenericBaitAway(module, aid, centerAtTarget: centerAtTarget, tankbuster: tankbuster)
@@ -437,8 +416,7 @@ public class BaitAwayEveryone : GenericBaitAway
 }
 
 /// <summary>
-/// Bait-away driven by a tether: the tethered player carries the AOE away from the group. Supports both
-/// player-to-enemy and enemy-to-player tether directions, and can be restricted to one enemy OID.
+/// Bait away driven by a tether in either direction, optionally restricted to one enemy OID.
 /// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class BaitAwayTethers(ModuleBase module, AOEShape shape, uint tetherID, uint aid = default, uint enemyOID = default, double activationDelay = default, bool centerAtTarget = false)
@@ -448,8 +426,7 @@ public class BaitAwayTethers(ModuleBase module, AOEShape shape, uint tetherID, u
         : this(module, new AOEShapeCircle(radius), tetherID, aid, enemyOID, activationDelay, centerAtTarget) { }
 
 #pragma warning disable SA1300, IDE1006 // BossmodReborn member spelling, deliberate
-    /// <summary>When the current tether set resolves; distinct from each <c>Bait.Activation</c>, which is
-    /// per target. Spelled as BossmodReborn spells it so ported overrides compile.</summary>
+    /// <summary>When the current tether set resolves. Spelled as BossmodReborn spells it so ported overrides compile.</summary>
     protected DateTime activation;
 #pragma warning restore SA1300, IDE1006
 

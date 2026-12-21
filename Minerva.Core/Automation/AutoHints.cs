@@ -5,15 +5,9 @@ using Minerva.Generation;
 namespace Minerva.Automation;
 
 /// <summary>
-/// Avoidance for content nobody has written a module for — trash packs, open world, anything unscripted.
-/// It watches enemy cast bars and derives each one's shape from the game's own action data, then feeds the
-/// result into the same <see cref="AIHints"/> a boss module would write to, so the pathfinder cannot tell
-/// the difference.
-/// <para>An authored module always wins: it knows the fight, this only knows the sheet. The caller is
-/// expected to use this only while no module is active.</para>
-/// <para>This is a guess, and it is deliberately a narrow one. A cast the sheet cannot describe is skipped
-/// rather than approximated, and a raidwide-sized circle is skipped too — there is nowhere to stand, so
-/// marking the world forbidden would only make the dodge sprint pointlessly.</para>
+/// Avoidance for content with no module: it watches enemy cast bars, derives each shape from the game's action data
+/// and feeds it into the same <see cref="AIHints"/> a boss module writes to. A cast the sheet cannot describe is
+/// skipped, and so is a raidwide-sized circle, which leaves nowhere to stand.
 /// </summary>
 public sealed class AutoHints
 {
@@ -62,12 +56,8 @@ public sealed class AutoHints
     /// <summary>How many gazes are being watched; a caller with neither zones nor gazes can skip the solve.</summary>
     public int GazeCount => this.gazes.Count;
 
-    /// <summary>
-    /// Words that name a gaze, from the 71 actions the ported modules' gaze components watch. A name is
-    /// weak evidence on its own, which is why it is only consulted for a cast that is <i>not</i> being
-    /// drawn: the character is not dodging that cast either way, so turning away costs a fraction of a
-    /// second of facing and can only help. A drawn zone (Eye of the Storm and its kind) never reaches here.
-    /// </summary>
+    /// <summary>Words that name a gaze. Weak evidence, so only consulted for a cast that is not being drawn, where
+    /// turning away costs next to nothing.</summary>
     private static readonly string[] GazeWords = ["gaze", "glare", "stare", "eye", "petrif", "hypnot", "mesmer", "sight", "nightmare", "look"];
 
     /// <summary>Does this action's name read like a gaze?</summary>
@@ -81,10 +71,8 @@ public sealed class AutoHints
         return false;
     }
 
-    /// <summary>
-    /// The one rule for what gets drawn: a ground shape the sheet describes, smaller than a raidwide.
-    /// Shared with the replay validator so an offline verdict uses the same test as the live guess.
-    /// </summary>
+    /// <summary>The one rule for what gets drawn: a ground shape the sheet describes, smaller than a raidwide. Shared
+    /// with the replay validator.</summary>
     public static bool Draws(ShapeHint hint)
         => hint.Kind is not (ShapeKind.Unknown or ShapeKind.SingleTarget)
             && !(hint.Kind == ShapeKind.Circle && hint.Radius >= RaidwideRadius);
@@ -99,10 +87,8 @@ public sealed class AutoHints
         var hint = this.shapes.Resolve(cast.Action.ID);
         if (!Draws(hint))
         {
-            // Nothing to walk out of -- but a gaze is answered by facing, not by feet, and in unscripted
-            // content nothing else will ever say so. Orthos, 2026-09-06: Double Hex Eye is a 40-yalm circle
-            // (dropped as a raidwide, correctly) that stuns everyone looking at it; the stun then held the
-            // character still through the next AOE and killed it.
+            // Nothing to walk out of, but a gaze is answered by facing: Orthos' Double Hex Eye is a 40-yalm circle
+            // that stuns everyone looking at it.
             if (LooksLikeGaze(this.names?.ActionName(cast.Action.ID)))
                 this.gazes[caster.InstanceID] = new Gaze(caster.InstanceID, this.world.FutureTime(cast.RemainingTime), cast.Action.ID);
             return;
@@ -119,8 +105,7 @@ public sealed class AutoHints
 
     /// <summary>
     /// Add every tracked cast to the hints as a forbidden zone, except the casts <paramref name="replaced"/> says
-    /// someone who knows better draws instead (<see cref="CastCorrections"/>, or a boss module in a field:
-    /// <see cref="ModuleBase.LeavesToGuess"/>).
+    /// someone else draws (<see cref="CastCorrections"/>, or a boss module in a field).
     /// </summary>
     public void AddForbiddenZones(AIHints hints, Func<uint, bool>? replaced = null)
     {

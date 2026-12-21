@@ -8,9 +8,8 @@ using Minerva.Replay;
 namespace Minerva.Windows;
 
 /// <summary>
-/// The Record page: the recorder and the saved recordings on the left, a report on the right — fact sheet,
-/// validation or draft preview — with the playback under it. Record a fight, stop to get a fact sheet and a
-/// draft module, watch it back with the matching module active, and see how well that module covers it.
+/// The Record page: the recorder and the saved recordings on the left; on the right a report (fact sheet,
+/// validation or draft preview) with the playback under it.
 /// </summary>
 public sealed class ReplayTab
 {
@@ -26,8 +25,7 @@ public sealed class ReplayTab
 
     public ReplayTab(ReplayService replay) => this.replay = replay;
 
-    // The folder can hold well over a thousand recordings. Listed and counted on every frame, the page ran the game frame
-    // by frame (Korha, 2026-11-15, 1,854 recordings): scanned every few seconds instead, and at once after a purge.
+    // The folder can hold well over a thousand recordings: scanned every few seconds, not every frame.
     private const double DiskRescanSeconds = 5d;
     private DateTime diskScannedAt;
     private IReadOnlyList<string> recordings = [];
@@ -78,8 +76,7 @@ public sealed class ReplayTab
         }
         UiKit.Tip("Smaller, cleaner recordings. Applies to the next recording.");
 
-        // Next to the recorder it arms, so the one setting that can start a recording by itself is visible
-        // wherever recordings are looked at.
+        // The one setting that can start a recording by itself, next to the recorder it arms.
         var auto = cfg.AutoRecordEncounters;
         if (ImGui.Checkbox("Auto-record boss encounters", ref auto))
         {
@@ -114,10 +111,7 @@ public sealed class ReplayTab
         UiKit.EndCard(fill: true);
     }
 
-    /// <summary>
-    /// How much disk the recordings are using, and the limits that trim them. Both limits are off by default: a
-    /// recording is the evidence behind every diagnosis here, so nothing deletes one until it is asked to.
-    /// </summary>
+    /// <summary>Disk use, and the limits that trim it; both are off by default, so nothing deletes a recording until asked to.</summary>
     private void DrawHousekeeping(Configuration cfg)
     {
         this.RescanDisk();
@@ -181,7 +175,7 @@ public sealed class ReplayTab
                 this.view = Views[i];
         }
 
-        // the report itself, in a scrolling box that leaves room for the playback under it
+        // leaves room for the playback under it
         var avail = ImGui.GetContentRegionAvail();
         var reportHeight = player != null ? MathF.Max(120f, avail.Y * 0.4f) : MathF.Max(120f, avail.Y - 60f);
         if (ImGui.BeginChild("##view", new Vector2(0f, reportHeight), true))
@@ -246,8 +240,7 @@ public sealed class ReplayTab
         DrawValidationReport(this.validationReport);
     }
 
-    // Preview draft: draw the would-be module's AOEs (each cast's classified shape) without compiling
-    // anything — so you can eyeball a generated draft in-game before adding it to the project.
+    // The would-be module's AOEs without compiling, to check a generated draft before adding it to the project.
     private void DrawPreview(ReplayPlayer? player)
     {
         if (player == null)
@@ -319,10 +312,7 @@ public sealed class ReplayTab
         }
     }
 
-    // --- shared helpers ---
-
-    // "minerva-20260903-214210-Dead Stars.log" -> "20260903-214210-Dead Stars": the prefix is the same on every
-    // row, the extension too, and the boss name is what you are looking for
+    // "minerva-20260903-214210-Dead Stars.log" -> "20260903-214210-Dead Stars"
     private static string Display(string path)
     {
         var name = Path.GetFileNameWithoutExtension(path);
@@ -363,8 +353,7 @@ public sealed class ReplayTab
             player.Seek(progress);
     }
 
-    // what the dodge was doing at the cursor, from the recording -- the "why" behind the line on the canvas.
-    // Older recordings carry no decisions, and then nothing is shown rather than a guess.
+    // What the dodge was doing at the cursor; a recording that carries no decisions shows nothing rather than a guess.
     private static void DrawDecision(ReplayPlayer player)
     {
         var d = player.Decision;

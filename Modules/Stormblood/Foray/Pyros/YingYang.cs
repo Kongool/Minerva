@@ -1,13 +1,7 @@
-// Eureka Pyros, Ying-Yang (NM, R3.0). Written from one pull of 147s, 2026-12-10 19:14; BossmodReborn has no Pyros fights.
-//  - Sadistic Attack (210 degrees) is drawn by PyrosField, which runs beside this module and has the measurements.
-//  - Ravening Shadow follows each Sadistic Attack: a ring. The sheet has no hole for it and the guess drew 8. Toons stood
-//    clear at 2.1y to 5.1y and one was hit at 12.0y, so the hole is somewhere between; drawn at 5, the most that is known
-//    safe (a hole drawn too big is a toon standing in the hit).
-//  - Bloodburst hit all 32 in reach, 20,742 at most.
-//  - Dark: the sheet's circle of 5 at a spot, four casts, nobody hit.
-//  - The Thunderstorm Sprites it calls (three, at its feet) only strike their target. The Pyros Hecteyes around it are the
-//    field's: Soaking Wet, Rosa and Xia each died to a Hecteyes strike of 24,000 to 29,000 (action 13622) while already
-//    down 14,000 from the first Sadistic Attack, not to Ying-Yang itself.
+// Eureka Pyros, Ying-Yang (NM, R3.0). Written from one pull; BossmodReborn has no Pyros fights.
+// Sadistic Attack (210 degrees) is drawn by PyrosField.
+// Ravening Shadow's ring has no hole on the sheet: drawn at 5y, the most known safe (a hit was seen at 12y).
+// The Pyros Hecteyes around it are the field's; their strike kills a toon already hurt by Sadistic Attack.
 using Minerva;
 
 namespace Minerva.Stormblood.Foray.Pyros.YingYang;

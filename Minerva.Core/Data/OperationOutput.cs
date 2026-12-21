@@ -3,13 +3,7 @@ using System.Text;
 
 namespace Minerva;
 
-/// <summary>
-/// Fluent sink an <see cref="WorldState.Operation"/> serializes itself into. Each op emits a
-/// 4-char tag followed by its fields. Phase 1 provides a human-readable text form used for
-/// debug logging and the self-test; Phase 4 (Replay) will add a compact binary sink behind
-/// the same fluent surface. Keeping serialization on the op — rather than in a giant switch —
-/// is what makes the state stream round-trippable.
-/// </summary>
+/// <summary>What a <see cref="WorldState.Operation"/> writes itself into: a 4-char tag, then its fields as text.</summary>
 public sealed class OperationOutput
 {
     private readonly StringBuilder sb = new();
@@ -40,8 +34,7 @@ public sealed class OperationOutput
         return this;
     }
 
-    // strings are the only token that can contain spaces (names, RSV values); quote when needed so
-    // the replay parser can tokenize on whitespace. "" for empty; internal quotes/backslashes escaped.
+    // Only strings can contain spaces, so they are quoted when needed for the parser's whitespace split; "" is empty.
     private static string Quote(string s)
     {
         if (s.Length > 0 && s.IndexOfAny([' ', '"', '\\', '\t']) < 0)

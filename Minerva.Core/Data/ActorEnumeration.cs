@@ -2,19 +2,8 @@ namespace Minerva;
 
 /// <summary>
 /// Query helpers over actor ranges, ported from BossmodReborn's <c>ActorEnumeration</c> (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt). Every helper comes in two forms — over bare <see cref="Actor"/> and over
-/// <c>(slot, Actor)</c> pairs — because a module that needs to set a bit per party slot has to keep the slot
-/// index alongside the actor all the way through the query.
-///
-/// <para>These are the vocabulary ported modules are written in: <c>Raid.WithoutSlot().InRadius(...)</c>
-/// reads the way the fight is described. Missing them accounted for the largest share of body-level errors
-/// in the import.</para>
-///
-/// <para><see cref="RaidExtensions"/> already declares array-typed <c>Mask</c>/<c>WhereSlot</c>/
-/// <c>WhereActor</c> and <c>Closest(IEnumerable&lt;Actor&gt;, WPos)</c> plus <c>Actors</c>. The array forms
-/// are more specific overloads and win where they apply; the two exact-signature duplicates are deliberately
-/// not repeated here, since two extension methods with identical signatures make every call site ambiguous.
-/// </para>
+/// THIRD-PARTY-NOTICES.txt). The two helpers <see cref="RaidExtensions"/> declares with the same signature are
+/// left out, since duplicates make every call ambiguous.
 /// </summary>
 public static class ActorEnumeration
 {
@@ -112,7 +101,6 @@ public static class ActorEnumeration
         return result;
     }
 
-    /// <summary>Actors tethered with the given tether id.</summary>
     public static IEnumerable<Actor> Tethered<ID>(this IEnumerable<Actor> range, ID id) where ID : Enum
     {
         var tetherID = (uint)(object)id;
@@ -179,7 +167,6 @@ public static class ActorEnumeration
         return farthest;
     }
 
-    /// <summary>How many actors match the condition, and how many do not.</summary>
     public static (int match, int mismatch) CountByCondition(this IEnumerable<Actor> range, Func<Actor, bool> condition)
     {
         int match = 0, mismatch = 0;
@@ -194,9 +181,8 @@ public static class ActorEnumeration
     }
 
     /// <summary>
-    /// The range ordered around <paramref name="center"/> starting from <paramref name="starting"/>, going
-    /// clockwise unless <paramref name="counterclockwise"/>. Mechanics that resolve "in order from the
-    /// marked player" need this ordering to assign spots.
+    /// The range ordered around <paramref name="center"/> from <paramref name="starting"/>, clockwise unless
+    /// <paramref name="counterclockwise"/>.
     /// </summary>
     public static IEnumerable<Actor> ClockOrder(this IEnumerable<Actor> range, Actor starting, WPos center, bool counterclockwise = false)
     {

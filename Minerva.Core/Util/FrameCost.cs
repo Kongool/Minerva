@@ -1,12 +1,8 @@
 namespace Minerva;
 
 /// <summary>
-/// What Minerva costs the game per frame over one fight, stage by stage, for a line in the log when the fight ends.
-/// <para>The offline probes time the solver over a recording, but only the plugin can time itself inside the game, next
-/// to the game's own frame. Elm Gigas, 2026-10-19: the game ran 64ms frames through the six seconds the dodge mattered
-/// most, against 30 the rest of the pull, and nothing could say how much of that was Minerva's.</para>
-/// <para>It also profiles frame drops: each frame far longer than those around it is handed back with what it held
-/// (<see cref="LastDrop"/>), and every five seconds the steady state (<see cref="LastWindow"/>), for the recording.</para>
+/// What Minerva costs the game per frame over one fight, stage by stage, for a log line when the fight ends.
+/// Also hands back each frame drop (<see cref="LastDrop"/>) and every five seconds' steady state (<see cref="LastWindow"/>).
 /// </summary>
 public sealed class FrameCost
 {
@@ -23,8 +19,7 @@ public sealed class FrameCost
     private double slowestAt;
     private double elapsed;
 
-    // What the game frame just measured held. A frame's length is known one tick late: it is the time from the last
-    // update to this one, which is the last update's own work, the drawing that followed it, and the game's.
+    // What the game frame just measured held: a frame's length is known one tick late.
     private readonly float[] previous = new float[4];
     private float previousAllocKb;
     private bool hasPrevious;
@@ -75,9 +70,8 @@ public sealed class FrameCost
     public void Add(Stage stage, double ms) => this.current[(int)stage] += (float)ms;
 
     /// <summary>
-    /// Close the tick: what it cost in all, and how long the game's frame was. That frame is the one that ended as this
-    /// tick began, so the garbage collector's figures are those since the tick before began, for the whole process (every
-    /// plugin shares one collector). <paramref name="allocKb"/> is what this tick's own update allocated.
+    /// Closes the tick. The game's frame is the one that ended as this tick began, so the collector's figures are the
+    /// whole process's since the tick before. <paramref name="allocKb"/> is what this tick's own update allocated.
     /// </summary>
     public void EndTick(double gameFrameSeconds, double gcPauseMs = 0d, int gen0 = 0, int gen1 = 0, int gen2 = 0, double allocKb = 0d)
     {
@@ -250,19 +244,13 @@ public sealed class FrameCost
 }
 
 /// <summary>
-/// One line of the frame profile kept in a recording: a single dropped frame (<paramref name="Drop"/>), or five seconds
-/// averaged per frame. The stage times are those of the update that ran inside the frame. The collector's pause and
-/// collection counts are the whole process's over the frame (over the window, summed). The allocation is the update's own.
+/// One line of the frame profile in a recording: a dropped frame (<paramref name="Drop"/>) or five seconds averaged
+/// per frame. Collector figures are the whole process's, summed over a window; the allocation is the update's own.
 /// </summary>
 public readonly record struct FramePerf(bool Drop, int Frames, float FrameMs, float BaselineMs, float SyncMs, float ModulesMs, float DodgeMs, float RestMs,
     float DrawMs, float GcPauseMs, int Gen0, int Gen1, int Gen2, float AllocKb);
 
-/// <summary>
-/// <see cref="FramePerf"/> as a replay op, so a recording says what a slow frame was made of long after dalamud.log has
-/// rolled over. Applying it changes nothing, and a parser that does not know the tag skips the line.
-/// <para>Occult Crescent, 2026-11-19: both clients ran at 20 fps with frames of up to 2.2s, and by the time anyone looked,
-/// that evening's end-of-fight cost lines were gone from the log.</para>
-/// </summary>
+/// <summary><see cref="FramePerf"/> as a replay op. Applying it changes nothing; a parser that does not know the tag skips it.</summary>
 public sealed class OpFramePerf(FramePerf value) : WorldState.Operation
 {
     public readonly FramePerf Value = value;

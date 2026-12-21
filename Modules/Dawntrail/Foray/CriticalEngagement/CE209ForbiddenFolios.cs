@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -32,7 +31,7 @@ public enum AID : uint
     BookDropCast = 47319, // Arbatel->self, 3.0s cast, single-target
 
     BookDrop = 47322, // 4BD8->self, 8.0s cast, range 3 circle, tower
-    BookDropPair = 47321, // ->self, 7.7s cast, range 3 circle, tower for two (Saar's recording, 2026-09-14)
+    BookDropPair = 47321, // ->self, 7.7s cast, range 3 circle, tower for two
     BigBurst = 47323, // Helper->self, 1.0s cast, ???, tower fail
 
     ThunderII = 47324, // Helper->self, 4.0s cast, range 50 width 5 rect
@@ -96,10 +95,7 @@ sealed class UnboundInk(ModuleBase module) : Components.SimpleAOEs(module, (uint
 [SkipLocalsInit]
 sealed class BookDrop(ModuleBase module) : Components.CastTowersOpenWorld(module, (uint)AID.BookDrop, 3f, 3, 5);
 
-// The other tower the fight casts, missing from BossmodReborn, so it was never drawn and nobody went to soak it. Saar's
-// 2026-09-14 pull cast only these: six burst (Big Burst on the whole party) with 0 or 1 soakers and two held with 2 and
-// 3, so two is the minimum. In five earlier pulls with only 47322 towers, two soakers always burst and three always
-// held, which matches the 3 above. The maximum here is a guess: no recording shows one of these over-soaked.
+// The fight's other tower, missing from BossmodReborn. Two soakers hold it (measured); the maximum is a guess.
 [SkipLocalsInit]
 sealed class BookDropPair(ModuleBase module) : Components.CastTowersOpenWorld(module, (uint)AID.BookDropPair, 3f, 2, 4);
 [SkipLocalsInit]
@@ -118,13 +114,9 @@ sealed class Blot : Components.SimpleAOEs
         MaxDangerColor = 3;
     }
 
-    // Three rows of three 15y circles, cast two seconds apart: the middle row, then either side, then the other (in 11
-    // sets, six went one way and five the other, so the second row cannot be known before its cast). Each lands two
-    // seconds after the one before. Waiting on the second row's ground leaves two seconds to cross 13y once the first
-    // has fired; waiting on the third's leaves four. Two rules send the toon to the third row's side:
-    // - the first row does not count as danger until the second exists (its cast is eight seconds long). Closed loop,
-    //   2026-11-19: the walk out began 0.1s before the second row was cast on the ground it was heading for;
-    // - while the first row is pending, the second is timed with it, so its ground is no place to wait.
+    // Three rows of three 15y circles, two seconds apart: the middle, then either side, then the other. To send the
+    // toon to the third row's side, the first row is not danger until the second exists, and while the first is
+    // pending the second is timed with it.
     private const double RowGap = 2d;
     private const double WaitForSecondRow = 5.5d;
     private readonly List<AOEInstance> _timed = [];
@@ -140,8 +132,8 @@ sealed class Blot : Components.SimpleAOEs
         while (firstRow < aoes.Length && (aoes[firstRow].Activation - first).TotalSeconds < RowGap / 2d)
             ++firstRow;
         var untilFirst = (first - World.CurrentTime).TotalSeconds;
-        // A row on its own close to its time is the last of a set, and two rows with no third behind them and the
-        // earlier about to fire are the second and third: the rows before have fired, and each keeps its own time.
+        // A lone row close to its time is the last of a set, and two rows with the earlier about to fire are the
+        // second and third: each keeps its own time.
         var alone = firstRow == aoes.Length;
         if (alone ? untilFirst <= WaitForSecondRow : Casters.Count == aoes.Length && untilFirst <= RowGap + 0.5d)
             return aoes;

@@ -4,9 +4,8 @@ namespace Minerva.Components;
 
 /// <summary>
 /// A line-of-sight mechanic: an AOE radiates from an origin and is blocked by obstacles, so the safe
-/// ground is each blocker's shadow. Instead of drawing the danger, this builds the *safe* zone — the
-/// union of the shadows, minus the blockers themselves when you can't stand inside them — and hands it
-/// to the auto-dodge inverted. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// ground is each blocker's shadow. The safe zone is built and handed to the auto-dodge inverted.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public abstract class GenericLineOfSightAOE(ModuleBase module, uint aid, float maxRange, bool blockersImpassable = false, bool rect = false, bool safeInsideHitbox = true) : GenericAOEs(module, aid, "Hide behind obstacle!")
 {
@@ -67,14 +66,8 @@ public abstract class GenericLineOfSightAOE(ModuleBase module, uint aid, float m
     }
 
     /// <summary>
-    /// Tell the dodge which blockers are solid, so it walks around them instead of through them.
-    /// <para>The safe ground in this mechanic is the shadow behind an object, which puts the object itself
-    /// squarely between the player and where they need to be. Without this the solver scores that shadow by
-    /// straight-line distance and steers at it through the very thing casting it.</para>
-    /// <para>Gated on the same condition that carves blockers out of the safe zone, because the two are the
-    /// same claim: with <see cref="SafeInsideHitbox"/> set and no impassability declared, standing inside
-    /// the blocker is explicitly allowed, and making it an obstacle would fence the character out of ground
-    /// this component has just called safe.</para>
+    /// Tell the dodge which blockers are solid, so it walks around them to the shadow behind. Not when standing
+    /// inside a blocker is allowed (<see cref="SafeInsideHitbox"/> set and no impassability declared).
     /// </summary>
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
@@ -186,10 +179,7 @@ public abstract class CastLineOfSightAOE : GenericLineOfSightAOE
     protected void Refresh()
     {
         var caster = this.ActiveCaster;
-        // The AOE radiates from where it is cast. Location is only filled for area-targeted casts, so a boss
-        // self-casting a line-of-sight mechanic reports (0,0) — and shadows computed from the world origin
-        // arrive as near-parallel bands across the arena instead of wedges behind each blocker, pointing the
-        // player at cover that isn't there. Fall back to the caster, matching SimpleAOEs' own convention.
+        // Location is only filled for area-targeted casts: a self-cast reports (0,0), so fall back to the caster.
         WPos? position = caster?.CastInfo is { } ci ? (ci.LocXZ != default ? ci.LocXZ : caster.Position) : null;
         var blockers = this.BlockerActors();
         var blockerData = new (WPos, float)[blockers.Length];
@@ -200,17 +190,9 @@ public abstract class CastLineOfSightAOE : GenericLineOfSightAOE
 }
 
 /// <summary>
-/// A line-of-sight AOE whose cover is an arbitrary polygon rather than a set of round blockers.
-///
-/// <para><see cref="GenericLineOfSightAOE"/> models cover as circles — pillars, adds, rocks — which is
-/// most fights. This one takes the blocking geometry as a polygon and asks it what is visible from the
-/// caster, so the safe region is whatever the shape actually shadows: a wall with a notch in it, a set of
-/// interlocking corners. The visibility solve already exists on the polygon; this only assembles the AOE
-/// from it.</para>
-///
-/// <para>The AOE is built at the ARENA CENTRE, not at the caster: the shape is the visible region of the
-/// whole floor, so its origin is the floor's. Ported from BossmodReborn (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt).</para>
+/// A line-of-sight AOE whose cover is a polygon rather than round blockers: the safe region is what the polygon
+/// hides from the caster. The AOE's origin is the arena centre, not the caster.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public abstract class CastLineOfSightAOEComplex(ModuleBase module, uint aid, RelSimplifiedComplexPolygon blockerShape,
     int maxCasts = int.MaxValue, double riskyWithSecondsLeft = default, float maxRange = default) : GenericAOEs(module, aid)
@@ -227,8 +209,7 @@ public abstract class CastLineOfSightAOEComplex(ModuleBase module, uint aid, Rel
     /// <summary>Cap on how many count as risky, when later ones are far enough off not to act on yet.</summary>
     public int? MaxRisky;
 
-    /// <summary>Delay the risky flag until this long before activation, so the dodge waits rather than
-    /// committing early. 0 means use <see cref="Risky"/> as-is.</summary>
+    /// <summary>Not risky until this many seconds before activation. 0 means use <see cref="Risky"/> as-is.</summary>
     public readonly double RiskyWithSecondsLeft = riskyWithSecondsLeft;
 
     /// <summary>Useful when the AOE is smaller than the arena, so distant ground stays safe.</summary>

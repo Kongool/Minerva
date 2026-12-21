@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -111,8 +110,8 @@ public enum TetherID : uint {
     IndefatigableBladeTether = 5, // 4D22->LaudaTheSpellcleaver
 }
 
-// Both land 2.9-3.2s after an Unseen Force push, and the push is the way out of them (see UnseenForce). Until it has
-// happened, where the player stands now says nothing about where they will be, so these do not steer the pushed player.
+// Both land about 3s after an Unseen Force push, and the push is the way out of them (see UnseenForce), so they do
+// not steer a player still to be pushed.
 sealed class GluttonousGutting(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.GluttonousGutting, new AOEShapeRect(50.0f, 20.0f)) {
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints) {
         if (Casters.Count == 0 || Module.FindComponent<UnseenForce>()?.PushedBefore(actor, Casters[0].Activation) != true) {
@@ -145,23 +144,17 @@ sealed class AutoAttack(ModuleBase module) : Components.Cleave(module, (uint)AID
             return;
         }
 
-        // Not while an Unseen Force push is coming: keeping the familiar out of the swing forbids a 100y cone from Lauda
-        // toward it, which covered the whole end the push has to start from (20:42, 2026-11-03).
+        // Not while an Unseen Force push is coming: the familiar's cone covers the end the push has to start from.
         if (Module.FindComponent<UnseenForce>()?.PushedBefore(actor, DateTime.MaxValue) == true) {
             return;
         }
 
-        // Nor while Guttler Glutter's push is lined up, for the same reason: the cone covered the strip on Lauda's centre
-        // line that keeps the push on the floor. Korha, 2026-11-05 06:37: the familiar appeared between her and Lauda as
-        // the cast bar ended (214.23), the dodge walked her 6y east out of the strip, and the push 1.05s later threw her
-        // off the east side (Burns).
+        // Nor while Guttler Glutter's push is lined up: the cone covers the strip that keeps the push on the floor.
         if (Module.FindComponent<GuttlerGlutter>()?.HoldingStrip == true) {
             return;
         }
 
-        // Nor while Overpowering Point is aimed at the player: the cone covered the end of the floor the lines have to be
-        // aimed from. Saar, 2026-11-07 18:04:47: Lauda teleported to the centre with the Mandragora 2y south of her, the
-        // cone walked Saar off the south end, Gyrocleave sent her on to the west nub, and both lines woke a Thanatos.
+        // Nor while Overpowering Point is aimed at the player: the cone covers the end the lines have to be aimed from.
         if (Module.FindComponent<OverpoweringPointAim>()?.Aiming(actor) == true) {
             return;
         }
@@ -175,7 +168,7 @@ sealed class AutoAttack(ModuleBase module) : Components.Cleave(module, (uint)AID
         }
     }
 
-    // Guttler's cleave: when it swings at the beastmaster, keep the familiar out of it (the user, 2026-10-31).
+    // Guttler's cleave: when it swings at the beastmaster, keep the familiar out of it.
     protected override bool AvoidOwnPet => true;
 }
 
@@ -333,18 +326,12 @@ sealed class OverpoweringPoint(ModuleBase module) : Components.SimpleAOEGroups(m
     new AOEShapeRect(60.0f, 3.0f));
 
 /// <summary>
-/// Overpowering Point aims at the tethered player. Everything tethered to them (Lauda and the two Possessive Blades, or
-/// the blades alone) fires a 60y line from where it stands toward where the player is when the tether drops, 5.0s
-/// after it appears. The lines run on past the floor, and any idle Thanatos on the side walls one touches wakes up and
-/// goes for the familiar. On 2026-11-03 four woke at 75s and killed Korha's Behemoth by 87.5s (the user: "aim things
-/// not towards the thantos pieces along the sides"). Thunderbolt's line passes through them without waking any.
-///
-/// <para>So the tethered player is kept off every direction, seen from each tether source, that points a line at a
-/// sleeping Thanatos. What is left is the north and south ends of the floor, the stretch BossmodReborn only draws.
-/// This is advice: real danger still wins.</para>
+/// Overpowering Point: everything tethered to the player fires a 60y line at where they stand when the tether drops.
+/// A line that touches an idle Thanatos on the side walls wakes it, so the player is kept off every direction that
+/// aims one at a Thanatos. What is left is the north and south ends, the stretch BossmodReborn only draws.
 /// </summary>
 sealed class OverpoweringPointAim(ModuleBase module) : ModuleComponent(module) {
-    // The line's half-width plus a yalm: recorded hits reached 4.07 off the line with a 1.4 hitbox, a miss was at 4.1.
+    // The line's half-width plus a yalm: hits reached 4.07y off the line.
     private const float LineReach = 3.0f + 1.0f;
     private const float LineLength = 60.0f;
     private readonly List<(Actor Source, ulong Target)> tethers = [];
@@ -397,16 +384,12 @@ sealed class OverpoweringPointAim(ModuleBase module) : ModuleComponent(module) {
             return;
         }
 
-        // Far ground is forbidden too, so the union reads as "stand anywhere but here", a stand-here instruction
-        // (AIHints.PositioningZones), rather than a bounded zone at MaxValue, which the dodge ignores.
+        // Far ground is forbidden too: the dodge ignores a bounded zone at MaxValue, but reads this as stand-here.
         aimedAtOne.Add(new SDInvertedCircle(Module.Center, 1000.0f));
         hints.AddForbiddenZone(new SDUnion([.. aimedAtOne]), DateTime.MaxValue);
 
         // Where the player stands when the tether drops is all that counts, so the spot is held until the last moment
-        // the walk out still makes it, not given up as soon as something it stands in comes within the horizon. Saar,
-        // 2026-11-07: Gyrocleave (the whole main floor, 6.9s) started 3.1s before the drop, the dodge went to the west
-        // nub at once, and the lines fired west. From the south end the nub is a 1.7s walk; the lines land 2.1s after
-        // the drop and the Gyrocleave 3.8s after.
+        // the walk out still makes it.
         hints.HoldPositioningLate = true;
     }
 
@@ -418,10 +401,8 @@ sealed class OverpoweringPointAim(ModuleBase module) : ModuleComponent(module) {
 }
 
 /// <summary>
-/// Cones that all start at one point, each a bearing and a half-angle, of unlimited reach. The bearing to a point is taken
-/// once and compared with each, where an SDCone per Thanatos rebuilt its edges for every point: about 40 of them cost 19us
-/// a point, the dodge measured the aim ~8,000 times a solve, and solves took 150ms (frame drops at 4:04 on 2026-11-03).
-/// Signed distance to the nearest cone edge (from the apex once that edge is more than 90 degrees round).
+/// Cones sharing one apex, each a bearing and a half-angle, of unlimited reach: signed distance to the nearest cone
+/// edge. The bearing to a point is taken once, where an SDCone per Thanatos was too slow for the dodge.
 /// </summary>
 sealed class SDSharedApexCones(WPos origin, (float Bearing, float Half)[] cones) : ShapeDistance {
     public override float Distance(WPos p) {
@@ -450,15 +431,9 @@ sealed class DeadlyDemesne(ModuleBase module) : Components.GenericAOEs(module) {
     private readonly AOEShapeRect greenRect = new(5.0f, 5.0f, 5.0f);
     private const float riskyWindow = 6.0f;
 
-    // A marker's parts go off at set times after it arms (animation 0x10002 or 0x10010), the earliest of 25 sets in
-    // Korha's pulls of 2026-11-05:
-    //  - the cage closes at 3.55-3.71s (Fetters: C12F green, C132 yellow), and keeps catching anyone who walks in until it opens;
-    //  - the yellow circle lands at 11.04-11.52s, the green cross at 12.11-12.21s.
-    // The first colour arms 0.3-0.7s after it appears, the second 7.5s after. BossmodReborn times them all from the
-    // appearance (the cages at 11-12s). The dodge looks 5s ahead, so:
-    //  - a cage closed on Korha (06:59), and two Rush lines and Life Claim's cross killed her in it;
-    //  - the second colour's circles went "live" 7.5s before they existed, and the whole floor read as danger. The way out
-    //    of a Molten Metal circle then went through a yellow cage (16:41, 297.55), and Cage of Molten Metal took her to 1,289.
+    // A marker's parts go off at set times after it arms (animation 0x10002 or 0x10010): the cage closes first, then
+    // the yellow circle or green cross lands. The second colour arms 7.5s after it appears, so BossmodReborn's timing
+    // from the appearance, with the cages at 11-12s, lets a cage close unseen.
     private const double CageClosesAfterArm = 3.5d;
     private const double CircleLandsAfterArm = 11.0d;
     private const double CrossLandsAfterArm = 12.1d;
@@ -617,16 +592,9 @@ sealed class DeadlyDemesne(ModuleBase module) : Components.GenericAOEs(module) {
 }
 
 /// <summary>
-/// Molten Metal: 5.4s after the mark, a 6y circle drops where the marked player stands and the Molten Blade teleports
-/// there to cast Beastly Flare, which reaches the whole floor and falls off with distance (Korha took 913 at 9.2y,
-/// 1,107 at 12y, 614-879 at 35-37y across this fight and Guttler's, 2026-10-31 and 2026-11-03). Korha dropped the
-/// second one in the middle, where no spot on the 50y floor is far from it.
-///
-/// <para>So the marked player is sent to the end nub nearer them when the mark appears: 5.4s covers the 25y to
-/// either nub from the middle but not the 45y to the far one. The far end is then 45y from the blade. Either nub is
-/// clear of the Overpowering Point aim, which runs at the same time in the second Molten Metal. BossmodReborn's own
-/// version of this hint is commented out; Guttler's is a hard zone at (520,-400). This is advice: real danger still
-/// wins.</para>
+/// Molten Metal: 5.4s after the mark a 6y circle drops on the marked player and the Molten Blade teleports there to
+/// cast Beastly Flare, which reaches the whole floor and falls off with distance. So the marked player is sent to
+/// the nearer end nub. BossmodReborn's own version of this hint is commented out.
 /// </summary>
 sealed class MoltenMetalBait(ModuleBase module) : Components.BaitAwayIcon(module, new AOEShapeCircle(6.0f), (uint)IconID.MoltenMetalIcon, centerAtTarget: true) {
     // the centres of the two end nubs in BuildArena
@@ -668,9 +636,8 @@ sealed class MoltenMetalBait(ModuleBase module) : Components.BaitAwayIcon(module
 }
 sealed class MoltenMetalBaitAOE(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.MoltenMetalBaitCircle, 6.0f);
 
-// It reaches the whole floor and falls off with distance (both casts hit Korha, 2026-11-03; see MoltenMetalBait): drawn
-// and dodged as before, and announced as a raidwide so a rotation plugin hears it coming, as Guttler's is. The
-// announcement stands while Deadly Demesne hides the circle, since the hit lands either way.
+// Reaches the whole floor and falls off with distance: drawn, and announced as a raidwide, also while Deadly
+// Demesne hides the circle.
 sealed class BeastlyFlare(ModuleBase module) : Components.ProximityAOEs(module, (uint)AID.BeastlyFlare, 30.0f) {
     private readonly DeadlyDemesne? deadlyDemesne = module.FindComponent<DeadlyDemesne>();
 
@@ -690,30 +657,16 @@ sealed class MagicalCombustion : Components.SimpleAOEs {
 }
 
 /// <summary>
-/// Unseen Force: the player is bound for 7s and turned to face the way Lauda faces, or the opposite way. When the
-/// status runs out (12s the first time, 17s after), Shockwave pushes them 40y along their facing, forward if they were
-/// turned Lauda's way, backward if not. That is BossmodReborn's rule, and all five Shockwaves of 2026-11-03 fit it.
-///
-/// <para>The floor is 50y long and 20 wide, so the push stays on it only from an end, pointed down the length. All five
-/// pushes left it, and every one was followed by Burns (3065, then 3066) from the ground around the floor. The push is
-/// also the way out of what follows. Gluttonous Gutting covers everything south of Lauda at the north end 2.9s later:
-/// from the south end the push lands 2.5y short of safety behind her. Gluttonous Goring (40y from her) is the reverse:
-/// from the north end the push lands 2.5y short of the south nub.</para>
-///
-/// <para>So the player is sent to whichever end nub lands them nearest to clear ground against what goes off in the
-/// six seconds after the push, or the nearer end when nothing does. For the last 2.5s their facing is held down the
-/// floor, through the turning used for gazes. Both are advice; real danger still wins.</para>
-///
-/// <para>While something going off before the push still covers the nub, the player waits where the nub can be walked
-/// to once it clears (see StagingRadius).</para>
+/// Unseen Force: when the status runs out, Shockwave pushes the player 40y along their facing, or backward if they
+/// were turned against Lauda (BossmodReborn's rule). The push stays on the floor only from an end nub, so the
+/// player is sent to the nub whose landing is clearest, and their facing is held down the floor for the last 2.5s.
 /// </summary>
 sealed class UnseenForce(ModuleBase module) : Components.GenericKnockback(module) {
     private readonly List<(Actor player, Angle offset, DateTime expireAt)> knockbacks = [];
     private const float knockbackDistance = 40.0f;
     private const float EndRadius = 2.5f;
-    // The walk in has to end before the last 0.6s, when gazes stop all movement (GazeHold). The rest is room for the
-    // route bending round the floor, and for circles going off late: the 2026-11-04 Combustions took 5.06s on a 4.7s
-    // cast bar.
+    // The walk in has to end before the last 0.6s, when gazes stop all movement (GazeHold). The rest is room for a
+    // bent route and for circles going off late.
     private const double StagingSpareSeconds = 1.5d;
     // 40y pushed 10 degrees off the length drifts 7y sideways: still on the 20y floor from the middle of a nub
     private static readonly Angle FacingTolerance = 10.0f.Degrees();
@@ -726,8 +679,7 @@ sealed class UnseenForce(ModuleBase module) : Components.GenericKnockback(module
     public override void OnStatusGain(Actor actor, ref ActorStatus status) {
         if (status.ID == (uint)SID.UnseenForce) {
             var opposed = Module.PrimaryActor.Rotation.ToDirection().Dot(actor.Rotation.ToDirection()) < 0;
-            // A recording carries no status duration (ReplayParser): it ran 12.0s the first time and 17.0s after, all
-            // five times on 2026-11-03.
+            // A recording carries no status duration (ReplayParser): it runs 12.0s the first time and 17.0s after.
             var expireAt = status.ExpireAt != default ? status.ExpireAt : World.FutureTime(gains == 0 ? 12.0d : 17.0d);
             ++gains;
             knockbacks.Add((actor, opposed ? 180f.Degrees() : default, expireAt));
@@ -766,9 +718,7 @@ sealed class UnseenForce(ModuleBase module) : Components.GenericKnockback(module
     // Replaces the base's landing check: it counts a landing inside anything going off within 3s as a hit, and the
     // Gutting landing is 2.5y from safety with 2.9s to walk it.
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints) {
-        // A push that never came is dropped. Xia died to Doom (his Demonic Helm) 1.8s before his Shockwave on 2026-11-03
-        // (21:35): the entry stayed, and its facing arc, now overdue, read as a gaze landing this instant, so GazeHold kept
-        // him still for the next 60s, through Gyrocleave (866) and two Magical Combustions (1,001 and 813).
+        // A push that never came (its target died first) is dropped: its overdue facing arc would hold the player still.
         var now = World.CurrentTime;
         knockbacks.RemoveAll(k => k.player.IsDead || now > k.expireAt.AddSeconds(StaleAfterSeconds));
         foreach (var (player, offset, expireAt) in knockbacks) {
@@ -779,11 +729,9 @@ sealed class UnseenForce(ModuleBase module) : Components.GenericKnockback(module
             var start = ChooseEnd(slot, actor, expireAt);
             // everything but the nub is forbidden, at MaxValue: a stand-here instruction (AIHints.PositioningZones)
             hints.AddForbiddenZone(new SDInvertedCircle(start, StagingRadius(slot, actor, start, expireAt)), DateTime.MaxValue);
-            // While real danger covers the nub, the instruction is set aside and the dodge went anywhere safe: 30y off
-            // under the 20:42 Combusting Blades, with 3.2s to walk back once they went off. The pull keeps it close.
+            // While real danger covers the nub the instruction is set aside; this pull keeps the dodge close to it.
             hints.GoalZones.Add(AIHints.GoalProximity(start, 25.0f, 10.0f));
-            // Held through the snapshot, which can come a little after the status runs out; an overdue arc holds every step,
-            // so the entry is dropped StaleAfterSeconds past (above) and the hold cannot outlast that.
+            // Held through the snapshot, which can come a little after the status runs out.
             if ((expireAt - now).TotalSeconds <= TurnLeadSeconds) {
                 // the facing that pushes down the floor; every other heading is a forbidden arc, as for a gaze
                 var facing = PushFrom(start) - offset;
@@ -823,10 +771,7 @@ sealed class UnseenForce(ModuleBase module) : Components.GenericKnockback(module
     }
 
     // How far from the start the player may wait: the nub itself, or, while something going off before the push still
-    // reaches it, as far as can be walked between that going off and the push. Korha, 2026-11-04 16:44: six Magical
-    // Combustions covered the north nub and the middle until 3s before her second push. With only the nub asked for,
-    // the instruction was set aside and the dodge waited in the south-west corner, 37y off. She was 16y short when the
-    // push came and went off the south end. The north-west corner, 12y from the nub, was clear and within reach.
+    // reaches it, as far as can be walked between that going off and the push.
     private float StagingRadius(int slot, Actor actor, WPos start, DateTime shove) {
         var now = World.CurrentTime;
         var clears = DateTime.MinValue;
@@ -927,11 +872,8 @@ sealed class GuttlerGlutter(ModuleBase module) : Components.SimpleKnockbacks(mod
         }
     }
 
-    // The finisher pushes 20y straight away from Lauda. Korha stood 12.9y north of her and landed at (524.2,-450.6), off
-    // the floor, and the Burns finished her (20:42, 2026-11-03). From her centre a 20y push stays on the 20-by-50 floor only
-    // from a strip on her north-south line: 3-4y out lands 1-2y short of an end nub's tip, and the push spreads any
-    // sideways error 6-8 times, so the strip is 0.3y either side for the nub's 2.5. The user: "try for the strip".
-    // Only for the last seconds, since the swords at the ends have to die first (both alive cost 3,035 on the finisher).
+    // The finisher pushes 20y straight away from Lauda, which stays on the floor only from a thin strip on her
+    // north-south line. Held only for the last seconds, since the swords at the ends have to die first.
     private const double StripLeadSeconds = 4.5d;
     private const float StripHalfWidth = 0.3f;
     private const float LandShortOfTip = 1.5f;   // where in the nub the push should end, measured back from its tip
@@ -939,8 +881,7 @@ sealed class GuttlerGlutter(ModuleBase module) : Components.SimpleKnockbacks(mod
     private const float NubTipBeyondCentre = 2.5f;
     private WPos? stripEnd;
 
-    /// <summary>Is the player being held to the strip this frame? Set by this component's AddAIHints, which runs before the
-    /// cleave's (AutoAttack is activated last).</summary>
+    /// <summary>Is the player held to the strip this frame? Set by AddAIHints, which runs before the cleave's.</summary>
     public bool HoldingStrip => stripEnd != null;
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints) {
@@ -1002,8 +943,7 @@ sealed class Gyrocleave(ModuleBase module) : Components.SimpleAOEs(module, (uint
     }
 }
 
-// A woken Thanatos's Infernal Pain: range 40 from the wall, so the whole floor. Unlisted (BossmodReborn has no component
-// either), so SecondsUntilRaidwide never counted it down; it hit Saar for 406 and a Vulnerability Up (2026-11-07 18:05).
+// A woken Thanatos's Infernal Pain reaches the whole floor. BossmodReborn has no component for it.
 sealed class InfernalPain(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.InfernalPain);
 
 sealed class LaudaTheSpellcleaverStates : StateMachineBuilder {
@@ -1033,9 +973,7 @@ sealed class LaudaTheSpellcleaverStates : StateMachineBuilder {
 
 [ModuleInfo(CFCID = 1092u, NameID = 14693u, PrimaryActorOID = (uint)OID.LaudaTheSpellcleaver, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Equilius (ported from BMR)")]
 public sealed class LaudaTheSpellcleaver: ModuleBase {
-    // The floor's edge is fire (Burns), and it burns at the edge itself. Korha, 2026-11-05 10:35, 249.23: a route from the
-    // north-west nub to the south-west one passed 0.06y from the corner of the notch between them and she took Burns.
-    // Two more Burns, at 257.44 and in the 07:40 pull, came from walks back to Lauda straight across that notch.
+    // The floor's edge is fire (Burns), and it burns at the edge itself.
     protected override float BarrierMargin => 1.0f;
 
     protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints) {

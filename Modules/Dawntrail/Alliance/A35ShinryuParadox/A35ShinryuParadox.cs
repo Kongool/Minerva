@@ -1,6 +1,5 @@
 using System.Numerics;
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -146,8 +145,7 @@ abstract class FloorAOE(ModuleBase module, uint action) : Components.GenericAOEs
             var danger = GetDangerFloor(slot, actor);
             var floor = Helpers.Level(actor);
 
-            // By returning in each case directly instead of passing back a list
-            // we update the AOE pattern as pc changes floors.
+            // Returned per case, so the pattern follows the player between floors.
             if (danger == 1 && floor == 0)
                 // stay away from launcher on lower floor to avoid danger on top floor.
                 return new ReadOnlySpan<AOEInstance>([new AOEInstance(new AOEShapeCircle(2), Center - new WDir(0, 6), default, activation)]);
@@ -205,7 +203,6 @@ class AtomicTailArena(ModuleBase module) : ModuleComponent(module)
             // Set a boundary to keep pc from jumping down into atomic tail.
             Shape[] circleOfDanger = [new Circle(Center - new WDir(0, 6), 6)];
 
-            // Take the arena rectangle and give it a difference for the hole to prevent jumping down.
             ArenaBoundsCustom atomicTailArenaBounds = new(arenaOutline, circleOfDanger);
             Bounds = atomicTailArenaBounds;
         }
@@ -249,30 +246,20 @@ class TwilightNebula(ModuleBase module) : FloorAOE(module, (uint)AID.TwilightNeb
             NumCasts++;
             Casters.Clear();
 
-            // The debuffs are handed out afresh each round and a player can be sent the other way the
-            // second time. Keeping the first round assignment would then send them to the floor that
-            // kills them, with the module sounding as confident as ever.
+            // The debuffs are handed out afresh each round.
             Array.Fill(colors, -1);
         }
     }
 }
 
 // Starflare: Two sets of crisscrossing line AoE telegraphs, hitting both levels at once.
-// It's possible the pattern is the same on both floors. If so, we do not need to mess with floor checks.
-// Works fine in my logs where the patterns match. Needs verification as to whether there is a non-matching pattern
-// between floors.
+// TODO: no floor check is made; verify the pattern is always the same on both floors.
 class StarflareTimeGroups(ModuleBase module) : Components.SimpleAOEGroupsByTimewindow(module,
     [(uint)AID.StarflareP1Fast, (uint)AID.StarflareP1Slow], new AOEShapeRect(60, 5), expectedNumCasters: 5);
 
-// Icon to look at the boss
 /// <summary>
 /// Cataclysmic Vortex marks each player with one of two icons: look at the boss, or look away from it.
-///
-/// <para>The ported pair of components never filled the list they read, so <c>ActiveEyes</c> always
-/// returned nothing and neither half ever fired -- the fight has been running with no gaze at all. They
-/// are one component now, as upstream has it, because the two icons are one mechanic and the eye is the
-/// same boss either way; only which way you face it differs. The eye is taken at the boss position when
-/// the icon lands, so a boss that drifts afterwards does not drag the required facing with it.</para>
+/// The eye stays where the boss was when the icon landed.
 /// </summary>
 class VortexGaze(ModuleBase module) : Components.GenericGaze(module)
 {
@@ -363,7 +350,7 @@ class VortexStayMove(ModuleBase module) : Components.StayMove(module)
 
 class UpDownCounter(ModuleBase module) : Components.CastCounterMulti(module, [(uint)AID.CosmicBreath, (uint)AID.CosmicTail]);
 
-// There are more spells for DarkNova p2, I haven't seen them yet.  Will add if they are confirmed with a log.
+// Not covered: Dark Nova's other phase 2 spells.
 class DarkNova(ModuleBase module) : Components.BaitAwayIcon(module, new AOEShapeCircle(6), (uint)IconID.Tankbuster, (uint)AID.DarkNova, centerAtTarget: true);
 
 /*
@@ -441,9 +428,7 @@ class CosmicFlame(ModuleBase module) : Components.Exaflare(module, new AOEShapeC
     }
 }
 
-// this is the one with two moving rectangles
-// rectangles are not being animated here.  The ArcaneSphere1 and ArcaneSphere2 hang out the entire
-// fight.  If we draw them they show up from the very start.
+// Two moving rectangles. The Arcane Spheres are present all fight, so the spheres themselves are not drawn.
 class AtomicRay(ModuleBase module) : Components.GenericAOEs(module, (uint)AID.AtomicRay)
 {
     readonly List<(Actor Caster, WPos StartPos, WDir StartMove)> _recorded = [];
@@ -575,12 +560,7 @@ public class A35ShinryuParadox(WorldState ws, Actor primary)
     Actor? Groin;
     Actor? _bossP2;
 
-    /// <summary>
-    /// The two levels this fight is played on, lower first -- the same heights BossmodReborn hands its
-    /// Starflare component. Both levels get the crossing lines at the same moment, so without this each
-    /// floor draws the other's pattern over its own and the dodge answers to danger it cannot be in.
-    /// <see cref="Helpers.Level"/> splits them at -890 and agrees with the nearest of these.
-    /// </summary>
+    /// <summary>Heights of the two levels, lower first. Starflare hits both at once; each must draw only its own lines.</summary>
     public override ReadOnlySpan<float> ArenaProjectionLayerHeights => [-900f, -879f];
 
     protected override void DrawEnemies(int pcSlot, Actor pc)
@@ -609,12 +589,7 @@ public class A35ShinryuParadox(WorldState ws, Actor primary)
         NeverTheParts(this, hints);
     }
 
-    /// <summary>
-    /// The body drags three hitbox-less "Part" actors around with it, sharing its name, its health bar and
-    /// its position, and the Hollow King brings three of its own. They show up in the enemy list as a
-    /// second and third <c>Shinryu Paradox</c> -- the U and V the party was picking between -- and
-    /// anything that chooses a target by name or by nearest is free to lock onto one.
-    /// </summary>
+    /// <summary>Each boss carries hitbox-less "Part" actors with its name and position; nothing should target them.</summary>
     protected static void NeverTheParts(A35ShinryuParadox module, AIHints hints)
     {
         foreach (var part in module.Enemies((uint)OID.ShinryuAutos))
@@ -625,15 +600,8 @@ public class A35ShinryuParadox(WorldState ws, Actor primary)
 }
 
 /// <summary>
-/// The second half of the same fight, as its own module because the first one cannot survive it.
-///
-/// <para>Shinryu goes untargetable when the Hollow King spawns and is then removed from the world
-/// entirely -- 2026-09-20: spawns at 253.4s, both Shinryu actors untargetable at 265.7s, despawned at
-/// 318.8s -- and <c>ModuleManager</c> drops the active module the moment its primary actor is destroyed,
-/// whatever the encounter thinks. The state machine here already says the phase ends only once the
-/// Hollow King is dead too, so the intent was always to carry on; what was missing was something for the
-/// manager to pick up. Keyed on the Hollow King, it activates the moment Shinryu leaves, with the same
-/// components: the ones watching Shinryu casts simply never fire.</para>
+/// The second half as its own module: Shinryu despawns once the Hollow King is out, and a module ends when its
+/// primary actor is destroyed.
 /// </summary>
 [SkipLocalsInit]
 sealed class A35HollowKingStates(A35HollowKing module) : A35ShinryuParadoxStates(module);
@@ -650,9 +618,7 @@ public sealed class A35HollowKing(WorldState ws, Actor primary) : A35ShinryuPara
     }
 }
 
-// Helpers.Level is shorthand for which level of the arena pc is on.
-// Arena itself is the same base shape with same center.  We do not have to
-// change arena on radar during fight, just need to reference which level we are on
+// Level is which arena level the player is on; both levels share one shape and centre.
 static class Helpers
 {
     public static int Level(Actor pc) => Level(pc.PosRot);

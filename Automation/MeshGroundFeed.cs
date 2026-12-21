@@ -8,11 +8,8 @@ namespace Minerva.Automation;
 
 /// <summary>
 /// Keeps a <see cref="MeshGround"/> around the player from Ariadne's <c>Query.Mesh.ReachableCells</c>, so the
-/// guessed-arena dodge can walk across ground the mesh knows and nobody has stood on yet (see
-/// <see cref="AIHints.WalkableMesh"/>).
-/// <para>The gate crosses a pipe and returns a task, so it is asked at most once a second, never twice at once, and
-/// read back on a later frame: the frame that asks never waits. Whatever goes wrong -- Ariadne absent, no mesh yet,
-/// an answer that cannot be read -- the dodge has no mesh ground and footprints rule, exactly as before.</para>
+/// guessed-arena dodge can cross ground nobody has stood on yet. Asked at most once a second and read back on a
+/// later frame; on any failure there is no mesh ground.
 /// </summary>
 internal sealed class MeshGroundFeed
 {
@@ -33,8 +30,7 @@ internal sealed class MeshGroundFeed
     private ushort zone;
     private bool announced;
 
-    /// <summary>The mesh ground to use this frame, or null. Asks for a fresh one when due. Wall-clock time, not the
-    /// world's: the answer is stamped when it arrives.</summary>
+    /// <summary>The mesh ground to use this frame, or null. Wall-clock time: the answer is stamped when it arrives.</summary>
     public MeshGround? For(ushort territory, Vector3 player)
     {
         var now = DateTime.UtcNow;

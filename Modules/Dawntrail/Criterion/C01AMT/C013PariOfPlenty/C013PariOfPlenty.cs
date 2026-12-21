@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,17 +9,9 @@ using Minerva;
 namespace Minerva.Dawntrail.Criterion.C01AMT.C013PariOfPlenty;
 
 // TODO
-//  - Complete timeline - end of fight - need enrage log
-//  - Pari's Curse - Add stack/spread AOEs?
-//  - Towers add cleaves
-//  - FireFlight:
-//        - find out who gets the stack
-//        - Add Enums value for left and right instead of using side number int
-//  - WheelOfFableFlight:
-//      - find out who gets the stack
-//      - Add initial AOE for the cleaves
-//  - Improve visual for SpurningFlames? - Really not needed, but could add indictors on the direction to go instead of showing the AOEs (assumes BD)
-//  - Pari's Curse - Mechanic works fine, just a lot of stuff for solving it - Remove gridMap if possible and find a different way to do it
+//  - Complete the end of the timeline (needs an enrage log); add cleaves to the towers
+//  - FireFlight and WheelOfFableFlight: find out who gets the stack; an enum for left and right; an initial AOE for the cleaves
+//  - Pari's Curse: add stack and spread AOEs; remove gridMap if possible
 
 class HeatBurst(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.HeatBurst);
 

@@ -1,14 +1,8 @@
-// Eureka Pyros, Skoll (NM, R6.75). Written from one pull of about 110s, 2026-12-06 20:01, cut into three recordings; BossmodReborn has no Pyros fights.
-//  - Heavensward Howl and the two Storms are drawn by PyrosField, which runs beside this module and has the
-//    measurements; they are named here so the cast-bar guess does not draw them a second time from the sheet.
-//  - Hoarhound Halo: cast at -140 degrees, it landed with Skoll facing 40, the opposite way, on 17 strangers, and Skoll
-//    then turned back to its target. Which way the cone went is not known: of ours only Korha and Grakur were alive,
-//    and both were missed, Korha 54 degrees off the cast at 8.8y and Grakur 47 degrees off the other way at 7.6y. So
-//    it is drawn both ways, 90 degrees each (the widest those misses allow; the sheet has no angle), and Skoll's flanks
-//    are the place to be. One cast seen; a hit on a toon of ours will say which half to drop.
-//  - Ancient Glacier: three circles of 6 dropped at spots by helpers; the sheet's, none seen to land.
-//  - Endless Frost hit all 31 in reach, 58,169 at most.
-//  - The Firestone Golem and the Carrion Griffin stand in its FATE; their casts are the cast-bar guess's.
+// Eureka Pyros, Skoll (NM, R6.75). Written from one pull; BossmodReborn has no Pyros fights.
+// Heavensward Howl and the two Storms are drawn by PyrosField; they are named here so the guess does not draw them too.
+// Hoarhound Halo: Skoll turns right round as it lands and which way the cone goes is not known, so it is drawn
+// both ways at 90 degrees (the sheet has no angle).
+// Ancient Glacier is the sheet's circle of 6, never seen to land.
 using Minerva;
 
 namespace Minerva.Stormblood.Foray.Pyros.Skoll;

@@ -7,10 +7,7 @@ using Minerva.GameSync;
 namespace Minerva.Modules;
 
 /// <summary>
-/// Decides which encounter <see cref="ModuleBase"/> is active. Each frame it checks the current
-/// duty (CFC id) against the <see cref="ModuleRegistry"/> and, if a registered boss actor is
-/// present, spins up that module; it tears the module down when the boss despawns or the zone
-/// changes. The radar renders whatever module this exposes.
+/// Loads the registered module for a boss present in the current duty and drops it when the fight ends.
 /// </summary>
 public sealed class ModuleManager : IDisposable
 {
@@ -25,21 +22,18 @@ public sealed class ModuleManager : IDisposable
     public int RegisteredCount => this.registry.Count;
 
     /// <summary>
-    /// The module for the zone itself, or null. Independent of <see cref="ActiveModule"/>: it lives for as
-    /// long as you are in the zone, so a Foray field hazard keeps warning you between pulls, and keeps
-    /// contributing while a boss module is up.
+    /// The module for the zone itself, or null. It lives as long as the zone, alongside any boss module.
     /// </summary>
     public ZoneModule? ActiveZoneModule { get; private set; }
 
     public int RegisteredZoneCount => this.zoneRegistry.Count;
 
-    /// <summary>All registered modules, grouped by duty (CFC id) — for the in-game module list.</summary>
+    /// <summary>All registered modules, grouped by duty (CFC id).</summary>
     public IReadOnlyDictionary<uint, List<ModuleRegistry.Info>> ModulesByCFC => this.registry.ByCFC;
 
     /// <summary>
-    /// Whether a module covers this quest's solo duty — a zone module (quest battles are) or a boss
-    /// module on its CFC. For a quest runner deciding whether the fight can be left to Minerva. Takes
-    /// the quest's row id or its short id (row minus 65536).
+    /// Whether a zone or boss module covers this quest's solo duty. Takes the quest's row id or its short id
+    /// (row minus 65536).
     /// </summary>
     public bool CoversQuestBattle(uint questId)
     {
@@ -52,8 +46,7 @@ public sealed class ModuleManager : IDisposable
     {
         InstallBrokenComponentReporter();
         this.world = world;
-        // scan both the plugin assembly (content modules) and the core assembly; quest modules are keyed on
-        // their quest id and need the game to say which duty that is (see ModuleRegistry.Build)
+        // quest modules are keyed on their quest id; the game data says which duty that is
         var questDuties = this.questDuties = GameData.QuestBattleDuties();
         this.registry = ModuleRegistry.Build(quest => questDuties.TryGetValue(quest, out var cfc) ? cfc : 0u, Assembly.GetExecutingAssembly(), typeof(ModuleRegistry).Assembly);
         this.zoneRegistry = ZoneModuleRegistry.Build(Assembly.GetExecutingAssembly(), typeof(ModuleRegistry).Assembly);
@@ -66,10 +59,7 @@ public sealed class ModuleManager : IDisposable
     {
         this.UpdateZoneModule();
 
-        // Drop the active module once it's no longer valid. A killed boss is not *destroyed* — the corpse
-        // lingers for a while — so death has to be checked separately or the module keeps running over a
-        // dead encounter and its components keep painting whatever AOEs they were left holding.
-        // A module with an end of its own runs until it (ModuleLifetime).
+        // A killed boss's corpse lingers undestroyed, so death is checked separately. A module with its own end runs until it.
         if (this.ActiveModule is { } active && ModuleLifetime.Ended(active.Finished,
                 ModuleLifetime.LeftDuty(this.activeCFC, this.activeZone, this.world.CurrentCFCID, this.world.CurrentZone), active.HasOwnEnd,
                 active.PrimaryActor.IsDestroyed, this.EncounterOver()))
@@ -89,8 +79,7 @@ public sealed class ModuleManager : IDisposable
             this.ActiveModuleInfo = null;
         }
 
-        // try to activate a module for the current duty + a present boss actor -- also over one still running past its boss
-        // (outside any duty too: the registry answers duty 0 with the open world's hunt marks and FATEs)
+        // also over a module still running past its boss, and outside any duty (duty 0 holds hunt marks and FATEs)
         if (this.ActiveModule is not { } running
                 || ModuleLifetime.MayGiveWay(running.HasOwnEnd, running.PrimaryActor.IsDead, running.PrimaryActor.IsDestroyed))
             this.TryActivate();
@@ -99,8 +88,7 @@ public sealed class ModuleManager : IDisposable
     }
 
     /// <summary>
-    /// Keep the zone module in step with the zone. Rebuilt only when the CFC changes, so it survives the
-    /// whole visit rather than being torn down between pulls the way a boss module is.
+    /// Rebuilds the zone module only when the CFC changes.
     /// </summary>
     private void UpdateZoneModule()
     {
@@ -147,7 +135,7 @@ public sealed class ModuleManager : IDisposable
             var info = candidates[i];
             foreach (var actor in this.world.Actors)
             {
-                // ... and don't immediately re-activate on that same corpse
+                // never re-activate on the corpse of a fight that just ended
                 if (actor.OID == info.PrimaryActorOID && !actor.IsDestroyed && !(info.Attr.PrimaryActorDeathEndsEncounter && actor.IsDead)
                     && (outgoing == null || (!actor.IsDead && actor.InstanceID != outgoing.PrimaryActor.InstanceID))
                     && ModuleLifetime.InReach(info.Attr.Group, actor.Position, player, ModuleLifetime.ReachYalms))
@@ -169,19 +157,17 @@ public sealed class ModuleManager : IDisposable
         }
     }
 
-    /// <summary>Send a dropped component to the log once, naming the module and the component.</summary>
     private static void InstallBrokenComponentReporter()
         => ModuleBase.BrokenComponentReporter ??= (module, component, ex) =>
             Service.Log.Error(ex, $"Minerva: {module.GetType().Name}.{component.GetType().Name} threw building AI hints; that component is off for the rest of the encounter, the rest keep running.");
 
     /// <summary>
-    /// Has the fight finished? Only true for modules whose primary actor dying really is the end — a
-    /// multi-form boss can die and be replaced, so those keep running until the actor goes away.
+    /// True only where the primary actor's death ends the fight: a multi-form boss dies and is replaced.
     /// </summary>
     private bool EncounterOver()
         => this.ActiveModuleInfo?.Attr.PrimaryActorDeathEndsEncounter == true && this.ActiveModule!.PrimaryActor.IsDead;
 
-    /// <summary>The local player's actor in the world state, if resolvable (object-table slot 0 is the POV).</summary>
+    /// <summary>The local player's actor (object-table slot 0), or null.</summary>
     public Actor? LocalPlayer()
     {
         var id = Service.ObjectTable[0]?.GameObjectId ?? 0;

@@ -1,16 +1,8 @@
 namespace Minerva;
 
 /// <summary>
-/// Actions every job shares — role actions, Sprint, and the handful of duty-specific ones the game hands
-/// out. Ported from BossmodReborn's <c>ClassShared</c> (BSD-3; see THIRD-PARTY-NOTICES.txt).
-///
-/// <para>Modules reference these when a mechanic is answered by a role action rather than by movement: a
-/// raidwide that wants Reprisal, a doom that wants Esuna. Minerva does not press buttons, so these are
-/// carried so ported hints compile and read correctly — and so a rotation plugin asking Minerva what is
-/// coming can be told which mitigation the fight expects.</para>
-///
-/// <para>Only the actions ported modules actually name are listed; BossmodReborn's full table runs to
-/// several hundred. Extend it as more modules land rather than transcribing the lot.</para>
+/// Actions every job shares: role actions, Sprint and a few duty actions, only those ported modules name.
+/// Ported from BossmodReborn's <c>ClassShared</c> (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public static class ClassShared
 {

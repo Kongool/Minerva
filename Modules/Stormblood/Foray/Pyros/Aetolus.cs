@@ -1,6 +1,6 @@
-// Eureka Pyros, Aetolus (NM, R4.0). Written from one pull of 42s, 2026-12-10 20:31; BossmodReborn has no Pyros fights.
+// Eureka Pyros, Aetolus (NM, R4.0). Written from one pull; BossmodReborn has no Pyros fights.
 //  - Shapes are the sheet's; no toon of ours was hit by any of them.
-//  - Levinspitter is cast on a player and hit the 17 standing with them for 3,063 at most; drawn as a circle on that
+//  - Levinspitter is cast on a player and hit the 17 standing with them; drawn as a circle on that
 //    player to keep out of. If it turns out to be shared it should be a stack instead.
 using Minerva;
 

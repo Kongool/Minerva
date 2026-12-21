@@ -60,12 +60,10 @@ public class InterceptTetherAOE(ModuleBase module, uint aid, uint tetherID, floa
         {
             if (tether.Player != actor)
             {
-                // stay clear of the carrier
                 hints.AddForbiddenZone(new SDCircle(tether.Player.Position, this.Radius), this.Activation);
             }
             else
             {
-                // carrying it: stay clear of everyone else
                 foreach (var member in this.World.Party.WithoutSlot())
                     if (member != actor)
                         hints.AddForbiddenZone(new SDCircle(member.Position, this.Radius), this.Activation);

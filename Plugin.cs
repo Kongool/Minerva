@@ -12,11 +12,6 @@ using Minerva.Windows;
 
 namespace Minerva;
 
-/// <summary>
-/// Minerva plugin entry point. Phase 2: constructs the game-free <see cref="WorldState"/> and a
-/// <see cref="WorldStateGameSync"/> that mirrors the live game into it every frame. A debug
-/// window shows the mirrored state to verify the sync. Radar/modules/automation layer on later.
-/// </summary>
 public sealed class Plugin : IDalamudPlugin
 {
     private const string CommandName = "/minerva";
@@ -58,9 +53,7 @@ public sealed class Plugin : IDalamudPlugin
         this.sync = new WorldStateGameSync(this.World);
         this.modules = new ModuleManager(this.World);
         this.movement = new MovementController(this.Config);
-        // constructed here, not as a field initializer: field initializers run BEFORE the constructor
-        // body, so before Create<Service>() — and this reaches Service.PluginInterface, which is still
-        // null at that point. That threw inside the plugin's own ctor and Dalamud refused to load it.
+        // Not a field initializer: those run before Create<Service>(), when Service.PluginInterface is still null.
         this.roster = new Automation.DaedalusRosterIPC();
         // one pathfinder for quest battle walks and for the AI's walks round walls (MeshWalk)
         var mesh = new QuestNavigation(() => this.Config.Navmesh);
@@ -70,8 +63,7 @@ public sealed class Plugin : IDalamudPlugin
         this.Presets = new DodgePresets(this.Config);
         this.ipc = new MinervaIpc(Service.PluginInterface, this.ai, this.modules, this.Presets);
 
-        // Config nodes live next to the modules that read them, i.e. in this assembly, so the root has
-        // to be told about it before anything constructs a module.
+        // Config nodes live in this assembly; the root must know them before any module is constructed.
         ConfigRoot.Instance.Discover(typeof(Plugin).Assembly);
         this.encounterConfig = new EncounterConfigStore(ConfigRoot.Instance, Service.PluginInterface.ConfigDirectory.FullName);
 
@@ -88,10 +80,8 @@ public sealed class Plugin : IDalamudPlugin
         this.windowSystem.AddWindow(this.arenaWindow);
         this.windowSystem.AddWindow(this.encounterSettingsWindow);
 
-        // The edge tabs draw the radar's and the main window's own bodies in their pop-outs, so a tab and its window
-        // cannot drift apart. Each tab has its own edge and spot along it, and dragging a tab and letting go moves it
-        // there, as Daedalus's do. The layout is shared with Daedalus's and Charon's tabs so tabs on one edge are kept
-        // apart; where several want the same spot Minerva's come after theirs (Daedalus 10, Charon 20, Minerva 30).
+        // The layout is shared with Daedalus's and Charon's tabs; on the same spot the order is Daedalus 10, Charon 20,
+        // Minerva 30.
         if (this.Config.MigrateEdgeDock())
             this.Config.Save();
         this.dockLayout = new DockLayoutShare(Service.PluginInterface, "Minerva", order: 30);
@@ -189,9 +179,7 @@ public sealed class Plugin : IDalamudPlugin
             var recordingResult = this.replay.UpdateRecording(framework.UpdateDelta);
             if (recordingResult != null)
             {
-                // Chat only. Auto-recording is meant to be unattended: the window used to open itself when a
-                // recording started and again when it finished, which un-minimises it over the game in the middle
-                // of a pull and has to be put back every time. Anything the user asked for by hand still opens it.
+                // Chat only: opening the window would put it over the game in the middle of a pull.
                 Service.ChatGui.Print("[Minerva] " + recordingResult);
             }
             this.replay.UpdatePlayback(framework.UpdateDelta);
@@ -227,10 +215,8 @@ public sealed class Plugin : IDalamudPlugin
     private bool hooksWarned;
 
     /// <summary>
-    /// Say when a fight went by without the game hooks firing. Nothing errors when they do not -- polling carries on and
-    /// the dalamud.log a user was asked to search had nothing in it -- but every zone that clears when its attack lands
-    /// stays up (Xia's Boogyman, 2026-11-03). Logged for every fight of 10s or more with a module, and on chat once a
-    /// session when the hooks look broken.
+    /// Say when a fight went by without the game hooks firing: nothing errors, but every zone that clears when its
+    /// attack lands stays up.
     /// </summary>
     private void CheckHooks(TimeSpan dt)
     {
@@ -277,10 +263,8 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     /// <summary>
-    /// BMR-style pull behaviour: pop the radar open when a boss module activates, and (optionally)
-    /// close it again when the module tears down. Driven off the active-module transition so it fires
-    /// exactly once per pull, and only reacts to the null↔active edges — never fighting a manual toggle
-    /// while a module stays active.
+    /// Open the radar when a boss module activates and close it when it ends. Acts only on the change of module, so
+    /// a manual toggle during the fight is left alone.
     /// </summary>
     private void SyncRadarVisibility()
     {
@@ -288,11 +272,8 @@ public sealed class Plugin : IDalamudPlugin
         if (ReferenceEquals(current, this.lastModule))
             return;
 
-        // The radar is what pops for a fight -- it is only the arena, so it can appear without covering
-        // anything you were reading. The main window is left alone: it holds settings and tooling and has
-        // no business opening itself because a pull started.
-        // With the edge tabs on, the radar's tab pops out instead of the floating window, and goes back to its tab
-        // when the module ends, whatever "Close after the fight" says: the tab is where it lives.
+        // With the edge tabs on, the radar's tab pops out instead of the window, and goes back when the module ends
+        // whatever "Close after the fight" says.
         var docked = this.Config.EdgeDockEnabled && this.Config.RadarEnabled;
         if (current != null)
         {
@@ -321,8 +302,7 @@ public sealed class Plugin : IDalamudPlugin
             case "radar": this.ToggleRadar(); break;
             case "settings" or "menu" or "console" or "tabs": this.OpenPage("Settings"); break;
             case "modules" or "bosses": this.OpenPage("Modules"); break;
-            // "record" shows the recorder rather than arming it: typing a word should show you where you
-            // are, not silently start capturing. The button on that tab still toggles.
+            // "record" shows the recorder; it does not start a capture.
             case "record" or "recordings" or "replay": this.OpenPage("Record"); break;
             case "record now": this.ToggleRecording(); break;
             case "strats" or "strategies": this.ToggleEncounterSettings(); break;
@@ -333,18 +313,13 @@ public sealed class Plugin : IDalamudPlugin
         }
     }
 
-    // --- UI actions: shared by the /minerva subcommands and the main-window buttons ---
-
-    /// <summary>Toggle the arena overlay — what "the radar" means to anyone using it in a fight.</summary>
     public void ToggleRadar() => this.arenaWindow.Toggle();
 
-    /// <summary>Open the arena overlay. Used by the Settings tab's "Radar" button.</summary>
     public void ShowRadar() => this.arenaWindow.IsOpen = true;
 
     public void ToggleDebug() => this.debugWindow.Toggle();
 
-    /// <summary>The main window (settings, modules, recordings) — what a bare /mine toggles. Returns to whichever
-    /// size it was left in: shrinking it is a preference, not a one-off.</summary>
+    /// <summary>What a bare /mine toggles: the main window, in whichever size it was left in.</summary>
     public void ToggleMenu()
     {
         if (this.Config.MiniWindowActive)
@@ -353,7 +328,6 @@ public sealed class Plugin : IDalamudPlugin
             this.mainWindow.Toggle();
     }
 
-    /// <summary>Shrink to the compact window (the full window's title-bar button).</summary>
     public void SwitchToMiniWindow()
     {
         this.mainWindow.IsOpen = false;
@@ -361,7 +335,6 @@ public sealed class Plugin : IDalamudPlugin
         this.RememberWindowSize(true);
     }
 
-    /// <summary>Back to the full window (the compact window's expand button).</summary>
     public void SwitchToFullWindow()
     {
         this.miniWindow.IsOpen = false;
@@ -379,11 +352,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public void ToggleEncounterSettings() => this.encounterSettingsWindow.Toggle();
 
-    /// <summary>
-    /// Turn to a cardinal point or a compass bearing: <c>/mine face nw</c>, <c>/mine face 210</c>.
-    /// <para>Bearings are read the way a compass is, 0 = north, clockwise — not the game's internal angle,
-    /// where 0 is south. Typing "face 90" should point you east, whatever the engine calls that.</para>
-    /// </summary>
+    /// <summary>Turn to a cardinal point or a compass bearing (0 = north, clockwise): <c>/mine face nw</c>, <c>/mine face 210</c>.</summary>
     private void FaceHeading(string arg)
     {
         arg = arg.Trim();
@@ -415,12 +384,10 @@ public sealed class Plugin : IDalamudPlugin
     }
     public void ToggleSandbox() => this.sandboxWindow.Toggle();
 
-    /// <summary>Whether a replay is currently being recorded (drives the record button label).</summary>
     public bool IsRecording => this.replay.IsRecording;
 
-    /// <summary>Start/stop recording and echo the result to chat; by default also surface the Record page.
-    /// The radar's own REC button passes false: mid-fight, a settings window popping over the arena is the
-    /// last thing you want.</summary>
+    /// <summary>Start or stop recording and say so in chat. The radar's REC button passes false, so no window opens
+    /// over the arena mid-fight.</summary>
     public void ToggleRecording(bool showRecord = true)
     {
         Service.ChatGui.Print("[Minerva] " + this.replay.Toggle());
@@ -428,8 +395,7 @@ public sealed class Plugin : IDalamudPlugin
             this.OpenPage("Record");
     }
 
-    /// <summary>The server-bar click and Dalamud's own open-config/open-main entries all land on Settings -- unless
-    /// the window was left compact, in which case that is what "show me Minerva" means.</summary>
+    /// <summary>Where the server-bar click and Dalamud's open-config and open-main entries land.</summary>
     private void OpenMain()
     {
         if (this.Config.MiniWindowActive)
@@ -438,8 +404,7 @@ public sealed class Plugin : IDalamudPlugin
             this.OpenPage("Settings");
     }
 
-    /// <summary>Show a page of the full window. Naming a page asks for the full window, so the compact one steps
-    /// aside and stays aside until it is asked for again.</summary>
+    /// <summary>Show a page of the full window; the compact one stays closed until it is asked for again.</summary>
     private void OpenPage(string page)
     {
         this.miniWindow.IsOpen = false;

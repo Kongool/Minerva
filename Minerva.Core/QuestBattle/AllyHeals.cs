@@ -1,20 +1,16 @@
 namespace Minerva.QuestBattle;
 
 /// <summary>
-/// A healer keeps the duty's allied NPCs alive while a script plays a solo duty. Slings and Arrows, Saar 2026-10-05: the
-/// Pirate Captain took Quimperain from 98% to dead in 34 seconds while Saar, on Astrologian, cast Malefic at the Serpents,
-/// and the duty fails when he dies. BossmodReborn's healer AI heals the NPCs it keeps in party slots, which is why its
-/// scripts never say so; Daedalus heals the party, and solo that is the player alone.
-/// <para>Asked of the rotation plugin as an action (<see cref="AIHints.ActionsToExecute"/>, published as
-/// <c>Minerva.Hints.RoleplayActions</c>): the class's single-target heal that every healer of it already has.
-/// Not while playing a role-play kit, whose own rotation heals with the kit's buttons.</para>
+/// A healer keeps the duty's allied NPCs alive while a script plays a solo duty (Slings and Arrows fails when
+/// Quimperain dies). Asked of the rotation plugin as the class's basic single-target heal
+/// (<see cref="AIHints.ActionsToExecute"/>); not while playing a role-play kit, which heals with its own buttons.
 /// </summary>
 public static class AllyHeals
 {
     /// <summary>An ally below this share of its HP is healed.</summary>
     public const float Below = 0.6f;
 
-    /// <summary>The heals' range: an ally further off is out of reach, and asking would only stall the rotation.</summary>
+    /// <summary>The heals' range: asking for an ally further off would only stall the rotation.</summary>
     public const float Range = 30f;
 
     public static uint BasicHeal(Class c) => c switch

@@ -14,16 +14,13 @@ using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
 namespace Minerva.GameSync;
 
 /// <summary>
-/// Thin bridge to values Dalamud's managed services don't surface, read via FFXIVClientStructs.
-/// Kept small and isolated so the rest of the sync stays managed. Everything here is persistent
-/// per-frame state (safe to poll); transient events (icons, map effects, RSV) go through packet
-/// hooks in <see cref="WorldStateGameSync"/>, not here.
+/// Bridge to values Dalamud's managed services do not surface, read via FFXIVClientStructs. Persistent per-frame
+/// state only; transient events go through packet hooks in <see cref="WorldStateGameSync"/>.
 /// </summary>
 internal static unsafe class GameData
 {
-    /// <summary>Content Finder Condition id of the current duty (0 in the open world).</summary>
-    /// <summary>Deep dungeons (ContentType 21) have walls but no ledges: nothing for the floor probe to
-    /// catch, and on 2026-09-06 it held the dodge still in a Nerve Gas cone instead.</summary>
+    /// <summary>Deep dungeons (ContentType 21) have walls but no ledges: the floor probe catches nothing there and
+    /// can hold the dodge still in a cone (Nerve Gas).</summary>
     public static bool IsDeepDungeon(ushort cfcId)
     {
         if (cfcId == 0)
@@ -40,11 +37,7 @@ internal static unsafe class GameData
 
     /// <summary>
     /// A solo duty: the ContentFinderCondition links a quest battle (link type 5), or the game files it under
-    /// "Quest Battles" (ContentType 7).
-    /// <para>Both, because the game builds solo duties two ways. The 192 link-type-5 rows are quest battles proper;
-    /// the 85 ContentType 7 rows are instanced content, the Final Fantasy XV collaboration's Messenger of the Winds
-    /// (CFC 646) among them, and link-type 5 alone missed them. All 277 are one-member duties. Other one-member
-    /// content (Gold Saucer, Masked Carnivale, the Hall of the Novice) is neither.</para>
+    /// "Quest Battles" (ContentType 7), which link type 5 alone misses (Messenger of the Winds, CFC 646).
     /// </summary>
     public static bool IsSoloDuty(ushort cfcId)
     {
@@ -71,9 +64,8 @@ internal static unsafe class GameData
     }
 
     /// <summary>
-    /// A cutscene, a zone change, or an event the character is busy with -- talking, a "Searching..." interaction.
-    /// A quest battle's walk waits these out: the game ignores movement in most of them, and walking cancels the
-    /// interaction in the rest.
+    /// A cutscene, a zone change, or an event the character is busy with. A quest battle's walk waits these out: the
+    /// game ignores movement in most of them, and walking cancels the interaction in the rest.
     /// </summary>
     public static bool Occupied()
     {
@@ -90,12 +82,9 @@ internal static unsafe class GameData
     private static readonly Dictionary<uint, bool> bossByBase = [];
 
     /// <summary>
-    /// Does the game's own sheet call this enemy a boss? BNpcBase.Rank is 2 or 6 for nearly every dungeon and trial
-    /// boss (37 of 39 dungeon modules' primary actors, every trial's and deep dungeon's; checked against 189 modules,
-    /// 2026-10-11). Not the other ranks: 0 is trash, adds and props, and 3 is trash the game merely marks -- the Lost
-    /// City of Amdapor's Hecteyes, Allotaurs and Dirty Eyes are all 3 at about one player's HP, and counting them
-    /// started two recordings on a trash pack. Bosses the sheet ranks otherwise (1 in the Occult Crescent, 0 for a
-    /// few alliance, criterion and treasure-hunt ones) are left to the HP rule (<see cref="EncounterTrigger"/>).
+    /// Does the game's own sheet call this enemy a boss? BNpcBase.Rank is 2 or 6 for nearly every dungeon, trial and
+    /// deep dungeon boss; 0 is trash and props, 3 is trash the game merely marks. Bosses ranked otherwise (1 in the
+    /// Occult Crescent) are left to the HP rule (<see cref="EncounterTrigger"/>).
     /// </summary>
     public static bool IsFlaggedBoss(uint baseId)
     {
@@ -109,6 +98,7 @@ internal static unsafe class GameData
         return boss;
     }
 
+    /// <summary>Content Finder Condition id of the current duty (0 in the open world).</summary>
     public static ushort CurrentContentFinderConditionId()
     {
         var gm = GameMain.Instance();
@@ -116,9 +106,8 @@ internal static unsafe class GameData
     }
 
     /// <summary>
-    /// Quest id -> ContentFinderCondition id of the solo duty that quest runs. A ContentFinderCondition of
-    /// link type 5 is a quest battle; its Content row is a QuestBattle, which names the quest. Empty (and
-    /// logged) if the sheets cannot be read, in which case quest modules simply stay dormant as before.
+    /// Quest id to ContentFinderCondition id of the solo duty that quest runs: a link type 5 row's Content is a
+    /// QuestBattle, which names the quest. Empty if the sheets cannot be read.
     /// </summary>
     public static Dictionary<uint, uint> QuestBattleDuties()
     {
@@ -146,10 +135,8 @@ internal static unsafe class GameData
     }
 
     /// <summary>
-    /// Switch auto-attack off. While it is on, the character re-faces its target every frame and no facing
-    /// set here survives it: a Warrior stood facing a Holy Sphere through a whole gaze while a Sage on the
-    /// same pull turned away fine (2026-09-05). BossmodReborn gets the same effect by dropping the target for
-    /// the last half second of a gaze. The next action the rotation fires turns auto-attack back on.
+    /// Switch auto-attack off: while it is on, the character re-faces its target every frame. The rotation's next
+    /// action turns it back on.
     /// </summary>
     public static void StopAutoAttack()
     {
@@ -161,11 +148,7 @@ internal static unsafe class GameData
             aa.Set(false);
     }
 
-    /// <summary>
-    /// Interrupt the character's own cast. Movement written below the input layer does not cancel a cast
-    /// -- the character simply does not move, and a Sage stood through an eight second raise in a seven
-    /// second puddle. The same call BossmodReborn's mechanic AI makes.
-    /// </summary>
+    /// <summary>Interrupt the character's own cast: movement written below the input layer does not cancel one.</summary>
     public static void CancelCast()
     {
         var ui = UIState.Instance();
@@ -186,18 +169,16 @@ internal static unsafe class GameData
         => objectAddress != 0 ? (int)((GameObject*)objectAddress)->RenderFlags : 0;
 
     /// <summary>
-    /// The game's own target classification — the red/yellow/green nameplate logic — reporting whether this
-    /// object is an <c>Enemy</c>. This is what BossmodReborn uses for ally/enemy, and it is far more reliable
-    /// than the <c>Hostile</c> status flag (which reads false on out-of-combat enemies). Note: an untargetable
-    /// helper is not classified as an enemy here, so callers must special-case <see cref="ActorType.Helper"/>.
+    /// Whether the game's own target classification calls this object an enemy. More reliable than the
+    /// <c>Hostile</c> status flag, which reads false out of combat. An untargetable helper is not an enemy here, so
+    /// callers special-case <see cref="ActorType.Helper"/>.
     /// </summary>
     public static bool IsClassifiedEnemy(nint objectAddress)
         => objectAddress != 0 && ActionManager.ClassifyTarget((Character*)objectAddress) == ActionManager.TargetCategory.Enemy;
 
     /// <summary>
-    /// The character's model state and both animation-state bytes, read from its timeline the way
-    /// BossmodReborn does every frame. The model-state packet alone never carried the animation bytes,
-    /// and eleven ported modules key on them (Tiamat's Clone's walking heads are "AnimState1 == 1").
+    /// The character's model state and both animation-state bytes, read from its timeline. The model-state packet
+    /// does not carry the animation bytes, and ported modules key on them (Tiamat's Clone's walking heads).
     /// </summary>
     public static ActorModelState ModelState(nint characterAddress)
     {
@@ -208,25 +189,20 @@ internal static unsafe class GameData
     }
 
     /// <summary>
-    /// True if the actor has a live cast-info block. Dalamud's cast getters (<c>IsCasting</c>,
-    /// <c>CastActionId</c>, …) dereference this pointer <i>without</i> a null check and throw when it's
-    /// absent — which it is for any BattleChara not currently casting — so callers must gate on this.
+    /// True if the actor has a live cast-info block. Dalamud's cast getters dereference it without a null check and
+    /// throw for any BattleChara not casting, so callers gate on this.
     /// </summary>
     public static bool HasCastInfo(nint characterAddress)
         => characterAddress != 0 && ((BattleChara*)characterAddress)->GetCastInfo() != null;
 
     /// <summary>
-    /// True if the actor has a live status manager. Same hazard as <see cref="HasCastInfo"/>: Dalamud's
-    /// <c>StatusList</c> wraps this pointer and reading <c>.Length</c> throws when it's null (some special
-    /// BattleChara-typed objects have none), so gate status reads on this.
+    /// True if the actor has a live status manager. Dalamud's <c>StatusList</c> throws on <c>.Length</c> when it is
+    /// null, as it is for some special BattleChara objects.
     /// </summary>
     public static bool HasStatusManager(nint characterAddress)
         => characterAddress != 0 && ((BattleChara*)characterAddress)->GetStatusManager() != null;
 
-    /// <summary>
-    /// Ground-target location of an in-progress area-targeted cast. False if the actor isn't a
-    /// BattleChara / isn't casting. Used to place location-targeted AOEs correctly.
-    /// </summary>
+    /// <summary>Ground-target location of an in-progress area-targeted cast. False if the actor is not casting.</summary>
     public static bool TryCastLocation(nint characterAddress, out Vector3 location)
     {
         location = default;
@@ -240,10 +216,8 @@ internal static unsafe class GameData
     }
 
     /// <summary>
-    /// An actor's Occult Crescent Knowledge Level and elemental affinity.
-    /// <para>False outside Occult Crescent, where the game does not attach the block at all — callers keep
-    /// the default rather than writing a zero, so a level-0 reading always means "genuinely level 0" and
-    /// never "we could not tell".</para>
+    /// An actor's Occult Crescent Knowledge Level and elemental affinity. False outside Occult Crescent, where the
+    /// game does not attach the block.
     /// </summary>
     public static bool TryForayInfo(nint characterAddress, out byte level, out byte element)
     {
@@ -260,16 +234,8 @@ internal static unsafe class GameData
     }
 
     /// <summary>
-    /// The direction an in-progress cast is <i>aimed</i>, which is not the same as where the caster is
-    /// facing.
-    /// <para>The game snapshots this when the cast begins and keeps it fixed; the actor's own rotation goes
-    /// on changing. Reading the actor instead draws a directional AOE wherever the caster happens to be
-    /// pointing at the moment it is rendered, which is visibly wrong for any helper that is still turning
-    /// when its cast starts, and for anything aimed away from its own facing. BossmodReborn reads this
-    /// field, and the difference showed up as Necrophobia's Dark Current lines — parallel north-south in the
-    /// fight — being drawn on a diagonal.</para>
-    /// <para>False when the actor is not a BattleChara or is not casting; callers fall back to the actor's
-    /// rotation, which is the old behaviour and still better than nothing.</para>
+    /// The direction an in-progress cast is aimed, fixed when the cast begins. Not the caster's facing, which goes on
+    /// changing and may never have matched (Necrophobia's Dark Current lines). False when the actor is not casting.
     /// </summary>
     public static bool TryCastRotation(nint characterAddress, out float rotation)
     {
@@ -284,9 +250,8 @@ internal static unsafe class GameData
     }
 
     /// <summary>
-    /// Local player's world position and facing (radians, game convention: 0 = south). Object-table
-    /// slot 0 (index-sorted) is the local player. False before the player object exists (e.g. loading).
-    /// Read fresh here rather than from WorldState because the movement hook can fire off-frame.
+    /// Local player's world position and facing (radians, 0 = south). False before the player object exists. Read
+    /// fresh rather than from WorldState because the movement hook can fire off-frame.
     /// </summary>
     public static bool TryLocalPlayerPose(out Vector3 position, out float rotation)
     {
@@ -303,10 +268,8 @@ internal static unsafe class GameData
 
 
     /// <summary>
-    /// Turn the character to face <paramref name="direction"/> using the game's own auto-face routine.
-    /// <para>Writing rotation directly fights the client: the game interpolates rotation each frame and will
-    /// turn you back. Calling the routine the game uses when an ability auto-faces its target, and then
-    /// clearing the in-flight interpolation target, is what makes the turn stick.</para>
+    /// Turn the character to face <paramref name="directionRad"/> through the game's own auto-face routine. A
+    /// rotation written directly is interpolated back by the game.
     /// </summary>
     public static bool TryFace(float directionRad)
     {
@@ -323,12 +286,8 @@ internal static unsafe class GameData
         var pos = obj->Position;
         var target = new Vector3(pos.X + sin, pos.Y, pos.Z + cos);
 
-        // The routine is the game's own "turn to face what you are about to hit", and it checks the
-        // character config for it before doing anything. With "Automatically face target when using an
-        // action" switched off -- which is how these characters are set up -- the call returns having done
-        // nothing at all. Eye to Eye, 2026-09-19: a stationary character was handed a heading every frame
-        // for 4.9 seconds and rotated 0.0 degrees, on two boxes independently, and was petrified for it.
-        // Turn the option on for the one call and put it back, as BossmodReborn does around the same call.
+        // With "Automatically face target when using an action" switched off the routine does nothing (Eye to Eye):
+        // turn the option on for the one call and put it back, as BossmodReborn does.
         var fwk = Framework.Instance();
         var option = fwk != null ? fwk->SystemConfig.GetConfigOption((uint)ConfigOption.AutoFaceTargetOnAction) : null;
         var wasOn = option != null ? option->Value.UInt : 0u;
@@ -337,22 +296,14 @@ internal static unsafe class GameData
         am->AutoFaceTargetPosition(&target);
         if (option != null)
             option->Value.UInt = wasOn;
-        // The routine only sets the facing; the game keeps interpolating rotation toward its own desired
-        // rotation -- for a melee, the target it is hitting -- and turns the character back next frame.
-        // Eye to Eye, 2026-09-05: five seconds facing the boss through See No Evil, petrified, and the log
-        // showed the facing never moving a degree. Rewriting the desire is what BossmodReborn does too.
+        // The routine only sets the facing; the game keeps interpolating toward its own desired rotation and turns
+        // the character back next frame, unless the desire is rewritten.
         var pm = (PlayerMove*)obj;
         pm->Move.Interpolation.DesiredRotation = directionRad;
         return true;
     }
 
-    /// <summary>
-    /// The Occult Crescent critical encounter currently being fought, or null.
-    /// <para>Occult content is not a duty and its encounters are not named after their bosses — the name
-    /// belongs to the dynamic event, which is why searching for a boss by name finds nothing there. The
-    /// director tracks each event's lifecycle, so "a fight is underway" is a fact we can read rather than
-    /// infer from HP.</para>
-    /// </summary>
+    /// <summary>The Occult Crescent critical encounter being fought, or null. The name is the dynamic event's, not the boss's.</summary>
     public static string? ActiveCriticalEncounter()
     {
         var director = PublicContentOccultCrescent.GetInstance();
@@ -372,8 +323,7 @@ internal static unsafe class GameData
         return null;
     }
 
-    /// <summary>A critical encounter still open to join (Register, or Warmup until the screen fades), with where its
-    /// map marker puts it. <see cref="CriticalEncounterGround.JoinCircle"/> turns that into the circle to stay in.</summary>
+    /// <summary>A critical encounter still open to join (Register, or Warmup until the screen fades), with its map marker.</summary>
     public readonly record struct OpenEncounter(uint Id, string Name, WPos MarkerCenter, float MarkerRadius);
 
     /// <summary>Fill <paramref name="into"/> with the Occult Crescent critical encounters open to join right now.</summary>
@@ -394,9 +344,8 @@ internal static unsafe class GameData
     }
 
     /// <summary>
-    /// Active camera's azimuth in radians, derived from its view matrix (needed to steer under the
-    /// "legacy" movement scheme, where forward is relative to the camera rather than the character).
-    /// False when no camera is resolvable.
+    /// Active camera's azimuth in radians, from its view matrix, for steering under the "legacy" movement scheme.
+    /// False when there is no camera.
     /// </summary>
     public static bool TryCameraAzimuth(out float azimuth)
     {
@@ -410,21 +359,15 @@ internal static unsafe class GameData
         return true;
     }
 
-    /// <summary>How far above a candidate spot the floor probe starts. Enough to clear a step or a ramp
-    /// without starting inside the geometry, which would report a miss on solid ground.</summary>
+    /// <summary>How far above a candidate spot the floor probe starts: enough not to start inside a step or a ramp.</summary>
     private const float ProbeRise = 3f;
 
     /// <summary>How far below that a floor still counts. Past this it is a drop, not a step down.</summary>
     private const float ProbeDrop = 8f;
 
     /// <summary>
-    /// Is there ground under this spot?
-    /// <para>A downward raycast against the zone's collision. BossmodReborn never asks this — it raycasts
-    /// only horizontally, for line of sight — which is why with no obstacle bitmap for the zone its AI will
-    /// path a character straight off a platform. Asking the floor is the check that needs no data baked
-    /// ahead of time and works in content nobody has mapped.</para>
-    /// <para>Returns true when collision cannot be reached, so a failure here degrades to today's
-    /// behaviour rather than freezing the dodge.</para>
+    /// Is there ground under this spot? A downward raycast against the zone's collision. True when collision cannot
+    /// be reached, so a failure does not freeze the dodge.
     /// </summary>
     public static bool HasFloorAt(float x, float z, float y)
     {
@@ -440,9 +383,8 @@ internal static unsafe class GameData
     private const float SightHeight = 2f;
 
     /// <summary>
-    /// Is there a wall between these two places (<see cref="Sight.Blocked"/>)? One ray through the zone's collision,
-    /// two yalms above the floor at each end, so a step or a low prop does not count. False when collision cannot be
-    /// reached: nothing is then treated as hidden.
+    /// Is there a wall between these two places? One ray through the zone's collision, two yalms above the floor at
+    /// each end, so a step or a low prop does not count. False when collision cannot be reached.
     /// </summary>
     public static bool SightBlocked(Vector3 from, Vector3 to)
     {
@@ -456,11 +398,6 @@ internal static unsafe class GameData
         return distance > 1e-3f && BGCollisionModule.RaycastMaterialFilter(from, offset / distance, out _, distance);
     }
 
-    /// <summary>
-    /// Is the whole walk from <paramref name="from"/> to <paramref name="to"/> over ground?
-    /// <para>Probing only the destination is not enough: a gap between here and there is walked into at
-    /// full speed. Sampled rather than swept — a ray every few yalms costs nothing next to a fall.</para>
-    /// </summary>
     /// <summary>The actor's current mount, or false when it is not a character / not mounted.</summary>
     public static unsafe bool TryMountId(nint addr, out uint mountId)
     {
@@ -472,6 +409,10 @@ internal static unsafe class GameData
         return mountId != 0u;
     }
 
+    /// <summary>
+    /// Is the whole walk from <paramref name="from"/> to <paramref name="to"/> over ground? Sampled every few yalms:
+    /// a gap on the way would be walked into.
+    /// </summary>
     public static bool PathHasFloor(Vector3 from, Vector3 to, float step = 4f)
     {
         var dx = to.X - from.X;

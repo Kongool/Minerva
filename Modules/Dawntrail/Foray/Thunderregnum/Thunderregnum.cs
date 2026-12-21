@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -97,8 +96,6 @@ sealed class ThunderregnumStates : StateMachineBuilder
 
 [ModuleInfo(Group = ModuleGroup.ForayFATE, GroupID = 1093u, CFCID = 1093u, NameID = 2084u, PrimaryActorOID = (uint)OID.Cresceregina, PrimaryActorDeathEndsEncounter = true, Maturity = ModuleMaturity.WIP, Contributors = "Equilius (ported from BMR)")]
 [SkipLocalsInit]
-// BMR derives this from OpenWorldFate, which follows the boss and gates activation on the player being
-// within 30y. Minerva takes a fixed centre, so this is the centre of the cast locations across a real pull
-// (Cresceregina, recording 2026-08-24: 53 ground casts spanning 38x37y) with BMR's own 30y FATE radius.
+// BossmodReborn's arena follows the boss; this fixed centre is the middle of the pull's ground casts.
 public sealed class Thunderregnum(WorldState ws, Actor primary)
     : ModuleBase(ws, primary, new WPos(141.1f, -707.5f), new ArenaBoundsCircle(30f));

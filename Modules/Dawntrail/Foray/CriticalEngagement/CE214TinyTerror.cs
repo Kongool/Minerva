@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -83,19 +82,12 @@ public enum TetherID : uint
 }
 
 /// <summary>
-/// The flare where it actually lands, from its own cast.
-///
-/// <para>FlareHolyMerge predicts these nine seconds out from the tethers that pair the spheres, which is
-/// far better warning -- but only once the tethers exist. The first flare of the fight lands before any
-/// tether is drawn (42.5s against tethers at 69.2s in the 2026-09-19 pull), and until then nothing was
-/// published at all: an eighteen yalm circle on the radar that the dodge did not know about. The cast
-/// carries its own position, so this covers every one of them with two seconds of warning, merge or no
-/// merge.</para>
+/// The flare from its own cast. FlareHolyMerge predicts it earlier from the tethers, but the first flare of the
+/// fight lands before any tether exists.
 /// </summary>
 sealed class TinyFlare(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.TinyFlare1, 18f);
 
-/// <summary>Fifty yalms on a twenty yalm arena: there is nowhere to stand, so it is called what it is
-/// rather than drawn as ground to leave.</summary>
+/// <summary>Fifty yalms on a twenty yalm arena, so a raidwide.</summary>
 sealed class TinyHoly(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.TinyHoly1);
 
 sealed class TinyThunderIII(ModuleBase module) : Components.RaidwideCast(module, (uint)AID.TinyThunderIIIRaidwide);
@@ -255,20 +247,15 @@ sealed class TinyMeteor(ModuleBase module) : Components.SimpleAOEs(module, (uint
 
 sealed class Comet(ModuleBase module) : ModuleComponent(module)
 {
-    // Kill order, from the user (2026-09-13): the three outer Arcane Spheres, then the one in the centre, then
-    // the boss. The port only ever raised one outer sphere -- whichever had the most Tiny Apprentices beside it
-    // -- and said nothing about the centre sphere or the boss, so the order held only when the rotation happened
-    // to pick it. Which outer sphere goes first is left exactly as ported: all three start the same 60-second
-    // Comet together, so nothing in the recording says one is more urgent, and the ported choice is the order
-    // the party actually killed them in without a Comet going off.
+    // Kill order: the three outer Arcane Spheres, then the one in the centre, then the boss. The outer sphere with
+    // the most Tiny Apprentices beside it goes first, as ported.
 
     /// <summary>How close a Tiny Apprentice has to be to count as feeding a sphere, in yalms (a box, as ported).</summary>
     private const float ApprenticeReach = 4f;
 
     /// <summary>
-    /// BossmodReborn's count, kept as ported: one per frame per apprentice beside a sphere, so it measures how
-    /// long each sphere has been fed rather than how many feed it now. It also stops counting for the frame at
-    /// the first apprentice away from every sphere; unchanged, since the choice it makes held up in play.
+    /// BossmodReborn's count, as ported: one per frame per apprentice beside a sphere, so how long each sphere has
+    /// been fed, not how many feed it now.
     /// </summary>
     private readonly Dictionary<ulong, int> fed = [];
 

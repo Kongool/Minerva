@@ -3,10 +3,8 @@ using System.Runtime.InteropServices;
 namespace Minerva.Components;
 
 /// <summary>
-/// Towers in open-world content, where the soakers are every player in the zone rather than the eight
-/// party slots — so membership is an actor set, not a bitmask. Otherwise the same mechanic as
-/// <see cref="GenericTowers"/>: each zone needs between min and max bodies standing in it. Ported from
-/// BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// <see cref="GenericTowers"/> for open-world content, where any player in the zone can soak.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class GenericTowersOpenWorld(ModuleBase module, uint aid = default, bool prioritizeInsufficient = false, bool prioritizeEmpty = false, AIHints.PredictedDamageType damageType = AIHints.PredictedDamageType.Raidwide) : CastCounter(module, aid)
 {
@@ -116,10 +114,7 @@ public class GenericTowersOpenWorld(ModuleBase module, uint aid = default, bool 
         if (towers.Length == 0)
             return;
 
-        // Every tower first, before either loop reads AllowedSoakers. The pick-a-goal loop below breaks as
-        // soon as the player is standing in one, so towers after that index were never initialised, and the
-        // second loop then dereferenced a null set: a NullReferenceException every frame, which takes the
-        // whole AI tick with it (Forbidden Folios, 2026-09-06 -- the dodge was blind for the pull).
+        // Before anything reads AllowedSoakers: a null set throws every frame and kills the AI tick (Forbidden Folios).
         for (var i = 0; i < towers.Length; ++i)
             towers[i].InitializeAllowedSoakers(this.Module);
 
@@ -128,13 +123,10 @@ public class GenericTowersOpenWorld(ModuleBase module, uint aid = default, bool 
         if (goal != null)
         {
             hints.AddForbiddenZone(goal.Shape.InvertedDistance(goal.Position, goal.Rotation), goal.Activation);
-            // A tower only turns urgent five seconds out, so until then an uptime or positional walk is free to take the
-            // character out of it. Page 16, 2026-10-03: Korha stood in a tower 7.5s out, walked 3.6y towards his target,
-            // and was then sent to another.
+            // A tower turns urgent only five seconds out; until then an uptime walk would leave it (Forbidden Folios).
             hints.UptimeHeld = true;
         }
 
-        // towers we may not soak stay off-limits
         for (var i = 0; i < towers.Length; ++i)
         {
             var t = towers[i];
@@ -144,12 +136,8 @@ public class GenericTowersOpenWorld(ModuleBase module, uint aid = default, bool 
     }
 
     /// <summary>
-    /// The tower to be in. Standing in one, that one, unless it can spare a body and another is short and will fail
-    /// (<see cref="ShortTowerToFill"/>). Otherwise the nearest tower short of its minimum, then the nearest with room.
-    /// <para>It used to be the first tower in cast order with room, and the order differs from client to client. Page 16
-    /// (Forbidden Folios), 2026-10-03: towers needing three to five; Korha's client listed one that already had enough
-    /// first and sent him to it, it ended with five, and the tower Xia's client listed first ended with two. One short,
-    /// and Big Burst gave all fourteen players a vulnerability stack.</para>
+    /// The tower stood in, unless <see cref="ShortTowerToFill"/> names another; else the nearest short of its minimum,
+    /// then the nearest with room. Nearest, because cast order differs between clients (Forbidden Folios, Page 16).
     /// </summary>
     private Tower? GoalTower(ReadOnlySpan<Tower> towers, Actor actor)
     {
@@ -183,9 +171,8 @@ public class GenericTowersOpenWorld(ModuleBase module, uint aid = default, bool 
     }
 
     /// <summary>
-    /// A tower short of its minimum that this soaker should leave <paramref name="current"/> for: its own keeps its
-    /// minimum without it, the short one can be reached before it lands, and of everyone standing in its own it is the
-    /// nearest to the short one, so two never leave together.
+    /// A tower short of its minimum to leave <paramref name="current"/> for: its own keeps its minimum, the short one
+    /// is reachable in time, and nobody else in its own is nearer, so two never leave together.
     /// </summary>
     private Tower? ShortTowerToFill(ReadOnlySpan<Tower> towers, Tower current, Actor actor)
     {
@@ -220,7 +207,7 @@ public class GenericTowersOpenWorld(ModuleBase module, uint aid = default, bool 
         return shortest;
     }
 
-    /// <summary>How long before a tower lands the walk to it has to be done by: room to stop and to be counted.</summary>
+    /// <summary>Arrive this long before a tower lands: time to stop and be counted.</summary>
     private const float ReachSlackSeconds = 1.5f;
 
     private bool ReachableInTime(Tower t, Actor actor)

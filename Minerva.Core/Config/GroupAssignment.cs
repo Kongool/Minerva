@@ -16,16 +16,8 @@ public sealed class GroupPresetAttribute(string name, int[] preset) : Attribute
 }
 
 /// <summary>
-/// Maps the eight role slots (MT/OT/H1/H2/M1/M2/R1/R2) onto numbered groups. Ported from BossmodReborn
-/// (BSD-3; see THIRD-PARTY-NOTICES.txt).
-///
-/// <para>This is how a raid module is told the party's plan: "supports north, DD south" is a mapping from
-/// role to group, and the module then resolves each mechanic by looking up which group the player is in.
-/// It is deliberately expressed in roles rather than names, so it survives a different party.</para>
-///
-/// <para><see cref="Resolve"/> yields nothing at all when the assignment is invalid or the party's roles are
-/// not fully assigned. That is the safe direction: a module that cannot tell which group you are in should
-/// draw no group-specific advice rather than guess and send half the party the wrong way.</para>
+/// Maps the eight role slots (MT/OT/H1/H2/M1/M2/R1/R2) onto numbered groups.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class GroupAssignment
 {
@@ -41,10 +33,7 @@ public class GroupAssignment
     /// <summary>Whether this arrangement is usable — overridden per flavour to enforce its own shape.</summary>
     public virtual bool Validate() => true;
 
-    /// <summary>
-    /// Party slot to group index, for each of the eight roles. Empty when either this assignment or the
-    /// party's role assignment is incomplete.
-    /// </summary>
+    /// <summary>Party slot and group for each role. Empty when this or the party's role assignment is incomplete.</summary>
     public IEnumerable<(int slot, int group)> Resolve(PartyState party, PartyRolesConfig roles)
     {
         if (!this.Validate())

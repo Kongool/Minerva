@@ -9,9 +9,8 @@ using Minerva.Replay;
 namespace Minerva.Windows;
 
 /// <summary>
-/// The main window: a ribbon — Settings · Modules · Record as a segmented switch, and the plugin's state as
-/// pills — over one page. The radar is deliberately not a page: it lives in <see cref="ArenaOverlayWindow"/>,
-/// small and square, and pops for a pull.
+/// The main window: a ribbon (the page switch, and the plugin's state as pills) over one page. The radar is not a
+/// page: it lives in <see cref="ArenaOverlayWindow"/>.
 /// </summary>
 public sealed class MainWindow : Window, IDisposable
 {
@@ -60,16 +59,13 @@ public sealed class MainWindow : Window, IDisposable
     public override void PostDraw()
     {
         AegisTheme.Pop(this.theme);
-        // Collapsed is not a one-off: Dalamud turns it into a SetNextWindowCollapsed on every frame it holds
-        // a value, so the uncollapse Open() asks for has to be withdrawn once it has happened -- or the
-        // collapse arrow stops working for good.
+        // Dalamud applies Collapsed on every frame it holds a value: withdraw it, or the collapse arrow stops working.
         this.Collapsed = null;
     }
 
     /// <summary>
-    /// Open on <paramref name="page"/>, raised and uncollapsed. IsOpen alone is not "show me": a window
-    /// collapsed to its title bar, or sitting behind another, stays where it was and the command reads as
-    /// having done nothing.
+    /// Open on <paramref name="page"/>, raised and uncollapsed: IsOpen alone leaves a window that is collapsed or
+    /// behind another as it was.
     /// </summary>
     public void Open(string page)
     {
@@ -84,8 +80,7 @@ public sealed class MainWindow : Window, IDisposable
         this.DrawRibbon();
         ImGui.Separator();
 
-        // The page scrolls under a fixed ribbon. Guarded so a page that throws still balances the child and
-        // is shown in place — an unbalanced stack is what turns a draw bug into a crash of the whole plugin.
+        // Guarded so a page that throws still balances the child: an unbalanced stack crashes the whole plugin.
         var open = ImGui.BeginChild("##page", new Vector2(0f, 0f), false);
         try
         {
@@ -146,10 +141,6 @@ public sealed class MainWindow : Window, IDisposable
         }
     }
 
-    /// <summary>
-    /// Settings as cards on a grid, so the whole page fits at once and each card names its own state.
-    /// Help lives in tooltips.
-    /// </summary>
     private void DrawSettings()
     {
         var cfg = this.plugin.Config;
@@ -266,8 +257,7 @@ public sealed class MainWindow : Window, IDisposable
                 }
                 UiKit.Tip("How far apart characters land when they dodge the same thing. 0 = everyone takes the nearest spot.");
 
-                // Per-role bands, boss fights only: min / preferred / max yalms off the hitbox. On trash the backline
-                // keeps no band (it dodges, and walks in only when out of reach).
+                // Per-role bands, boss fights only: min / preferred / max yalms off the hitbox.
                 changed |= BandRow("Healer band", "##healerband",
                     () => (cfg.HealerBandMin, cfg.HealerBandPreferred, cfg.HealerBandMax),
                     b => (cfg.HealerBandMin, cfg.HealerBandPreferred, cfg.HealerBandMax) = b,
@@ -291,8 +281,7 @@ public sealed class MainWindow : Window, IDisposable
 
             ImGui.TableNextColumn();
             UiKit.BeginCard("Positionals");
-            // A set rather than a choice: with no free hand to hold an override key, the acceptable sides
-            // have to be stated up front, and most melee are happy with rear OR flank.
+            // A set rather than a choice: most melee are happy with rear or flank.
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted("Sides");
             UiKit.Tip("Acceptable positionals. None ticked = anywhere. A tiebreak only, never worth a death.");
@@ -307,8 +296,8 @@ public sealed class MainWindow : Window, IDisposable
                 }
             }
 
-            // BMR aims for the centre of the arc, so a flank-to-rear switch is 45 degrees of travel. Standing
-            // just inside the border makes it 15 -- which matters for jobs with only an oGCD between the two.
+            // BMR aims for the centre of the arc, so a flank-to-rear switch is 45 degrees of travel; standing just inside
+            // the border makes it 15.
             if (ImGui.BeginTable("##pos", 2, ImGuiTableFlags.SizingStretchProp))
             {
                 ImGui.TableSetupColumn("k", ImGuiTableColumnFlags.WidthFixed, 110f);
@@ -350,12 +339,7 @@ public sealed class MainWindow : Window, IDisposable
             cfg.Save();
     }
 
-    /// <summary>
-    /// Preset row: pick one, save the current settings as a new one, or delete a saved one.
-    /// <para>It also shows when another plugin holds the slot, and when the live settings have drifted
-    /// from the preset they came from. Both are states a user would otherwise read as Minerva having
-    /// forgotten their configuration.</para>
-    /// </summary>
+    /// <summary>Preset row; also shows when another plugin holds the slot, and when the live settings have drifted from their preset.</summary>
     private void DrawPresets(Configuration cfg)
     {
         var presets = this.plugin.Presets;

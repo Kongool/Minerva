@@ -1,8 +1,8 @@
 namespace Minerva;
 
 /// <summary>
-/// What one entry of a resolved action's effect payload does. Only the values Minerva reads are named;
-/// the game defines many more. Matches BossmodReborn's numbering, which matches the game's.
+/// What one entry of a resolved action's effect payload does, numbered as the game does. Only the values Minerva
+/// reads are named.
 /// </summary>
 public enum ActionEffectType : byte
 {
@@ -29,13 +29,7 @@ public enum ActionEffectType : byte
     Knockback = 31,
 }
 
-/// <summary>
-/// One slot of an action's effect payload, decoded from the eight bytes the game sends.
-///
-/// <para>Minerva stores the payload as raw <c>ulong</c>s because that is how it arrives and because
-/// storing it verbatim is what lets a recording be replayed years later against code that understands
-/// more of it than the code that captured it did. This is the reader.</para>
-/// </summary>
+/// <summary>One slot of an action's effect payload, decoded from the eight bytes the game sends.</summary>
 public readonly struct ActionEffect(ulong raw)
 {
     public readonly ulong Raw = raw;
@@ -51,18 +45,17 @@ public readonly struct ActionEffect(ulong raw)
     /// <summary>The effect lands on the caster rather than on the target — a self-buff on a targeted action.</summary>
     public bool AtSource => (this.Param4 & 0x80) != 0;
 
-    /// <summary>Damage or healing, in HP. The high bit of <see cref="Param4"/> extends the 16-bit value,
-    /// which is how anything above 65535 is expressed.</summary>
+    /// <summary>Damage or healing, in HP. A flag in <see cref="Param4"/> extends the 16-bit value past 65535.</summary>
     public int DamageHealValue => this.Value + ((this.Param4 & 0x40) != 0 ? this.Param3 * 0x10000 : 0);
 }
 
 /// <summary>A pending change to a resource, signed: damage is negative, healing positive.</summary>
 public readonly record struct PendingEffectDelta(PendingEffect Effect, int Value);
 
-/// <summary>A pending status application.</summary>
 public readonly record struct PendingEffectStatus(PendingEffect Effect, uint StatusId);
 
-/// <summary>A pending status application that also carries the low byte of the status extra, which is how
-/// stack counts arrive. Split from <see cref="PendingEffectStatus"/> rather than folded into it because
-/// BossmodReborn splits them, and a ported module names whichever one it expects.</summary>
+/// <summary>
+/// A pending status application with the low byte of the status extra, which carries stack counts. Separate from
+/// <see cref="PendingEffectStatus"/> because BossmodReborn splits them.
+/// </summary>
 public readonly record struct PendingEffectStatusExtra(PendingEffect Effect, uint StatusId, byte ExtraLo);

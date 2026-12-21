@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,10 +19,7 @@ sealed class SelfDestruct(ModuleBase module) : Components.RaidwideCast(module, (
 [SkipLocalsInit]
 sealed class ManifoldLashingsTail(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.ManifoldLashingsEnd, new AOEShapeRect(42f, 4.5f));
 [SkipLocalsInit]
-// Priority 1, not BMR's default 0: this component runs after the pools' own priorities and put the add back level
-// with the bosses, so it was never named to the rotation as the thing to kill. The add from the window Spinelash
-// breaks stood among the party from 102s and was first targeted at 104-109s, by three of four toons, and lived 35s
-// (2026-11-28 15:47).
+// Priority 1, not BossmodReborn's 0, so the rotation takes the add before the bosses.
 sealed class Vodoriga(ModuleBase module) : Components.Adds(module, (uint)OID.VodorigaMinion, 1, forbidDots: true);
 
 [SkipLocalsInit]
@@ -81,12 +77,8 @@ sealed class BallOfFireBait(ModuleBase module) : Components.GenericBaitAway(modu
 [SkipLocalsInit]
 sealed class SearingChain(ModuleBase module) : Components.Chains(module, (uint)TetherID.SearingChains, chainLength: 20f)
 {
-    // The community way (Fae Fiyaa's "uptime" markers, HANDOFF 2026-11-28 14:40), not BMR's "run from your partner":
-    // from the mark the party stacks in the middle, and at the tether each toon runs to a marker of its own by role.
-    // The four ways out diverge, so a chain between any support and any damage dealer is over twenty yalms long within
-    // about two seconds (a chain still whole at 3.7s burns both ends for 212k, 2026-11-28 14:17), and no two markers
-    // share a row or column of a cross. The toon is bound 4.6s after the tether and its own cross lands at 5.7s, so it
-    // stands on its marker for the last seconds and can cast. Roles, then ids, decide; every client agrees.
+    // Fae Fiyaa's "uptime" markers, not BossmodReborn's "run from your partner": the party stacks in the middle at the
+    // mark, and at the tether each toon runs to its own marker by role, then id. No two markers share a cross's lane.
     private static readonly WDir TankSpot = new(-10f, -13.5f), HealerSpot = new(-17f, 6.75f), MeleeSpot = new(16f, -6.25f), RangedSpot = new(10f, 13.5f);
     private const double MarkToTether = 4d, BreakSeconds = 3d, CrossSeconds = 5.7d;
     private readonly Actor?[] _partner = new Actor?[PartyState.MaxSlots];
@@ -182,17 +174,14 @@ sealed class SearingChainCross(ModuleBase module) : Components.GenericBaitAway(m
     private static readonly AOEShapeCross _cross = new(50f, 3f);
     private DateTime _warned;
 
-    // Not BMR: the mark (icon 97) comes 9.7s before the crosses, the status BMR waits for only 5.7s. Every toon takes
-    // its own cross (74k-102k) and a burn after it, so the earlier the healer knows, the better.
+    // Not BossmodReborn: warned from the mark (icon 97), 9.7s before the crosses, not from the status at 5.7s.
     public override void OnEventIcon(Actor actor, uint iconID, ulong targetID)
     {
         if (iconID == (uint)IconID.SearingChains)
             _warned = World.FutureTime(9.7d);
     }
 
-    // A toon with a marker is clear of the other three by where the markers lie. Without one (an odd party), BMR's
-    // "keep out of every other cross" made four toons shuffle until the crosses landed, so a toon gives way only to
-    // toons with a lower id, and only once its own chain is broken.
+    // The markers lie clear of each other's crosses. A toon without one gives way only to lower ids, once its chain is broken.
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         if (CurrentBaits.Count == 0)
@@ -275,14 +264,8 @@ sealed class Spinelash(ModuleBase module) : Components.GenericAOEs(module)
         }
     }
 
-    // Not BMR, which brings the others into the line in no order and tells the marked toon to "aim for a window".
-    // Spinelash is a wild charge from Grief's edge: whoever stands nearest the boss takes over two million before
-    // mitigation (Saar 2.41M in front of Korha, 2026-11-28 13:55; Korha 3.2M-3.4M alone), the rest 165k-340k each. The
-    // community way (HANDOFF 2026-11-28 14:40): the whole party on one window's line, the tank in front under an
-    // invulnerability, and the window breaking is the plan. So: the left window first, then the right, then the
-    // middle; the tank nearest the boss, everyone else four and a half yalms behind it; and the hit announced from
-    // the mark, ten seconds ahead, as a tankbuster on the tank and a raidwide on all. The invulnerability is the
-    // rotation's to press.
+    // Not BossmodReborn: a wild charge, so the nearest toon takes nearly all of it. The whole party stands on one
+    // window's line (left, then right, then middle), the tank in front under an invulnerability, the rest behind it.
     private const float FrontZ = -311f, BehindZ = -306.5f;
 
     /// <summary>From the mark until the charge has landed.</summary>
@@ -316,10 +299,8 @@ sealed class Spinelash(ModuleBase module) : Components.GenericAOEs(module)
         {
             BitMask front = default;
             front.Set(tankSlot);
-            // The invulnerability is asked for here and not at Manifold Lashings 36s later, which is inside its cooldown.
-            // It was moved there for an hour on 2026-11-28 and moved back: the rotation spends its 120s mitigation four
-            // seconds into the pull, so at 92s this hit (859,999 on the toon in front) met nothing else. "holmgang for
-            // spine for now" (the user); the second Spinelash of the fight is not settled.
+            // The invulnerability goes here, not to Manifold Lashings 36s later, which is inside its cooldown.
+            // The second Spinelash of the fight is not settled.
             hints.AddPredictedDamage(front, _activation, AIHints.PredictedDamageType.Tankbuster, (uint)AID.Spinelash);
             hints.AddPredictedDamage(front, _activation, AIHints.PredictedDamageType.Invulnerability, (uint)AID.Spinelash);
         }
@@ -329,8 +310,7 @@ sealed class Spinelash(ModuleBase module) : Components.GenericAOEs(module)
         var window = Window();
         if (window >= 0)
         {
-            // due four seconds early: the dodge only walks for a zone within its six seconds, and a toon coming from
-            // the far side (27y in the replay) would otherwise arrive half a second before the charge
+            // due four seconds early, so a toon coming from the far side arrives in time
             hints.AddForbiddenZone(new SDInvertedCircle(new WPos(WindowCenterX(window), actor == tank ? FrontZ : BehindZ), 1f), _activation.AddSeconds(-4d));
             return;
         }
@@ -447,12 +427,8 @@ sealed class ShackleHint(ModuleBase module) : ModuleComponent(module)
 [SkipLocalsInit]
 sealed class ArcaneFont(ModuleBase module) : Components.Adds(module, (uint)OID.ArcaneFont, forbidDots: true)
 {
-    // Not BMR, which leaves every font at 0 for whoever is outside the jail. At 0 the fonts stood level with the bosses
-    // and were never named to the rotation (one toon of three looked at a font in 10s, 2026-11-28 15:47); at 1 for
-    // all, each toon took a different font of its own choosing and five fonts of 427k lost 300k between them in the
-    // 12s before the tank died (16:17). The jail opens when all five are dead, and the community way splits them:
-    // the damage dealers take the east pair and the west pair, the healer the south one. So a toon's own font is 1,
-    // the nearer of its pair to Grief first, and the rest stay at 0 until its own are dead.
+    // Not BossmodReborn, which leaves every font at 0: the damage dealers split the east and west pairs and the
+    // healer takes the south one, the font nearer Grief first; the rest stay at 0 until a toon's own are dead.
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         var jailed = actor.FindStatus((uint)SID.HellishEarth) != null;
@@ -530,17 +506,9 @@ sealed class HellishEarthPull(ModuleBase module) : Components.GenericKnockback(m
     }
 }
 
-// Not BMR, which draws the pull and tells the tank "go far to bait tether".
-// Hellish Earth (two pulls, 2026-11-28 15:38 and 15:45, Quantum 15). Grief tethers whoever stands farthest from it
-// (the tether changed hands five times in two casts, each time to the toon then farthest), and when the 5.7s cast
-// ends that toon is pulled to (-600,-308) and jailed there; the rest are pulled 10y toward it (15.0 to 5.2). The
-// jail is a circle of about 6y: a toon inside holds status 4566 (held at 5.7y, not at 7.5y), and
-// a toon that leaves again is hit by Hellish Torment for 9,999,999. Xia fled an Eruption into it and out (1.7s
-// inside, dead), Saar grazed it (1.35s, dead); in the other pull the tether ended on the healer, who walked out
-// after 2.9s, and Hellish Torment's second half then killed all four. With the jailed toon dead the same raidwide
-// follows. So: the tank takes the tether from a back corner, everyone else stands nearer Grief and far enough from
-// the middle that the pull leaves them outside; once it has formed, whoever is inside stays inside and everyone else
-// keeps out.
+// Not BossmodReborn, which only draws the pull. Grief jails whoever stands farthest in a 6y circle; the jailed toon
+// leaving or dying wipes the party. The tank baits from a back corner, the rest stand where the 10y pull leaves
+// them outside, and once the jail has formed whoever is inside stays in and everyone else keeps out.
 [SkipLocalsInit]
 sealed class HellishEarthJail(ModuleBase module) : ModuleComponent(module)
 {
@@ -550,11 +518,8 @@ sealed class HellishEarthJail(ModuleBase module) : ModuleComponent(module)
     private const float TailStayInYalms = 5.8f; // for the two seconds of the tail, which leaves 4.5 to the edge free
     private const float TailWideYalms = 5f;    // the tail's line is 4.5 either side; the jailed toon keeps 0.5 more
 
-    // Where each stands while the tether is decided, from the floor's middle: the tank in a back corner, 46y from
-    // Grief; the healer straight south, 41.5y, the next farthest; the damage dealers east and west. Every spot but
-    // the tank's is 18.5y or more from the jail's middle: the pull is 10y (BMR's figure; Saar went from 15.0y to 5.2y
-    // at 17:15 on 2026-11-28, was jailed beside the tank for 52s and never reached a font; the first spots were set
-    // for a pull of 7.5, read off two toons who had walked back out).
+    // Where each stands while the tether is decided, from the floor's middle: the tank farthest from Grief, the
+    // rest 18.5y or more from the jail's middle, clear of the 10y pull.
     private static readonly WDir BaitSpot = new(-17.5f, 12.5f), SouthSpot = new(0f, 11.5f), EastSpot = new(17f, 2f), WestSpot = new(-17f, 2f);
 
     private WPos _middle;
@@ -659,7 +624,7 @@ sealed class HellishEarthJail(ModuleBase module) : ModuleComponent(module)
         {
             if (Inside(actor))
             {
-                // the tail crosses the jail and leaves a sliver either side: the line alone was cleared by 0.03y
+                // the tail crosses the jail and leaves a sliver either side
                 hints.TemporaryObstacles.Add(new SDInvertedCircle(_middle, _tail != null ? TailStayInYalms : StayInYalms));
                 if (_tail is { } tail)
                     hints.AddForbiddenZone(new SDRect(tail.Origin, tail.Rotation, 42f, 0f, TailWideYalms), tail.At);
@@ -681,9 +646,7 @@ sealed class ManifoldLashingsTower(ModuleBase module) : Components.GenericTowers
 {
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
-        // Not BMR, which keeps the tower until the tail has landed. The tail is a line through the tower, cast when the
-        // third lash is over: held in the tower the tank found "no safe spot", stood, and died to it (143,750 on
-        // 130,324; 2026-11-28 16:17).
+        // Not BossmodReborn, which keeps the tower until the tail has landed: the tail is a line through the tower.
         if (spell.Action.ID == (uint)AID.ManifoldLashingsEnd)
             Towers.Clear();
         if (spell.Action.ID != (uint)AID.ManifoldLashingsFirst)
@@ -699,7 +662,7 @@ sealed class ManifoldLashingsTower(ModuleBase module) : Components.GenericTowers
         Towers.Add(new(caster.Position, 2f, forbiddenSoakers: nonTanks, activation: Module.CastFinishAt(spell)));
     }
 
-    // Not BMR: the base only keeps the others out, nobody is sent in (Gigantis lost 30 of 87 towers that way).
+    // Not BossmodReborn: the base only keeps the others out and sends nobody in.
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         base.AddAIHints(slot, actor, assignment, hints);
@@ -707,8 +670,7 @@ sealed class ManifoldLashingsTower(ModuleBase module) : Components.GenericTowers
             return;
         if (!Towers[0].ForbiddenSoakers[slot])
             hints.AddForbiddenZone(new SDInvertedCircle(Towers[0].Position, 2f), Towers[0].Activation);
-        // Three lashes in 1.4s on whoever soaks (58-76k each at Quantum 15): a tankbuster, announced from the cast's
-        // start so the rotation has its mitigation up. The invulnerability went to Spinelash 36s before.
+        // Three lashes in 1.4s on whoever soaks: a tankbuster, announced from the cast's start.
         BitMask soakers = default;
         var party = Raid.WithSlot();
         for (var i = 0; i < party.Length; ++i)
@@ -795,18 +757,9 @@ sealed class FlamebornAura(ModuleBase module) : Components.GenericAOEs(module)
 [SkipLocalsInit]
 sealed class CrimeAndPunishmentHint(ModuleBase module) : Components.CastHint(module, (uint)AID.CrimeAndPunishmentVisual, "Get the dark debuff before the rot lands!");
 
-// BMR has the text hint, the circle and who is immune. The rest is NOT BMR and has NO recording behind it (no pull had
-// reached Crime and Punishment by 2026-11-28): it is built from Fae Fiyaa's Crime and Punishment deck and the two
-// Hibiya615 presets, and every number in it is theirs or a guess.
-// What they say: one random toon gets Sin Bearer (4567), which gains stacks, faster under Light Vengeance; at 16 it
-// bursts in 4y round the holder as a two-toon stack and passes to who it hits, who also gets a 3s Doom to Esuna;
-// a toon that has held it cannot hold it again (Without Sin, 4569). Everyone takes dark when the cast begins. The
-// first pass is forced early, the holder stepping into a light pool at 8-10 stacks; the later ones "resolve
-// naturally": first to the melee or ranged partner, then to the role partner, then to the partner again, which
-// walks it through all four. The last holder keeps dark through both Drain Aethers and loses it there.
-// So: the holder is dark and so is everyone who has not held it; who has held it is light. From 8 stacks the one it
-// goes to next stands with the holder and the others keep away, unless another mechanic has its own places. For the
-// first pass the holder takes light once its partner is beside it, and the partner keeps out of the light pools.
+// Not BossmodReborn beyond the hint, the circle and who is immune: built from Fae Fiyaa's deck and the Hibiya615
+// presets, with no recording behind it. The holder and whoever has not held it are dark, the rest light. From 8
+// stacks the next holder stands with the holder; for the first pass the holder then takes light to force it.
 [SkipLocalsInit]
 sealed class SinBearer(ModuleBase module) : ModuleComponent(module)
 {
@@ -821,7 +774,6 @@ sealed class SinBearer(ModuleBase module) : ModuleComponent(module)
     private BitMask _immune;
     private DateTime _castUntil;
 
-    /// <summary>Who holds it now.</summary>
     public Actor? Bearer => _bearer;
 
     private int Stacks => _bearer?.FindStatus((uint)SID.SinBearer) is ActorStatus s ? s.Extra : 0;
@@ -865,8 +817,7 @@ sealed class SinBearer(ModuleBase module) : ModuleComponent(module)
             return false;
         if (_bearer == null)
             return null;
-        // once it has taken light for the first pass it keeps it: sent back to dark when the partner fell a step
-        // behind, it would walk between the pools
+        // once the holder has taken light for the first pass it keeps it, or it would walk between the pools
         if (actor == _bearer)
             return Forcing(Receiver()) || _immune.None() && Stacks >= ComeStacks && Module.FindComponent<LightAndDark>() is { } pools && pools.HoldsLight(slot);
         return _immune[slot];
@@ -903,14 +854,12 @@ sealed class SinBearer(ModuleBase module) : ModuleComponent(module)
     {
         if (_bearer == null || Stacks < ComeStacks || Module.FindComponent<LightAndDark>() is not { } pools || pools.PlacesTaken || pools.MustRefresh(slot))
             return;
-        // a toon still on its way to the colour it should hold goes there first: the pool and the partner are two
-        // places, and asked for both it stands still (the holder's own change to light is the pass itself)
+        // a toon still on its way to its colour goes there first: asked for the pool and the partner both, it stands still
         if (actor != _bearer && Colour(slot, actor) is { } wanted && wanted != pools.HoldsLight(slot))
             return;
         var receiver = Receiver();
         var forcing = Forcing(receiver);
-        // the two come together where the holder is, but a tank is not walked off the boss: then the holder goes to it
-        // (not for the first pass, where the holder has a pool to reach and the partner follows)
+        // the two meet at the holder, but a tank is not walked off the boss: after the first pass the holder goes to it
         var holderWalks = receiver is { Role: Role.Tank } && _immune.Any();
         if (actor == _bearer)
         {

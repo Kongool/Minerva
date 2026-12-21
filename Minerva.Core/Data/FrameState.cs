@@ -1,10 +1,8 @@
 namespace Minerva;
 
 /// <summary>
-/// Per-frame timing sampled at the start of each game tick. <see cref="Duration"/> is the
-/// delta used for cooldown/status/cast advancement; replays can scale it via
-/// <see cref="TickSpeedMultiplier"/>. All timing derives from QueryPerformanceCounter, whose
-/// frequency (QPF) is assumed constant for the session.
+/// Per-frame timing. <see cref="Duration"/> is the delta casts advance by; replays scale it with
+/// <see cref="TickSpeedMultiplier"/>.
 /// </summary>
 public struct FrameState(DateTime timestamp, ulong qpc, uint index, float durationRaw, float duration, float tickSpeedMultiplier)
 {

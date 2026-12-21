@@ -2,8 +2,7 @@ namespace Minerva.Components;
 
 /// <summary>
 /// "Spinning": a status that walks the player forward on its own, so the safe play is to face somewhere
-/// harmless and let it run. Adds a forward look-ahead box and forbids the rear cone (turning around).
-/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// harmless and let it run. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public abstract class Spinning(ModuleBase module, uint aid, bool createForbiddenZones = true, uint statusID = 2973u, string hint = "Applies spinning") : CastHint(module, aid, hint)
 {
@@ -34,8 +33,7 @@ public abstract class Spinning(ModuleBase module, uint aid, bool createForbidden
             return;
         var pos = actor.Position;
         var rot = actor.Rotation;
-        // simulate the forced forward walk; the rect is offset behind the player because player-centred
-        // shapes make the pathfinder thrash (BMR's note, kept)
+        // the rect reaches behind the player because player-centred shapes make the pathfinder thrash (BMR's note)
         hints.AddForbiddenZone(new SDRect(pos, rot, SpinningLookahead, SpinningLookahead + 2f, SpinningLookahead + 2f), this.World.FutureTime(2d));
         hints.AddForbiddenZone(new SDCone(pos, 100f, rot + 180f.Degrees(), 45f.Degrees()), DateTime.MaxValue);
     }

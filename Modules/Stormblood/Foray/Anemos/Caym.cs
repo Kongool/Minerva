@@ -1,6 +1,6 @@
-// Eureka Anemos, Caym (NM, R3.4). Written from one pull of 61s, 2026-11-16 21:25; BossmodReborn has no Anemos fights.
+// Eureka Anemos, Caym (NM, R3.4). Written from one pull; BossmodReborn has no Anemos fights.
 //  - Double Hex Eye: a gaze (16 hit for no damage; the name is the cast-bar guess's own rule for one).
-//  - Not drawn: Knowing Gleam, a circle of 6 dropped where a player stands with no cast bar (three in 61s, 3,374 at most).
+//  - Not drawn: Knowing Gleam, a circle of 6 dropped where a player stands with no cast bar (three in 61s).
 using Minerva;
 
 namespace Minerva.Stormblood.Foray.Anemos.Caym;

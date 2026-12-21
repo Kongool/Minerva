@@ -1,10 +1,7 @@
-// Eureka Pyros, Penthesilea (NM, R5.2). Written from one pull of 126s, 2026-12-10 19:51; BossmodReborn has no Pyros fights.
-//  - Dramatic Flare (it lands on the player it is cast on) and Center of Convection (a ring with a hole of 6) are drawn
-//    by PyrosField, which runs beside this module and has the measurements.
-//  - Burning Lover and Rain of Ire are the sheet's circles, dropped at spots by helpers; no toon of ours was hit by one.
-//  - Thrown Kiss: cast on a player, 119,378 on one of the six it hit; drawn as a circle on that player to keep out of.
-//  - Not drawn: what the Embers do when their 23.7s Mutation ends (Ungentle Breeze, 583; Moth to the Flame, 3,287),
-//    with no cast bar.
+// Eureka Pyros, Penthesilea (NM). Hand-written from one pull; BossmodReborn has no Pyros fights.
+// Dramatic Flare and Center of Convection are drawn by PyrosField.
+// Thrown Kiss lands on the player it is cast on: a circle on that player to keep out of.
+// Not covered: what the Embers do with no cast bar when their Mutation ends (Ungentle Breeze, Moth to the Flame).
 using Minerva;
 
 namespace Minerva.Stormblood.Foray.Pyros.Penthesilea;

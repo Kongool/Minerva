@@ -9,16 +9,8 @@ using Dalamud.Interface.Windowing;
 namespace Minerva.Windows;
 
 /// <summary>
-/// Per-encounter strategy settings, rendered from the attributes on each <see cref="ConfigNode"/>.
-///
-/// <para><b>Why this is generated rather than hand-drawn.</b> There are 37 config nodes and they grow with
-/// every ported fight. A node declares what it needs — a label, a range, the names of its groups — and this
-/// window works out the control. Adding settings to a new module means writing the fields, nothing here.</para>
-///
-/// <para><b>Why these settings matter.</b> Most are not cosmetic. A raid module resolves mechanics according
-/// to a plan — which group goes north, which tank baits, whether you run the uptime variant — and a module
-/// resolving the opposite way from your party is worse than no module at all. This window is where that plan
-/// is stated.</para>
+/// Per-encounter strategy settings, rendered from the attributes on each <see cref="ConfigNode"/>: a new module
+/// writes its fields and nothing here.
 /// </summary>
 public sealed class EncounterSettingsWindow : Window
 {
@@ -234,11 +226,7 @@ public sealed class EncounterSettingsWindow : Window
         return changed;
     }
 
-    /// <summary>
-    /// One row per role, each picking the group that role takes. Presets from
-    /// <see cref="GroupPresetAttribute"/> set the whole thing at once, which is how these are actually used —
-    /// a party agrees on "TMRH" and picks it, rather than setting eight dropdowns.
-    /// </summary>
+    /// <summary>One row per role, each picking its group; a <see cref="GroupPresetAttribute"/> button sets them all at once.</summary>
     private static bool DrawGroupAssignment(string id, PropertyDisplayAttribute prop, FieldInfo field, GroupAssignment ga)
     {
         ImGui.TextWrapped(prop.Label);

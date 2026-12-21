@@ -1,23 +1,8 @@
-// Palace of the Dead trash: what the cast-bar guess (AutoHints) gets wrong or draws too small. Everything else on the
-// trash floors is still the guess, which reads shapes off the game's sheet.
-//
-// From Nagumo's Splatoon presets against the sheet, 2026-11-24. BossmodReborn's PalaceFloorModule covers none of these.
-// Its gazes are the other half: Stone Gaze the guess already treats as one by its name, and its 8y cone form is drawn
-// and left. Mysterious Light (6953, 3s, damage on whoever looks at the caster within 30y) is neither named like a gaze
-// nor small enough to draw, so nothing was done about it until 2026-11-26: looked away from now, as Heaven-on-High's.
-// Nothing here has been seen in a recording.
-//  - The Dragon's Voice (81-89 and 181-189) is a ring the sheet calls a 30y circle, so the guess dropped it as a
-//    raidwide and drew nothing. The presets put its hole at 3y past the mob's edge.
-//  - Evil Eye (191-199) is a circle 8y past the mob's edge, left or looked away from; the guess drew a 90-degree cone.
-//  - Cones the sheet gives no angle for, guessed at 90 degrees and 120 in the presets: Ripper Claw, Level 5 Petrify and
-//    Level 5 Death, which kills.
-//  - Eye of the Beholder (71-79) is a ring hugging the mob: the preset and the same author's KodakkuAssist script both
-//    draw one (hole about 4y, edge 15-16y). The sheet has no shape for it and the guess drew a 90-degree cone.
-// Not done:
-//  - Interrupts, stuns and the spikes BossmodReborn handles (Minerva presses no buttons).
-//  - The 171-179 ape's Chest Thump. By the author's script: out of combat it casts Ripe Banana (6973, 1.7s), gains a
-//    damage buff (status 53) for about 15s and thumps (7063, no cast, 50y past its edge) over and over until the buff
-//    ends or it is fought. Eureka Orthos's version is hidden from behind a wall; nothing is drawn for this one yet.
+// Palace of the Dead trash: the casts the cast-bar guess gets wrong, shaped from Nagumo's Splatoon presets (none seen
+// in a recording). The sheet calls The Dragon's Voice a 30y circle and gives Eye of the Beholder no shape: both are
+// rings. Evil Eye is a circle, and the cones have no angle on the sheet (120 degrees in the presets).
+// Mysterious Light is a gaze the guess cannot tell by its name.
+// Not covered: interrupts and stuns; the 171-179 ape's Chest Thump (7063, no cast, 50y, repeated while it has status 53).
 using System;
 using System.Collections.Generic;
 using Minerva;
@@ -48,7 +33,7 @@ public abstract class PalaceTrash : ZoneModule
         [(uint)AID.EyeOfTheBeholder] = new(a => new AOEShapeDonut(1f + a.HitboxRadius, 16f + a.HitboxRadius)),
     };
 
-    /// <summary>How far each gaze reaches past the caster's edge: inside it, looking at the caster when it lands is the hit.</summary>
+    /// <summary>How far each gaze reaches past the caster's edge, in yalms.</summary>
     private static readonly Dictionary<uint, float> Gazes = new()
     {
         [(uint)AID.MysteriousLight] = 30f,

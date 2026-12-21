@@ -3,9 +3,8 @@ using System.Runtime.InteropServices;
 namespace Minerva.Components;
 
 /// <summary>
-/// Targets that must not be attacked — invincible or otherwise off-limits. Warns when the player is
-/// targeting one and pushes it to the bottom of the AI's target priority. Ported from BossmodReborn
-/// (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// Targets that must not be attacked: warns when the player targets one and drops its priority.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public abstract class GenericInvincible(ModuleBase module, string hint = "Attacking invincible target!", int priority = AIHints.Enemy.PriorityInvincible) : ModuleComponent(module)
 {

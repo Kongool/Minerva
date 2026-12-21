@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -137,10 +136,7 @@ sealed class DetermineArena(ModuleBase module) : ModuleComponent(module)
 {
     public bool IsBrionacArena;
 
-    // Which of the two floors the player is on decides the arena and which half of the fight is drawn. BossmodReborn
-    // decided it while drawing, and so did this port: but here the drawing callbacks run only while the radar is on
-    // screen (RadarView), and the dodge runs whether it is or not. With the radar closed a toon upstairs kept the
-    // downstairs floor and was shown none of Brionac's attacks. Decided on the game tick now, from the local player.
+    // BossmodReborn picks the floor while drawing; drawing callbacks run only with the radar open, so the tick decides too.
     public override void Update()
     {
         if (Raid.Player() is { } player)
@@ -170,8 +166,7 @@ sealed class DetermineArena(ModuleBase module) : ModuleComponent(module)
 
 sealed class BossHealths(ModuleBase module) : ModuleComponent(module)
 {
-    // The Helldiver is read from the module each time, as BossmodReborn does. Indexing the enemy list here threw when
-    // the module was built before the Helldiver had loaded, and this component is built with the module.
+    // The Helldiver is read from the module each time: it may not have loaded when this component is built.
     private readonly CLL1Brionac4thLegionHelldiver _module = (CLL1Brionac4thLegionHelldiver)module;
 
     public override void AddGlobalHints(GlobalHints hints)

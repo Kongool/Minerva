@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,9 +20,7 @@ public enum AID : uint
     TerminusEst = 11538, // Menacing Mercenary (0x234E)->self, 2.2s cast, range 40 width 4 rect
 }
 
-// The Menacing Mercenaries line up and each fires Terminus Est down its own facing: fifteen casts in five volleys in
-// the one recording (newtoon1, 2026-09-28 21:15), every one of which hit an ally and none the player. BossmodReborn's
-// module has no component for it, and with a module in charge nothing else draws it.
+// The Menacing Mercenaries' Terminus Est: BossmodReborn's module has no component for it.
 class TerminusEst(ModuleBase module) : Components.SimpleAOEs(module, (uint)AID.TerminusEst, new AOEShapeRect(40f, 2f));
 
 class LB(ModuleBase module) : ModuleComponent(module)

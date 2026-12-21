@@ -7,27 +7,16 @@ using Minerva;
 namespace Minerva.Automation;
 
 /// <summary>
-/// Thin wrapper over a navmesh plugin's consumer IPC, used by <see cref="MovementController"/> to hand
-/// auto-dodge steering to a pathfinder (which routes around geometry and owns the input hooks) when one
-/// is available. Two backends are tried in order and the first that is ready drives:
-/// <list type="number">
-/// <item><b>Ariadne</b> — <c>Ariadne.*</c> gates; ready when <c>IsConnected</c> and <c>ZoneStatus</c> is
-/// 2 (LocalCurrent) or 3 (MnemosyneCached).</item>
-/// <item><b>vnavmesh</b> — the original <c>vnavmesh.*</c> gates (identical shapes); ready when
-/// <c>Nav.IsReady</c>.</item>
-/// </list>
-/// Everything is guarded: when a plugin isn't loaded its gate calls throw, so the presence probe is
-/// cached and re-run at most once a second, and every drive call is a safe no-op when absent.
+/// Wrapper over a navmesh plugin's consumer IPC: Ariadne first, then vnavmesh, and the first that is ready drives.
+/// A gate call throws when its plugin is not loaded, so presence is probed at most once a second and every drive
+/// call is a no-op when absent.
 /// </summary>
 internal sealed class NavmeshIPC
 {
-    // re-probe presence/readiness at most this often — calling a gate while the plugin is absent throws,
-    // and we must not pay an exception on every input sample.
+    // calling a gate while the plugin is absent throws, and that must not be paid on every input sample
     private static readonly TimeSpan ProbeInterval = TimeSpan.FromSeconds(1);
 
-    // one navmesh provider: a readiness test, the two path gates we drive it with, and two optional
-    // extras. The extras are Ariadne-only -- vnavmesh has no equivalent -- so they are nullable and every
-    // use falls back to the plain behaviour rather than feature-gating the whole backend.
+    // One navmesh provider. The optional gates are Ariadne-only; where one is null the plain behaviour is used.
     private sealed class Backend(string name, Func<bool> ready,
         ICallGateSubscriber<List<Vector3>, bool, object> moveTo, ICallGateSubscriber<object> stop,
         ICallGateSubscriber<List<Vector3>, bool, float, object>? moveToWithTolerance = null,
@@ -42,14 +31,13 @@ internal sealed class NavmeshIPC
         public ICallGateSubscriber<List<Vector3>, bool, object> MoveTo => moveTo;
         public ICallGateSubscriber<object> Stop => stop;
 
-        /// <summary>Per-path waypoint tolerance, leaving the user's global setting alone. Null when unsupported.</summary>
+        /// <summary>Per-path waypoint tolerance, leaving the global setting alone. Null when unsupported.</summary>
         public ICallGateSubscriber<List<Vector3>, bool, float, object>? MoveToWithTolerance => moveToWithTolerance;
 
-        /// <summary>Stalls on the CURRENT path, reset on every Move/Stop. Null when unsupported.</summary>
+        /// <summary>Stalls on the current path, reset on every Move/Stop. Null when unsupported.</summary>
         public ICallGateSubscriber<int>? StallCount => stallCount;
 
-        /// <summary>Steer straight at a point through the backend's own input hook, re-issued per
-        /// tick. Null when unsupported.</summary>
+        /// <summary>Steer straight at a point through the backend's own input hook, re-issued per tick. Null when unsupported.</summary>
         public ICallGateSubscriber<Vector3, object>? SteerTo => steerTo;
 
         /// <summary>Is the follower steering (SteerTo) rather than walking waypoints? Null when unsupported.</summary>
@@ -68,7 +56,7 @@ internal sealed class NavmeshIPC
     private Backend? driving;  // backend we last issued a MoveTo to, so Stop targets the right one
     private bool everLogged;   // so the first resolution logs even when it resolves to "none"
     private string? loggedName; // last backend name we logged, to log only on change (no per-probe spam)
-    private readonly Func<NavmeshChoice> choice; // which plugin the user has locked auto-move to
+    private readonly Func<NavmeshChoice> choice; // which plugin auto-move is locked to
     private NavmeshChoice probedChoice;          // the choice the cached backend was resolved under
 
     public NavmeshIPC(Func<NavmeshChoice> choice)
@@ -76,19 +64,13 @@ internal sealed class NavmeshIPC
         this.choice = choice;
         var pi = Service.PluginInterface;
 
-        var ariConnected = pi.GetIpcSubscriber<bool>("Ariadne.IsConnected");
-        var ariZone = pi.GetIpcSubscriber<int>("Ariadne.ZoneStatus");
         var vnavReady = pi.GetIpcSubscriber<bool>("vnavmesh.Nav.IsReady");
 
         this.backends =
         [
             new Backend("Ariadne",
-                // Presence, not mesh state. Path.MoveTo and Path.SteerTo follow points we supply and do
-                // no pathfinding, so neither needs a mesh -- only Nav.Pathfind* does, and we never call it.
-                // Gating driving on the mesh meant standing down through a build, which is exactly when a
-                // fight starts. The shared-data tag exists for as long as the plugin is loaded, so its
-                // presence answers "can it drive" without an IPC call or an exception; its value answers
-                // "is there a mesh", which we do not need.
+                // Presence, not mesh state: Path.MoveTo and Path.SteerTo follow points we supply and need no mesh, and
+                // gating on one would stand down through a mesh build. The tag exists while the plugin is loaded.
                 () => Service.PluginInterface.TryGetData<bool[]>("ariadne.NavReady", out _),
                 pi.GetIpcSubscriber<List<Vector3>, bool, object>("Ariadne.Path.MoveTo"),
                 pi.GetIpcSubscriber<object>("Ariadne.Path.Stop"),
@@ -106,7 +88,7 @@ internal sealed class NavmeshIPC
         ];
     }
 
-    /// <summary>Whether a backend may be used under the user's choice: any under Auto, only the named one otherwise.</summary>
+    /// <summary>Whether a backend may be used under the configured choice: any under Auto, only the named one otherwise.</summary>
     internal static bool Allowed(string backend, NavmeshChoice choice) => choice switch
     {
         NavmeshChoice.Ariadne => backend == "Ariadne",
@@ -114,7 +96,7 @@ internal sealed class NavmeshIPC
         _ => true,
     };
 
-    /// <summary>True when some navmesh backend is present and has a usable mesh for the current zone.</summary>
+    /// <summary>True when some navmesh backend is ready to drive.</summary>
     public bool Ready() => this.Resolve() != null;
 
     /// <summary>Name of the active backend ("Ariadne" / "vnavmesh"), or null when none is ready.</summary>
@@ -138,7 +120,7 @@ internal sealed class NavmeshIPC
                 catch { /* that plugin isn't loaded — try the next */ }
             }
 
-            // log only when the resolved backend changes, so the fallback is visible in /xllog without spamming
+            // log only when the resolved backend changes
             var name = this.active?.Name;
             if (!this.everLogged || name != this.loggedName)
             {
@@ -153,9 +135,8 @@ internal sealed class NavmeshIPC
     }
 
     /// <summary>
-    /// Whether a navmesh path is currently being followed — by Ariadne or by vnavmesh. Read from the
-    /// always-published shared-data flag (no IPC, no exceptions), so <see cref="MovementController"/> can
-    /// yield to it every frame. Both tags checked so we coexist with either plugin.
+    /// Whether a navmesh path is being followed, by Ariadne or by vnavmesh. Read from their shared-data flags, so it
+    /// is cheap enough to ask every frame.
     /// </summary>
     public bool PathRunning()
     {
@@ -171,23 +152,13 @@ internal sealed class NavmeshIPC
     public void MoveTo(Vector3 dest) => this.MoveTo([dest]);
 
     /// <summary>
-    /// Walk <paramref name="path"/> in order. No-op if no backend is ready or the path is empty.
-    ///
-    /// <para>Both backends follow the points they are given literally — <c>Path.MoveTo</c> does no
-    /// pathfinding of its own (that is <c>Nav.Pathfind*</c>). So a one-point path means "walk the straight
-    /// line to here", which is why handing over only the destination walked the character through whatever
-    /// the dodge was routing around. Sending the corners makes the follower take our path.</para>
+    /// Walk <paramref name="path"/> in order. The backends do no pathfinding: a one-point path is a straight line.
     /// </summary>
     public void MoveTo(List<Vector3> path) => this.MoveTo(path, null);
 
     /// <summary>
-    /// Walk <paramref name="path"/> in order, asking for <paramref name="tolerance"/> yards of
-    /// waypoint-pass slack when the backend supports a per-path value.
-    ///
-    /// <para>Tolerance matters more for a dodge than for travel: it is how close the follower has to get
-    /// to a corner before heading for the next one, so a loose value cuts the corner -- and on a route
-    /// whose corners exist to go around an AOE, cutting one means clipping the thing it was avoiding.
-    /// Asking per-path leaves the user's global travel setting untouched.</para>
+    /// Walk <paramref name="path"/> in order, asking for <paramref name="tolerance"/> yards of waypoint-pass slack
+    /// when the backend supports a per-path value.
     /// </summary>
     public void MoveTo(List<Vector3> path, float? tolerance)
     {
@@ -209,12 +180,8 @@ internal sealed class NavmeshIPC
     public bool CanSteer => (this.driving ?? this.Resolve())?.SteerTo != null;
 
     /// <summary>
-    /// Steer straight at <paramref name="dest"/> through the backend's own input hook. Re-issue every
-    /// tick; the backend stops itself on arrival.
-    ///
-    /// <para>This is what our own <c>RMIWalk</c> hook does, done by the plugin that maintains that hook
-    /// against upstream. It is the right shape for a dodge: a straight move to a point our solver already
-    /// re-picks every frame, with no waypoint list, no tolerance and no stall recovery in between.</para>
+    /// Steer straight at <paramref name="dest"/> through the backend's own input hook. Re-issue every tick; the
+    /// backend stops itself on arrival.
     /// </summary>
     public void Steer(Vector3 dest)
     {
@@ -226,11 +193,8 @@ internal sealed class NavmeshIPC
     }
 
     /// <summary>
-    /// Stalls the follower has seen on the path it is walking now, or 0 when the backend cannot say.
-    /// <para>Recovery for an externally-supplied path is deliberately ours: the follower keeps walking our
-    /// corners rather than re-pathing round them through the mesh, and tells us it is stuck instead. Note
-    /// that a knockback or stun ticks this too -- the detector cannot tell "held" from "wedged" -- so a
-    /// single stall is not evidence the route is wrong.</para>
+    /// Stalls the follower has seen on the path it is walking now, or 0 when the backend cannot say. A knockback or
+    /// stun ticks it too, so one stall is not evidence the route is wrong.
     /// </summary>
     public int StallCount()
     {

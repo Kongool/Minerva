@@ -1,16 +1,7 @@
-// Eureka Hydatos, Piasa (NM, R3.36). Written from one pull of 86s, 2026-12-12 16:55; BossmodReborn has only its name.
-//  - Molt drops three Plumes Portentious. Piasa then cuts them one at a time: Feathercut (15335, 2.5s; it hops a few
-//    yalms first and the line starts where it lands) is aimed along a plume, and that plume bursts 1.1s to 1.7s after
-//    the cut lands: Thermal Tumult, 20y round the plume, no cast bar, no damage, and status 1510 for 15.0s -- the
-//    toon cannot move or act, and the status ends when something hits it.
-//  - What hits it is Wingbeat (3.0s, a cone 12y from Piasa's middle, 60 degrees by its omen), which Piasa turns on
-//    the sleepers: 35,365 and 37,414 on two toons with 34,300 HP, both dead from full; Korha 12,154. A toon at 12.3y
-//    was missed.
-//  - So the burst is the thing to be out of. A Feathercut with a plume on its line draws 20.5y round that plume, due
-//    3.5s after the cast starts (the soonest seen), until the plume has burst.
-//  - Wind Unbound: 40y past its edge, everyone (10,000 to 12,000 on ours).
-//  - Not seen, from the sheet: Eye of the Fierce (15272, 40y, no omen), taken for a gaze by its name.
-// Whatever else it does is left to the cast-bar guess (EurekaNM).
+// Eureka Hydatos, Piasa (NM). Hand-written from one pull; BossmodReborn has only its name.
+// A Feathercut aimed along a plume bursts it soon after (Thermal Tumult, no cast bar): 20y of sleep, and Wingbeat then
+// kills the sleepers. The burst is drawn round the plume from the Feathercut's cast.
+// Eye of the Fierce was not seen; it is taken for a gaze by its name.
 using System;
 using Minerva;
 

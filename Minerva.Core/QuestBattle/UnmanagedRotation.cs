@@ -3,16 +3,9 @@ using System.Numerics;
 namespace Minerva.QuestBattle;
 
 /// <summary>
-/// The kit of a character a quest battle makes you play -- Y'shtola in The Will of the Moon, Alphinaud, Hien, Nyelbert
-/// -- as a small hand-written rotation. Ported from BossmodReborn's <c>QuestBattle.UnmanagedRotation</c> (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt).
-///
-/// <para>Minerva presses no buttons. The rotation decides, as it does in BossmodReborn, and its choices go on
-/// <see cref="AIHints.ActionsToExecute"/>; Minerva publishes the role-play ones (<see cref="RoleplayRequests"/>,
-/// <c>Minerva.Hints.RoleplayActions</c>) and Daedalus presses them, its own job rotation standing down meanwhile.
-/// The fight knowledge a kit needs -- heal Hien harder while Daidukul casts Tranquil Annihilation -- is in the module,
-/// which is why the decision lives here. Until 2026-09-29 these were stripped (tools/strip_questbattle.py); the user:
-/// "we will need full kits for all the solo fights not as the warrior of light".</para>
+/// The kit of a character a quest battle makes you play (Y'shtola in The Will of the Moon), as a small hand-written
+/// rotation. Ported from BossmodReborn's <c>QuestBattle.UnmanagedRotation</c> (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// Minerva presses no buttons: the choices go on <see cref="AIHints.ActionsToExecute"/> for the rotation plugin.
 /// </summary>
 public abstract class UnmanagedRotation(WorldState ws, float effectiveRange)
 {
@@ -61,8 +54,7 @@ public abstract class UnmanagedRotation(WorldState ws, float effectiveRange)
     protected void UseAction(Roleplay.AID action, Actor? target, float additionalPriority = default, Vector3 targetPos = default, Angle? facingAngle = null)
         => this.UseAction(ActionID.MakeSpell(action), target, additionalPriority, targetPos, facingAngle);
 
-    /// <summary>Ask for <paramref name="action"/>. The cast time is left to the presser, which reads it from the game's
-    /// Action sheet; BossmodReborn took it from its own action database, which Minerva does not have.</summary>
+    /// <summary>Ask for <paramref name="action"/>. The presser reads the cast time from the game's Action sheet.</summary>
     protected void UseAction(ActionID action, Actor? target, float additionalPriority = default, Vector3 targetPos = default, Angle? facingAngle = null)
         => this.Hints.ActionsToExecute.Push(action, target, ActionQueue.Priority.High + additionalPriority, targetPos: targetPos, facingAngle: facingAngle);
 

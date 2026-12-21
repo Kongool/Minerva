@@ -5,12 +5,7 @@ using Minerva.Generation;
 namespace Minerva;
 
 /// <summary>
-/// Observes a replayed <see cref="WorldState"/> and mines — and correlates — the raw material for a
-/// boss module. Beyond the basic cast/shape facts, it tracks per-action player-target sets and
-/// simultaneity, the overhead icon / tether seen just before each cast, object lifetimes (to flag
-/// voidzone-style hazards), and boss-swap phase boundaries. <see cref="BuildGenerationInput"/>
-/// turns all of that into structured facts the generator classifies into components. Fully offline
-/// and deterministic — no LLM, no network.
+/// Mines a replayed <see cref="WorldState"/> for the facts a boss module is generated from. Offline and deterministic.
 /// </summary>
 public sealed class ReplayAnalysis
 {
@@ -96,11 +91,7 @@ public sealed class ReplayAnalysis
     // deferred knockback measurements: snapshot player distances at resolution, compare a beat later
     private readonly List<(uint aid, WPos origin, double due, Dictionary<ulong, float> before)> knockbackChecks = [];
 
-    // Position samples are kept per caster OID, not pooled. The estimate has to describe the arena the boss
-    // fights in, and a recording sees the whole zone: patrolling trash and adds from the *next* pull cast
-    // while in capture range, and pooling them inflates the field far past anything the player can stand on
-    // (a ~20y Mistwake arena came out as 88y). Attribution has to survive until the boss is known, which is
-    // only decided once every actor has been seen.
+    // Kept per caster OID, not pooled: trash and the next pull's adds would inflate the field.
     private readonly Dictionary<uint, PosSamples> posByOID = [];
 
     private sealed class PosSamples
@@ -182,12 +173,7 @@ public sealed class ReplayAnalysis
         info.LastSeen = this.Now;
     }
 
-    /// <summary>
-    /// Remember the largest health pool ever seen for each object id.
-    /// <para>It is not in the spawn packet — an actor is created with zero and the real figure arrives in a
-    /// later update — so reading it at creation reports every hazard and every trash mob alike as zero, and
-    /// the voidzone test that leans on it cannot tell them apart.</para>
-    /// </summary>
+    /// <summary>Keeps the largest MaxHP seen per object id: an actor spawns with zero and the real figure comes later.</summary>
     private void OnHPMP(Actor a)
     {
         if (this.objects.TryGetValue(a.OID, out var info) && a.HPMP.MaxHP > info.MaxHP)
@@ -248,10 +234,7 @@ public sealed class ReplayAnalysis
         var cast = caster.CastInfo;
         if (cast == null || cast.Action.ID == 0)
             return;
-        // ignore other players' (and their pets') own abilities — in open-field content they flood the
-        // action list; we only want enemy/helper mechanics. Buddy covers Duty Support NPCs, which are the
-        // same noise wearing a different type: a Trust run of a dungeon adds 40+ ally casts that read as
-        // hostile and have to be stripped from the draft by hand.
+        // Players, pets and Duty Support NPCs (Buddy) flood the action list in open-field content.
         if (caster.Type is ActorType.Player or ActorType.Pet or ActorType.Chocobo or ActorType.Buddy)
             return;
         var aid = cast.Action.ID;
@@ -267,7 +250,6 @@ public sealed class ReplayAnalysis
                 Target = this.ClassifyTarget(caster, cast),
                 FirstSeen = now,
             };
-            // associate the most recent icon/tether if it fell within the correlation window
             if (now - this.lastIconTime <= CorrelationWindow)
                 info.PrecedingIcon = this.lastIcon;
             if (now - this.lastTetherTime <= CorrelationWindow)
@@ -297,14 +279,9 @@ public sealed class ReplayAnalysis
         this.Sample(caster.OID, cast.LocXZ != default ? cast.LocXZ : caster.Position);
     }
 
-    // at resolution, correlate the things you can only see when players have committed: whether the party
-    // piled on the target (stack), turned away from the caster (gaze), or was about to be shoved (knockback)
     /// <summary>
-    /// The server's own account of a landed action: exactly who it hit. Everything else here is inference —
-    /// counting who stood near whom, guessing a gaze from facings — and this is measurement, so it decides
-    /// stack-versus-spread and tankbuster outright where it is present.
-    /// <para>What it cannot tell you is whether an action is a real mechanic: a cone that hits nobody was
-    /// dodged, not decorative, so a zero-hit resolution must never be read as "this is only a visual".</para>
+    /// The server's list of who an action hit: it decides stack-versus-spread and tankbuster where present.
+    /// A resolution that hit nobody was dodged, not a visual.
     /// </summary>
     private void OnCastResolved(Actor caster, ActorCastEvent ev)
     {
@@ -315,8 +292,7 @@ public sealed class ReplayAnalysis
         if (ev.Targets.Count == 0 && info.Resolutions == 0)
             return; // recordings made before target capture carry no list at all — do not read that as a miss
 
-        // Buddy covers Duty Support NPCs, who occupy real party slots: without them a Trust run reports a
-        // 4-target raidwide as "hit 1" and the stack/spread test never fires
+        // Duty Support NPCs (Buddy) fill party slots: without them a Trust run's raidwide reads as "hit 1".
         var players = 0;
         for (var i = 0; i < ev.Targets.Count; ++i)
             if (this.ws.Actors.Find(ev.Targets[i].ID) is { Type: ActorType.Player or ActorType.Buddy })
@@ -369,8 +345,7 @@ public sealed class ReplayAnalysis
             this.knockbackChecks.Add((aid, origin, this.Now + KnockbackCheckDelay, before));
     }
 
-    // Merge every phase boundary into one time-ordered list: the targetable/HP boss timeline plus any
-    // conservative one-shot map effect (a mid-fight arena change that doesn't coincide with a stronger boundary).
+    // Every phase boundary in time order: the boss timeline, plus one-shot map effects that coincide with none of it.
     private List<(double time, PhaseTrigger trigger, uint oid, float hp, byte mapIndex, uint mapState)> PhaseBoundaries()
     {
         var list = new List<(double time, PhaseTrigger trigger, uint oid, float hp, byte mapIndex, uint mapState)>();
@@ -398,19 +373,15 @@ public sealed class ReplayAnalysis
         if (cast.TargetID == caster.InstanceID || cast.TargetID == 0)
             return cast.LocXZ != default ? TargetKind.Location : TargetKind.Self;
         var target = this.ws.Actors.Find(cast.TargetID);
-        // Buddy is a Duty Support NPC filling a real party slot: a spread that lands on one is still a spread,
-        // and treating it as "some other actor" loses the mechanic classification entirely in Trust runs
+        // A Duty Support NPC (Buddy) fills a party slot: a spread on one is still a spread.
         if (target != null && target.Type is ActorType.Player or ActorType.Buddy)
             return TargetKind.Player;
         return TargetKind.Target;
     }
 
     /// <summary>
-    /// Where the fight is actually taking place. Cast origins alone are a poor guide to the floor: a boss
-    /// that holds the centre and helpers that cast from a parking spot describe a point, not an arena (Treno
-    /// came out as 1y). Combatants' own movement is the real signal — players in particular visit the edges,
-    /// which is exactly the extent a module needs. Restricted to actors in combat so the walk in doesn't
-    /// count, and keyed by OID so the boss/helper scoping still applies.
+    /// Combatants' movement gives the floor's extent; cast origins alone can describe a single point.
+    /// In combat only, so the walk in does not count.
     /// </summary>
     private void OnMoved(Actor a)
     {
@@ -431,18 +402,11 @@ public sealed class ReplayAnalysis
         s.Count++;
     }
 
-    /// <summary>
-    /// Arena extent from the fight's own participants: the boss, plus the helper actors that place its
-    /// mechanics. Helpers are the strongest signal available — they exist only to put a mechanic somewhere
-    /// the boss can reach, so their spread is the playable floor. Anything else that happened to cast nearby
-    /// is ignored, which is what stops patrolling trash inflating a 20y field to 88y.
-    /// </summary>
+    /// <summary>Arena extent from the boss, its helpers and the players only, so trash casting nearby does not inflate it.</summary>
     private ArenaEstimate EstimateArena(uint bossOID)
     {
         var scoped = this.Accumulate(bossOID, fightOnly: true);
-        // A boss that never moves, whose helpers all cast from one parking spot, yields a point rather than a
-        // field. That is absent information, not a tiny arena — emitting it as bounds would generate a module
-        // the player cannot stand up in, so take the wider reading instead of asserting something absurd.
+        // A boss and helpers that never move give a point, not a floor: take the wider reading instead.
         return scoped.HalfExtent >= MinPlausibleHalfExtent ? scoped : this.Accumulate(bossOID, fightOnly: false);
     }
 
@@ -505,8 +469,7 @@ public sealed class ReplayAnalysis
     {
         this.MarkConcentric();
 
-        // boss = first phase form if we saw one; else the enemy that cast the most mechanics (tie-broken by
-        // hitbox). Open-field bosses never fire a targetable phase marker, so the fallback carries them.
+        // Boss: the first phase form if there is one; open-field bosses fire no targetable marker and take the fallback.
         uint bossOID = this.bossTimeline.Count > 0 ? this.bossTimeline[0].oid : 0;
         var bossName = "Boss";
         if (bossOID != 0 && this.objects.TryGetValue(bossOID, out var b0))
@@ -515,8 +478,7 @@ public sealed class ReplayAnalysis
         }
         else
         {
-            // the boss is usually the biggest enemy that actually casts — NOT the busiest add. (Add-driven
-            // fights, e.g. Occult Crescent CEs, otherwise pick the add that spams the most AOEs.)
+            // The biggest enemy that casts, not the busiest add (Occult Crescent CE adds spam the most AOEs).
             ObjInfo? best = null;
             foreach (var (oid, info) in this.objects)
             {
@@ -531,8 +493,7 @@ public sealed class ReplayAnalysis
             }
         }
 
-        // merged, time-ordered phase boundaries (targetable / HP gate / map effect); a cast's phase is the
-        // last boundary at or before its first appearance
+        // a cast's phase is the last boundary at or before its first appearance
         var boundaries = this.PhaseBoundaries();
         int PhaseOf(double time)
         {
@@ -547,13 +508,7 @@ public sealed class ReplayAnalysis
         foreach (var (oid, info) in this.objects)
         {
             var lifetime = info.LastSeen - info.FirstSeen;
-            // A voidzone has no health bar. That one extra test is what separates a hazard from a
-            // bystander, and in open-world content the bystanders are the majority: a foray FATE is not
-            // sealed, so players drag trash in and it ends up standing inside the boss's cast radius for
-            // the whole fight. Every one of those passed the other four tests — no casts, plausible
-            // hitbox, present throughout, ActorType.Enemy — and three per draft were emitted as voidzones
-            // that would have told the dodge to avoid a wandering mob. Measured across the North Horn
-            // recordings: real hazards report MaxHP 0, dragged-in trash reports ~800,000.
+            // A voidzone has no health bar; trash dragged into an unsealed FATE passes the other tests but has MaxHP.
             var voidzone = oid != bossOID && info.Casts == 0 && info.MaxHP == 0
                 && info.HitboxRadius is >= 1f and <= 15f
                 && lifetime >= VoidzoneMinLifetime && info.Type is ActorType.Enemy or ActorType.EventObj;
@@ -621,10 +576,7 @@ public sealed class ReplayAnalysis
         if (info.PrecedingTether != 0)
             return PlayerMechanic.Bait;
 
-        // Where the recording saw the action land, the server's target list settles stack-versus-spread
-        // outright: a stack is one cast that damages several people, a spread is one that damages one. That
-        // beats counting who happened to be standing nearby, which cannot tell a real stack from a spread
-        // the party simply had not finished separating for.
+        // The server's target list settles it where present: a stack hits several, a spread hits one.
         if (info.Resolutions > 0 && info.MaxPlayersHit > 0)
         {
             if (info.MaxPlayersHit >= StackClusterMin)
@@ -665,8 +617,7 @@ public sealed class ReplayAnalysis
             var tag = a.PlayerMechanic != PlayerMechanic.None ? $" {a.PlayerMechanic}" : "";
             var icon = a.PrecedingIcon != 0 ? $" icon:{a.PrecedingIcon}" : "";
             var teth = a.PrecedingTether != 0 ? $" tether:{a.PrecedingTether}" : "";
-            // who it actually damaged, straight from the server. "hit 0" means everyone dodged it, NOT that
-            // it is decorative — the difference matters when deciding whether a cast needs a component.
+            // "hit 0" means everyone dodged it, not that it is decorative.
             var hit = a.Measured
                 ? $" hit {(a.MinPlayersHit == a.MaxPlayersHit ? a.MinPlayersHit.ToString(inv) : $"{a.MinPlayersHit}-{a.MaxPlayersHit}")}"
                 : "";

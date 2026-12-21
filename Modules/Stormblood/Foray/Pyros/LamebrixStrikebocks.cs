@@ -1,4 +1,4 @@
-// Eureka Pyros, Lamebrix Strikebocks (NM, R1.75). Written from one pull of 52s, 2026-12-10 19:03; BossmodReborn has no Pyros fights.
+// Eureka Pyros, Lamebrix Strikebocks (NM, R1.75). Written from one pull; BossmodReborn has no Pyros fights.
 //  - Plannyplot and the Gobspin Whooshdrops that follows it are drawn by PyrosField, which runs beside this module.
 //  - The two Dazzletype Magitek Vangobs come 16s in and outlive him; their casts are the sheet's. This module ends when
 //    Lamebrix dies, and what is left of them is the cast-bar guess's.

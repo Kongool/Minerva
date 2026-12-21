@@ -3,9 +3,8 @@ namespace Minerva.QuestBattle;
 public static class QuestAllies
 {
     /// <summary>
-    /// Everyone on our side a kit may heal: the party, then the duty's allied NPCs -- the refugees in As the Heavens
-    /// Burn, Nashmeira in Gamboling for Gil. BossmodReborn keeps those in party slots past the alliance; Minerva's
-    /// party is the player's own eight (<see cref="PartyState.WithoutSlot"/>), so they are found among the actors.
+    /// Everyone on our side a kit may heal: the party, then the duty's allied NPCs (the refugees in As the Heavens
+    /// Burn), found among the actors because Minerva's party is the player's own eight.
     /// </summary>
     public static List<Actor> PartyAndAllies(this WorldState ws, bool includeDead = false)
     {
@@ -22,11 +21,9 @@ public static class QuestAllies
 }
 
 /// <summary>
-/// Who on our side most needs a heal, for the healer kits a quest battle hands you (Alphinaud in As the Heavens Burn).
-/// Ported from BossmodReborn's <c>TrackPartyHealth</c> (BSD-3; see THIRD-PARTY-NOTICES.txt), reduced to what the kits
-/// read: the lowest member, whether an area heal pays, and an estimate of HP to come. That estimate is HP now, less a
-/// little per enemy attacking the member and 30% for a predicted hit -- Minerva tracks no incoming heals, so it errs
-/// toward healing.
+/// Who on our side most needs a heal, for a quest battle's healer kits. Ported from BossmodReborn's
+/// <c>TrackPartyHealth</c> (BSD-3; see THIRD-PARTY-NOTICES.txt). Predicted HP is HP now, less a little per attacker
+/// and 30% for a predicted hit: no incoming heals are tracked, so it errs toward healing.
 /// </summary>
 public sealed class TrackPartyHealth(WorldState world)
 {

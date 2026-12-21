@@ -3,25 +3,19 @@ using System.Runtime.InteropServices;
 namespace Minerva.Components;
 
 /// <summary>
-/// Generic "soak the tower" mechanic: a set of zones that need a specific number of players standing in
-/// them. Warns the local player to soak a tower or get out of a forbidden one, and draws each tower
-/// (green when it still needs soakers). Ported from BossmodReborn's GenericTowers (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt), simplified for Minerva (no ShapeDistance / predicted-damage AI weighting).
+/// Towers that each need a set number of players standing in them.
+/// Ported from BossmodReborn's GenericTowers (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class GenericTowers(ModuleBase module, uint aid = default, bool prioritizeInsufficient = false) : CastCounter(module, aid)
 {
-    /// <summary>
-    /// Draw one tower: a filled circle when you should be soaking it, an outline when you should not. Static
-    /// because modules with their own tower bookkeeping draw through it rather than through the component.
-    /// </summary>
     /// <summary>Outline a plain circular tower without needing a <see cref="Tower"/> to hold it.</summary>
     public static void DrawTower(Arena arena, WPos pos, float radius, bool shouldSoak)
         => arena.ZoneCircleOutline(pos, radius, shouldSoak ? Colors.Safe : Colors.Danger, 2f);
 
+    /// <summary>Filled when you should soak it, an outline when not. Static for modules that keep their own towers.</summary>
     public static void DrawTower(Arena arena, ref Tower t, bool shouldSoak)
     {
-        // Drawn through the tower's own shape rather than as a circle: Minerva's towers carry an AOEShape,
-        // and some fights use rectangles or cones for them.
+        // By the tower's own shape: some fights use rectangles or cones.
         if (shouldSoak)
             arena.ZoneShape(t.Shape, t.Position, t.Rotation, Colors.SafeFromAOE);
         else
@@ -47,12 +41,7 @@ public class GenericTowers(ModuleBase module, uint aid = default, bool prioritiz
             this.ActorID = actorID;
         }
 
-        /// <summary>
-        /// A precomputed distance field for this tower, when the shape alone cannot express it — a donut
-        /// sector cut by an arena edge, say. Null means "derive it from <see cref="Shape"/>", which is the
-        /// normal case; a module supplies one only when it has already done boolean geometry the shape
-        /// vocabulary has no way to name.
-        /// </summary>
+        /// <summary>Distance field for a tower <see cref="Shape"/> cannot express; null derives it from the shape.</summary>
         public ShapeDistance? ShapeDistance;
 
         /// <summary>The same field inverted — the "you must be inside this tower" form.</summary>
@@ -70,7 +59,7 @@ public class GenericTowers(ModuleBase module, uint aid = default, bool prioritiz
         public readonly bool IsInside(WPos pos) => this.Shape.Check(pos, this.Position, this.Rotation);
         public readonly bool IsInside(Actor actor) => this.IsInside(actor.Position);
 
-        /// <summary>How many (non-forbidden) party members currently stand in this tower.</summary>
+        /// <summary>Forbidden soakers are not counted.</summary>
         public readonly int NumInside(ModuleBase module)
         {
             var count = 0;
@@ -109,7 +98,6 @@ public class GenericTowers(ModuleBase module, uint aid = default, bool prioritiz
             }
         }
 
-        // are we standing in a tower we're allowed to soak?
         foreach (ref readonly var t in towers)
         {
             if (!t.ForbiddenSoakers[slot] && t.IsInside(actor))
@@ -125,7 +113,6 @@ public class GenericTowers(ModuleBase module, uint aid = default, bool prioritiz
             }
         }
 
-        // not in any tower — is there one still short of soakers we could take?
         foreach (ref readonly var t in towers)
         {
             if (!t.ForbiddenSoakers[slot] && t.InsufficientAmountInside(this.Module))
@@ -162,9 +149,8 @@ public class GenericTowers(ModuleBase module, uint aid = default, bool prioritiz
 }
 
 /// <summary>
-/// Towers driven by a cast: each cast of <c>WatchedAction</c> at its target location spawns a circular
-/// tower needing <paramref name="minSoakers"/>–<paramref name="maxSoakers"/> players. One line per
-/// mechanic. Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
+/// A circular tower at the target location of each watched cast.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public class CastTowers(ModuleBase module, uint aid, float radius, int minSoakers = 1, int maxSoakers = 1) : GenericTowers(module, aid)
 {

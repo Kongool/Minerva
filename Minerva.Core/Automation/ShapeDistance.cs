@@ -1,26 +1,19 @@
 namespace Minerva;
 
 /// <summary>
-/// A signed-distance function over the XZ plane: <see cref="Distance"/> is negative inside the shape and
-/// positive outside, so a value ≤ 0 means "inside / forbidden". This is the currency the auto-dodge
-/// engine's forbidden zones are expressed in. Ported to match BossmodReborn's <c>ShapeDistance</c> family
-/// (BSD-3; see THIRD-PARTY-NOTICES.txt); the "Inverted" variants forbid the complement (you must stay in).
+/// A signed distance over the XZ plane: negative inside the shape (forbidden), positive outside. The "Inverted"
+/// variants forbid the complement. Ported to match BossmodReborn's <c>ShapeDistance</c> family
+/// (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public abstract class ShapeDistance
 {
     public abstract float Distance(WPos p);
 
-    /// <summary>True when the point is inside/forbidden (distance ≤ 0).</summary>
     public bool Contains(WPos p) => this.Distance(p) <= 0f;
 
     /// <summary>
-    /// A circle holding everything this shape forbids, for a shape whose <see cref="Distance"/> outside it is at least
-    /// the distance to that circle; null when the shape cannot promise both (anything inverted, the boolean checks, the
-    /// half-plane forms that underestimate past a corner).
-    /// <para>The solver measures every zone against every cell of its grid, and most zones are small: Elm Gigas,
-    /// 2026-10-19, eight rolling puddles each publishing three swept capsules, 36 zones over a 60-by-60 grid, and
-    /// nearly all of those 130,000 measurements were of ground a puddle could not reach. Skipping a cell outside the
-    /// circle gives the same answer, because the distance there cannot be smaller.</para>
+    /// A circle holding everything this shape forbids, so the solver can skip cells outside it. Null when the shape
+    /// cannot promise its distance out there is at least the distance to the circle (anything inverted, the yes/no checks).
     /// </summary>
     public virtual (WPos Center, float Radius)? Bounds() => null;
 
@@ -38,13 +31,8 @@ public abstract class ShapeDistance
 }
 
 /// <summary>
-/// Signed distance for a boolean combination of <see cref="Shape"/> operands — the field a line-of-sight
-/// safe zone needs. The boolean-only fallback (<see cref="SDShapeCheck"/>) answers "are you safe" with ±1,
-/// which tells the auto-dodge that it is standing somewhere lethal but nothing about which way cover lies;
-/// on a hide-behind-the-rock mechanic a flat field is the difference between reaching a boulder and dying
-/// next to one. Distance is taken to each operand's contour, so it is exact to the polygon approximation
-/// the shapes already use for hit-testing. Contours are captured once here, not per query — the operands
-/// are fixed when a safe zone is built, and the pathfinder samples this thousands of times per step.
+/// A real distance for a union of <see cref="Shape"/>s less a difference, so the dodge knows which way cover lies
+/// (<see cref="SDShapeCheck"/> only says inside or out).
 /// </summary>
 public sealed class SDShapeSet : ShapeDistance
 {
@@ -64,17 +52,14 @@ public sealed class SDShapeSet : ShapeDistance
         if (this.union.Length == 0)
             return this.invert ? -1f : 1f;
 
-        // union: inside if inside any operand, so the nearest boundary wins
         var d = float.MaxValue;
         for (var i = 0; i < this.union.Length; ++i)
             d = MathF.Min(d, this.union[i].SignedDistance(p));
 
-        // difference: also required to be outside each subtracted operand
         for (var i = 0; i < this.difference.Length; ++i)
             d = MathF.Max(d, -this.difference[i].SignedDistance(p));
 
-        // negative means "inside the combination"; an inverted zone marks the safe ground, so flip it to
-        // keep the convention the auto-dodge reads — negative is always the place you must not be
+        // an inverted zone marks the safe ground, so flip it: negative is always forbidden
         return this.invert ? -d : d;
     }
 
@@ -92,8 +77,8 @@ public sealed class SDInvertedCircle(WPos origin, float radius) : ShapeDistance
 }
 
 /// <summary>
-/// An arena's floor grown by <paramref name="grow"/>, as one solid block: what a critical engagement's wall makes it to
-/// someone shut outside. Inside or out only (±1), which is all an obstacle is asked.
+/// An arena's floor grown by <paramref name="grow"/>, as one solid block: a critical engagement's wall to someone
+/// shut outside. Inside or out only (±1).
 /// </summary>
 public sealed class SDArenaFloor(ArenaBounds bounds, WPos center, float grow) : ShapeDistance
 {
@@ -154,10 +139,7 @@ public sealed class SDRect : ShapeDistance
         var dFwd = MathF.Max(fwd - this.lenFront, -this.lenBack - fwd);
         var dSide = MathF.Abs(side) - this.halfWidth;
 
-        // max() alone is the inside-only form: correct within the rectangle and along its faces, but short
-        // of the truth past a corner, where it returns the larger leg instead of the hypotenuse (3 and 4
-        // out reads as 4 away, not 5). Understating the distance makes the dodge treat safe ground near a
-        // corner as marginal, so take the real diagonal outside and keep max() for within.
+        // max() understates the distance past a corner, so take the real diagonal there
         if (dFwd <= 0f || dSide <= 0f)
             return MathF.Max(dFwd, dSide);
         return MathF.Sqrt((dFwd * dFwd) + (dSide * dSide));
@@ -174,16 +156,9 @@ public sealed class SDRect : ShapeDistance
 }
 
 /// <summary>
-/// Forbids everything except one pathfinding cell at <paramref name="destination"/> — how a module says
-/// "stand exactly here" rather than "stay out of there". Ported from BossmodReborn (BSD-3; see
-/// THIRD-PARTY-NOTICES.txt).
-///
-/// <para>The allowed box is sized by the pathfinder's own <paramref name="mapResolution"/>, so the target is
-/// a whole cell rather than an infinitely thin point the search can never land on exactly.</para>
-///
-/// <para>Once the player is within <paramref name="tolerance"/> of the destination it forbids nothing at
-/// all. Without that the zone keeps pulling at a player already standing correctly, and the result is a
-/// character that jitters in place on the spot it was told to hold.</para>
+/// Forbids everything except one pathfinding cell at <paramref name="destination"/>: "stand exactly here".
+/// Forbids nothing once the player is within <paramref name="tolerance"/>, or it would jitter on the spot.
+/// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 /// </summary>
 public sealed class SDPrecisePosition(WPos destination, WDir axis, float mapResolution, WPos currentPosition, float tolerance) : ShapeDistance
 {
@@ -198,8 +173,7 @@ public sealed class SDPrecisePosition(WPos destination, WDir axis, float mapReso
     public override float Distance(WPos p) => this.satisfied ? 1f : this.allowed.Distance(p);
 }
 
-/// <summary>Forbids everything outside the union — you must stand in one of the shapes. Two towers, three
-/// safe puddles: the module names the safe spots and everything else becomes forbidden.</summary>
+/// <summary>Forbids everything outside the union: you must stand in one of the shapes.</summary>
 public sealed class SDInvertedUnion(ShapeDistance[] shapes) : ShapeDistance
 {
     private readonly SDUnion inner = new(shapes);
@@ -209,16 +183,8 @@ public sealed class SDInvertedUnion(ShapeDistance[] shapes) : ShapeDistance
 
 /// <summary>
 /// A capsule swept along an arc: every point within <paramref name="tubeRadius"/> of the path a circle
-/// traces orbiting <paramref name="orbitCenter"/> from <paramref name="start"/> through
-/// <paramref name="angularLength"/>. This is what an orbiting AOE actually covers — a ball rolling round
-/// the arena rather than a static wedge — and the two are quite different near the ends.
-///
-/// <para>Written from the geometry rather than ported from BossmodReborn's hand-optimised version: inside
-/// the swept wedge the nearest centreline point is at the same angle, so the distance is <c>|d - R|</c>;
-/// outside it, the nearest point is whichever end cap is closer. Both cases are exact.</para>
-///
-/// <para><paramref name="angularLength"/> is signed — negative sweeps the other way round — because a fight
-/// with two counter-rotating orbits describes them that way.</para>
+/// traces orbiting <paramref name="orbitCenter"/> from <paramref name="start"/>, as an orbiting AOE covers.
+/// A negative <paramref name="angularLength"/> sweeps the other way.
 /// </summary>
 public sealed class SDArcCapsule : ShapeDistance
 {
@@ -254,8 +220,7 @@ public sealed class SDArcCapsule : ShapeDistance
         var v = p - this.orbitCenter;
         var d = v.Length();
 
-        // is this point's bearing inside the swept range? compare against the range midpoint so the test
-        // works across the +/-pi seam, which a plain `from <= a && a <= to` does not
+        // compare against the range's midpoint so the test works across the +/-pi seam
         var mid = (this.from + this.to) * 0.5f;
         var halfSpan = (this.to - this.from).Rad * 0.5f;
         var offset = Angle.FromDirection(v).DistanceToAngle(mid).Rad;
@@ -280,7 +245,6 @@ public sealed class SDArcCapsule : ShapeDistance
     }
 }
 
-/// <summary>Two perpendicular bars crossing at <paramref name="origin"/> — the plus/cross AOE.</summary>
 public sealed class SDCross(WPos origin, Angle rotation, float length, float halfWidth) : ShapeDistance
 {
     private readonly SDRect arm1 = new(origin, rotation, length, length, halfWidth);
@@ -290,7 +254,6 @@ public sealed class SDCross(WPos origin, Angle rotation, float length, float hal
     public override (WPos Center, float Radius)? Bounds() => length >= 0f && halfWidth >= 0f ? (origin, MathF.Sqrt((length * length) + (halfWidth * halfWidth))) : null;
 }
 
-/// <summary>Forbids everything outside the cross — the safe ground is the cross itself.</summary>
 public sealed class SDInvertedCross(WPos origin, Angle rotation, float length, float halfWidth) : ShapeDistance
 {
     private readonly SDCross inner = new(origin, rotation, length, halfWidth);
@@ -298,7 +261,6 @@ public sealed class SDInvertedCross(WPos origin, Angle rotation, float length, f
     public override float Distance(WPos p) => -this.inner.Distance(p);
 }
 
-/// <summary>Forbids everything outside the arc capsule — you must ride along with it.</summary>
 public sealed class SDInvertedArcCapsule : ShapeDistance
 {
     private readonly SDArcCapsule inner;
@@ -312,7 +274,6 @@ public sealed class SDInvertedArcCapsule : ShapeDistance
     public override float Distance(WPos p) => -this.inner.Distance(p);
 }
 
-/// <summary>Forbids everything outside the capsule — you must stay within it.</summary>
 public sealed class SDInvertedCapsule(WPos origin, WDir direction, float length, float radius) : ShapeDistance
 {
     private readonly SDCapsule inner = new(origin, direction, length, radius);
@@ -320,11 +281,7 @@ public sealed class SDInvertedCapsule(WPos origin, WDir direction, float length,
     public override float Distance(WPos p) => -this.inner.Distance(p);
 }
 
-/// <summary>
-/// Forbids everything on the <paramref name="normal"/> side of the line through <paramref name="point"/>.
-/// A whole half of the arena in one primitive — how a module says "get behind this line" for a wall of
-/// AOEs or a knockback edge, without enumerating the shapes that make it up.
-/// </summary>
+/// <summary>Forbids everything on the <paramref name="normal"/> side of the line through <paramref name="point"/>.</summary>
 public sealed class SDHalfPlane(WPos point, WDir normal) : ShapeDistance
 {
     private readonly WDir unit = normal.LengthSq() > 0f ? normal.Normalized() : new WDir(0f, 1f);
@@ -332,7 +289,6 @@ public sealed class SDHalfPlane(WPos point, WDir normal) : ShapeDistance
     public override float Distance(WPos p) => -(p - point).Dot(this.unit);
 }
 
-/// <summary>Forbids everything except the donut sector — you must stand inside the wedge.</summary>
 public sealed class SDInvertedDonutSector(WPos center, float innerRadius, float outerRadius, Angle direction, Angle halfAngle) : ShapeDistance
 {
     private readonly SDDonutSector inner = new(center, innerRadius, outerRadius, direction, halfAngle);
@@ -349,12 +305,8 @@ public sealed class SDInvertedRect(WPos origin, WDir direction, float lenFront, 
 }
 
 /// <summary>
-/// Distance to a circular sector — the apex, its two straight edges, and the arc closing them.
-/// <para>The obvious formulation, <c>max(radialDistance, angularOffset)</c>, has the right sign but no
-/// meaning in its magnitude: it takes the larger of a length in yalms and an angle in radians. Sign is all
-/// a containment test needs, which is why it survived, but every consumer that reads the number — the
-/// clearance margin, the escape cost behind a cast budget — was being handed a units error.</para>
-/// <para>A sector is an annular sector with no hole, so the two share their arithmetic.</para>
+/// Exact distance to a circular sector, in yalms: <c>max(radialDistance, angularOffset)</c> has the right sign
+/// but mixes yalms with radians, and the clearance margin reads the number.
 /// </summary>
 public sealed class SDCone(WPos origin, float radius, Angle centerDir, Angle halfAngle) : ShapeDistance
 {
@@ -378,15 +330,13 @@ internal static class SectorDistance
         var off = p - origin;
         var d = off.Length();
 
-        // a half-angle of pi or more leaves no wedge out: it is the full ring, and the radial edges the
-        // sector arithmetic leans on have collapsed onto each other
+        // a half-angle of pi or more is the full ring: the two radial edges have collapsed onto each other
         if (h >= MathF.PI - 1e-4f)
             return inner > 0f ? MathF.Max(inner - d, d - outer) : d - outer;
 
         var a = d > 1e-5f ? MathF.Abs((Angle.FromDirection(off) - centerDir).Normalized().Rad) : 0f;
         var withinArc = a <= h;
 
-        // the two radial edges, each a segment from the inner radius out to the outer
         var u1 = (centerDir + new Angle(h)).ToDirection();
         var u2 = (centerDir - new Angle(h)).ToDirection();
         var edge = MathF.Min(
@@ -443,7 +393,6 @@ public sealed class SDCapsule : ShapeDistance
     public override (WPos Center, float Radius)? Bounds() => (this.a + ((this.b - this.a) * 0.5f), ((this.b - this.a).Length() * 0.5f) + this.radius);
 }
 
-/// <summary>Intersection: the point is inside only when inside every zone (max of the distances).</summary>
 public sealed class SDIntersection(ShapeDistance[] zones) : ShapeDistance
 {
     public override float Distance(WPos p)
@@ -465,7 +414,6 @@ public sealed class SDIntersection(ShapeDistance[] zones) : ShapeDistance
     }
 }
 
-/// <summary>Union: the point is inside when inside any zone (min of the distances).</summary>
 public sealed class SDUnion(ShapeDistance[] zones) : ShapeDistance
 {
     public override float Distance(WPos p)
@@ -502,41 +450,29 @@ public sealed class SDOutsideOfUnion(ShapeDistance[] zones) : ShapeDistance
     }
 }
 
-/// <summary>Negates another signed distance (forbids its complement).</summary>
 public sealed class SDInverted(ShapeDistance inner) : ShapeDistance
 {
     public override float Distance(WPos p) => -inner.Distance(p);
 }
 
-/// <summary>Wraps an <see cref="AOEShape"/> as a boolean signed distance (±1) for shapes without an
-/// analytic SDF — enough for containment-based avoidance.</summary>
+/// <summary>Wraps an <see cref="AOEShape"/> as inside or out (±1), for shapes with no distance formula.</summary>
 public sealed class SDShapeCheck(AOEShape shape, WPos origin, Angle rotation) : ShapeDistance
 {
     public override float Distance(WPos p) => shape.Check(p, origin, rotation) ? -1f : 1f;
 }
 
 /// <summary>
-/// A yes/no answer rather than a distance: the knockback guards ("standing here, the push lands you off the floor"),
-/// which return a fixed value for fatal ground (0 or -1) and another for safe ground (1). The number says nothing about
-/// how far either is, so a safety margin cannot be read off it, and the solver only counts the inside
-/// (<see cref="AIHints.Touches"/>). Read as a distance, a safe 1 sat within any margin of 1 or more: at the default
-/// margin of exactly 1.0 the whole floor read as forbidden and the guard steered nothing (Durga's Thermobaric Charge,
-/// Saar and the roommate, 2026-11-03; Korha's 0.9 hid it). The guards build their own margin in, as in BossmodReborn: a
-/// 39y check for a 40y push.
+/// A yes/no answer, not a distance: a knockback guard returns 0 or -1 for fatal ground and 1 for safe. No margin can
+/// be read off it, so the solver only counts the inside (<see cref="AIHints.Touches"/>). The guards build their own
+/// margin in, as in BossmodReborn: a 39y check for a 40y push.
 /// </summary>
 public abstract class SDYesNo : ShapeDistance;
 
-// Knockback-resolution SDFs now live in Automation/Knockback/, ported from BossmodReborn with their real
-// implementations. They used to be stubs here that returned "nothing forbidden" for every point, which kept
-// ported modules compiling but meant the auto-dodge was told a knockback could never put you anywhere fatal
-// -- a mechanic that kills by throwing you off the edge simply did not exist as far as it was concerned.
+// Knockback-resolution SDFs live in Automation/Knockback/, ported from BossmodReborn.
 
 /// <summary>
 /// Forbids standing anywhere a fixed-direction knockback would push you out of an axis-aligned box.
-///
-/// <para>Boolean rather than graded, as BossmodReborn has it: the question "does this knock me off" has no
-/// meaningful distance, since being one yard from the edge after the push is as alive as being ten. The
-/// direction carries the distance and is not normalised — the caster scales it.</para>
+/// The direction carries the distance: it is not normalised.
 /// </summary>
 public sealed class SDKnockbackInAABBRectFixedDirection(WPos center, WDir direction, float halfWidth, float halfHeight) : SDYesNo
 {
@@ -555,10 +491,8 @@ public sealed class SDKnockbackInSquareFixedDirection(WPos center, WDir directio
 }
 
 /// <summary>
-/// The AABB knockback check, plus voidzones you must also not land in. One shape rather than a union
-/// because the question is about a single landing point: knocked out of the box or into a puddle are the
-/// same answer, and only <paramref name="length"/> entries of <paramref name="origins"/> are live — the
-/// caller reuses one buffer across frames.
+/// The AABB knockback check, plus voidzones you must also not land in. Only the first
+/// <paramref name="length"/> entries of <paramref name="origins"/> are live.
 /// </summary>
 public sealed class SDKnockbackInAABBRectFixedDirectionPlusAOECircles(
     WPos center, WDir direction, float halfWidth, float halfHeight, WPos[] origins, float radius, int length) : SDYesNo
@@ -578,11 +512,8 @@ public sealed class SDKnockbackInAABBRectFixedDirectionPlusAOECircles(
 }
 
 /// <summary>
-/// Forbids standing where a fixed-direction knockback would NOT be stopped by a wall.
-///
-/// <para>The inverse of the arena-boundary shapes: here the walls are what saves you, so the safe ground is
-/// wherever the push runs into one within its own distance. Only <paramref name="length"/> entries of
-/// <paramref name="safeWalls"/> are live — the caller reuses one buffer across frames.</para>
+/// Forbids standing where a fixed-direction knockback would NOT be stopped by a wall. Only the first
+/// <paramref name="length"/> entries of <paramref name="safeWalls"/> are live.
 /// </summary>
 public sealed class SDKnockbackFixedDirectionAgainstSafewalls(
     WDir direction, Components.GenericKnockback.SafeWall[] safeWalls, float distance, int length) : SDYesNo
@@ -601,15 +532,8 @@ public sealed class SDKnockbackFixedDirectionAgainstSafewalls(
 }
 
 /// <summary>
-/// Distance to an arbitrary polygon with holes — the shape a clipped arena or a carved-out safe region
-/// actually is, once boolean geometry has had its way with it. Ported from BossmodReborn (BSD-3).
-///
-/// <para><b>The magnitude is only meaningful on one side.</b> Inside the polygon this answers 0, not a
-/// signed depth, because the edge lookup is a coarse spatial grid: a point deep inside lands in a cell
-/// holding no edges at all, and measuring from there would report infinity rather than a large number.
-/// Answering the containment test first and only then measuring is what keeps that honest. Sign is still
-/// correct for <see cref="ShapeDistance.Contains"/>, which is what forbidden zones read; treat the number
-/// as a clearance only where it is positive.</para>
+/// Distance to an arbitrary polygon with holes. Ported from BossmodReborn (BSD-3).
+/// Inside the polygon it answers 0, not a depth: the edge grid holds no edges deep inside.
 /// </summary>
 public readonly struct SDPolygonWithHolesBase
 {
@@ -663,7 +587,7 @@ public readonly struct SDPolygonWithHolesBase
     /// <summary>Distance to the boundary from outside; 0 anywhere inside.</summary>
     public readonly float Distance(WPos p) => this.Contains(p) ? 0f : this.EdgeDistance(p);
 
-    /// <summary>Distance to the boundary from inside; 0 anywhere outside. The inverse case.</summary>
+    /// <summary>Distance to the boundary from inside; 0 anywhere outside.</summary>
     public readonly float DistanceInverted(WPos p) => this.Contains(p) ? this.EdgeDistance(p) : 0f;
 
     private readonly float EdgeDistance(WPos p)
@@ -679,19 +603,16 @@ public readonly struct SDPolygonWithHolesBase
             best = Math.Min(best, (dx * dx) + (dz * dz));
         }
 
-        // no edges in this cell -- too far from the boundary for the grid to say. Report "far", never
-        // sqrt(float.MaxValue), which would read as a real clearance to anything comparing against it.
+        // no edges in this cell: too far from the boundary for the grid to say, so report "far"
         return best == float.MaxValue ? 1000f : MathF.Sqrt(best);
     }
 }
 
-/// <summary>Forbids the inside of a polygon with holes.</summary>
 public sealed class SDPolygonWithHoles(SDPolygonWithHolesBase core) : ShapeDistance
 {
     public override float Distance(WPos p) => core.Contains(p) ? -1f : core.Distance(p);
 }
 
-/// <summary>Forbids everything outside a polygon with holes — you must stay inside it.</summary>
 public sealed class SDInvertedPolygonWithHoles(SDPolygonWithHolesBase core) : ShapeDistance
 {
     public override float Distance(WPos p) => core.Contains(p) ? core.DistanceInverted(p) : -1f;
@@ -703,10 +624,8 @@ public sealed class SDComplexPolygonInvertedContains(RelSimplifiedComplexPolygon
     public override float Distance(WPos p) => polygon.Contains(p - center) ? 1f : -1f;
 }
 
-// More of BossmodReborn's knockback-survival shapes. All boolean: "does this shove put me somewhere fatal"
-// has no useful magnitude, since one yard past the edge is as dead as ten. BMR spells that as
-// `Contains ? 0f : 1f`; Minerva's convention is negative-is-forbidden, so these answer -1f / +1f. Copying
-// BMR's 0f verbatim would make every point read as contained and forbid the entire arena, silently.
+// More of BossmodReborn's knockback-survival shapes. BMR answers 0f or 1f; forbidden is negative here, so these
+// answer -1f or +1f.
 
 /// <summary>Forbids ground from which a knockback away from an origin would leave an axis-aligned box.</summary>
 public sealed class SDKnockbackInAABBRectAwayFromOrigin(WPos center, WPos origin, float distance, float halfWidth, float halfHeight) : SDYesNo
@@ -718,8 +637,8 @@ public sealed class SDKnockbackInAABBRectAwayFromOrigin(WPos center, WPos origin
 }
 
 /// <summary>
-/// A knockback that pushes north or south depending on which side of the arena centre you stand — the
-/// "blown to your own half" shape. Forbids ground from which that push leaves the box.
+/// A knockback that pushes north or south depending on which side of the arena centre you stand.
+/// Forbids ground from which that push leaves the box.
 /// </summary>
 public sealed class SDKnockbackInAABBRectLeftRightAlongZAxis(WPos center, float distance, float halfWidth, float halfHeight) : SDYesNo
 {
@@ -731,7 +650,7 @@ public sealed class SDKnockbackInAABBRectLeftRightAlongZAxis(WPos center, float 
 
 /// <summary>
 /// BossmodReborn's X-axis twin of <see cref="SDKnockbackInAABBRectLeftRightAlongZAxis"/>, ported as it is written
-/// there: the side is chosen by Z and the push runs along X. Forbids ground from which that push leaves the box.
+/// there: the side is chosen by Z and the push runs along X.
 /// </summary>
 public sealed class SDKnockbackInAABBRectLeftRightAlongXAxis(WPos center, float distance, float halfWidth, float halfHeight) : SDYesNo
 {
@@ -762,7 +681,7 @@ public sealed class SDKnockbackInAABBRectLeftRightAlongZAxisPlusAOERects(
 
 /// <summary>
 /// A fixed-direction knockback stopped by walls, where the spot you are stopped at must also not be inside
-/// a rectangular AOE. Being saved by a wall is no good if the wall is where the cleave lands.
+/// a rectangular AOE.
 /// </summary>
 public sealed class SDKnockbackFixedDirectionAgainstSafewallsPlusRectAOE(
     WDir direction, Components.GenericKnockback.SafeWall[] safeWalls, float distance, int length,
@@ -785,14 +704,7 @@ public sealed class SDKnockbackFixedDirectionAgainstSafewallsPlusRectAOE(
     }
 }
 
-/// <summary>
-/// Distance to a triangle, as the largest of its three edge half-plane distances.
-///
-/// <para>Unlike the boolean knockback shapes above this is a real signed distance — negative inside,
-/// positive outside, in yalms — because a triangle is convex and the max-of-half-planes formulation is
-/// exact for convex shapes. The winding is normalised in the constructor so a triangle given clockwise and
-/// the same one given anticlockwise produce identical answers rather than inverted ones.</para>
-/// </summary>
+/// <summary>A real signed distance to a triangle, in yalms. Either winding gives the same answer.</summary>
 public sealed class SDTri : ShapeDistance
 {
     private readonly WDir n1, n2, n3;
@@ -827,7 +739,6 @@ public sealed class SDTri : ShapeDistance
     }
 }
 
-/// <summary>Forbids everything outside a triangle — you must stand inside it.</summary>
 public sealed class SDInvertedTri : ShapeDistance
 {
     private readonly SDTri inner;
@@ -838,11 +749,8 @@ public sealed class SDInvertedTri : ShapeDistance
 }
 
 /// <summary>
-/// A pull toward an origin, where the path must clear both voidzone circles and a square tile.
-///
-/// <para>Note it tests the whole SWEPT path against the tile, not just the landing point: an attract drags
-/// you through everything between here and there, so a tile you merely cross still kills. The circles are
-/// tested at the landing point because those are what you end up standing in.</para>
+/// A pull toward an origin. The whole path is tested against the square tile, since a tile merely crossed still
+/// kills; the voidzone circles are tested at the landing point.
 /// </summary>
 public sealed class SDKnockbackTowardsOriginPlusAOECirclesPlusAABBSquareIntersection(
     WPos center, float distance, WPos[] aoes, float radius, WPos centerTile, float tileHalfWidth, int length) : SDYesNo
@@ -864,12 +772,8 @@ public sealed class SDKnockbackTowardsOriginPlusAOECirclesPlusAABBSquareIntersec
 }
 
 /// <summary>
-/// Knockbacks aimed out of rectangles, where the only safe landing is inside a donut's hole.
-///
-/// <para><b>Inverted: almost everything is forbidden.</b> The only safe ground is inside a knockback
-/// rectangle that happens to throw you into a hole. Standing where no knockback reaches is forbidden too —
-/// this shape is used where the mechanic is survived by BEING pushed, so not being pushed is the failure.
-/// Reading it the intuitive way round ("outside the rectangles is fine") inverts the whole zone.</para>
+/// Knockbacks aimed out of rectangles, where the only safe landing is inside a donut's hole. Ground no knockback
+/// reaches is forbidden too: the mechanic is survived by being pushed.
 /// </summary>
 public sealed class SDKnockbackWithWallsAwayFromOriginMultiAimIntoDonuts(
     (WPos Origin, WDir Direction)[] knockbacks, int lengthKnockbacks, float rectLengthFront, float rectHalfWidth,
@@ -896,13 +800,8 @@ public sealed class SDKnockbackWithWallsAwayFromOriginMultiAimIntoDonuts(
 }
 
 /// <summary>
-/// Signed distance to a convex polygon, given its vertices in order.
-///
-/// <para>A true distance in yalms, not a boolean: for a convex shape the nearest edge's perpendicular
-/// distance IS the distance, so the sign comes free from which side of every edge the point falls on.</para>
-///
-/// <para><paramref name="cw"/> states the winding. It cannot be inferred per-edge and getting it wrong
-/// inverts the shape exactly — every safe cell becomes forbidden and the arena reads as solid.</para>
+/// A real signed distance to a convex polygon, given its vertices in order. <paramref name="cw"/> states the
+/// winding; the wrong one inverts the shape.
 /// </summary>
 public sealed class SDConvexPolygon : ShapeDistance
 {
@@ -943,13 +842,8 @@ public sealed class SDConvexPolygon : ShapeDistance
 }
 
 /// <summary>
-/// The floor of T01 Caduceus: thirteen platforms at different heights, with edges you may only cross from
-/// below.
-///
-/// <para>Everything off a platform is forbidden — that is the inverted union in the middle. Then each high
-/// edge is added back as forbidden ONLY while the player is below the platform it leads to, which is why
-/// the shape needs the actor's Y: the same edge is a wall from underneath and a doorway from on top, and a
-/// purely 2D arena cannot tell those apart.</para>
+/// The floor of T01 Caduceus: thirteen platforms at different heights. Everything off a platform is forbidden,
+/// and each high edge too while the player is below the platform it leads to, hence the actor's Y.
 /// </summary>
 public sealed class SDBlockedAreaT01Caduceus(
     ShapeDistance[] platformShapes, (int Lower, int Upper)[] highEdges, ShapeDistance[] highEdgeShapes,
@@ -975,11 +869,8 @@ public sealed class SDBlockedAreaT01Caduceus(
 }
 
 /// <summary>
-/// An inverted union — you must be inside one of the zones — with a constant added to the result.
-///
-/// <para>The offset shifts the safe boundary without moving the shapes: positive pulls it inward, so the
-/// dodge stops short of the true edge. A module uses it to keep clearance from a boundary the shapes
-/// already describe exactly, rather than rebuilding every zone a yard smaller.</para>
+/// An inverted union (you must be inside one of the zones) with a constant added: a positive offset pulls the
+/// safe boundary inward, so the dodge stops short of the true edge.
 /// </summary>
 public sealed class SDInvertedUnionOffset(ShapeDistance[] zones, float offset) : ShapeDistance
 {

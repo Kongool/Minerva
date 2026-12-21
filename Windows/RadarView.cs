@@ -11,9 +11,8 @@ using Minerva.Radar;
 namespace Minerva.Windows;
 
 /// <summary>
-/// The arena view itself — the field, the party, the dodge marker — with the fight's readout drawn over it:
-/// who and where at the top left, the countdown at the top right, the hints along the bottom. No window
-/// chrome of its own; <see cref="ArenaOverlayWindow"/> supplies that and the toolbar under the field.
+/// The arena view (field, party, dodge marker) with the fight's readout drawn over it.
+/// <see cref="ArenaOverlayWindow"/> supplies the window and the toolbar.
 /// </summary>
 public sealed class RadarView(ModuleManager manager, AIManager ai, Configuration config)
 {
@@ -22,11 +21,7 @@ public sealed class RadarView(ModuleManager manager, AIManager ai, Configuration
     private readonly Configuration config = config;
     private readonly ImGuiArena arena = new();
 
-    /// <summary>
-    /// The window background at a given opacity, for both the field fill and the overspill mask.
-    /// <para>Taken from the live theme rather than a constant so the radar keeps matching the rest of the
-    /// UI if the theme changes.</para>
-    /// </summary>
+    /// <summary>The theme's window background at a given opacity, for the field fill and the overspill mask.</summary>
     public static Vector4 BackgroundVec(float opacity)
     {
         var bg = ImGui.ColorConvertU32ToFloat4(ImGui.GetColorU32(ImGuiCol.WindowBg));
@@ -34,10 +29,8 @@ public sealed class RadarView(ModuleManager manager, AIManager ai, Configuration
         return bg;
     }
 
-    /// <summary>The same colour packed for the draw list.</summary>
     public static uint BackgroundColor(float opacity) => ImGui.ColorConvertFloat4ToU32(BackgroundVec(opacity));
 
-    /// <summary>True when a module is active, i.e. there is actually a fight to draw.</summary>
     public bool HasEncounter => this.manager.ActiveModule != null;
 
     /// <param name="reserveBottom">Height to leave under the field for the caller's own row.</param>
@@ -54,7 +47,6 @@ public sealed class RadarView(ModuleManager manager, AIManager ai, Configuration
         var pc = this.manager.LocalPlayer();
         var pcSlot = pc != null ? module.Raid.ViewerSlot(pc.InstanceID) : 0;
 
-        // arena canvas
         var canvasTopLeft = ImGui.GetCursorScreenPos();
         var avail = ImGui.GetContentRegionAvail();
         var side = MathF.Min(avail.X, avail.Y - reserveBottom);
@@ -66,9 +58,8 @@ public sealed class RadarView(ModuleManager manager, AIManager ai, Configuration
         this.arena.Center = module.Center;
         this.arena.Bounds = module.Bounds;
         this.arena.ClipZones = this.config.ClipToArena;
-        // camera-align: put the camera's forward direction at the top of the screen. W2S rotates the world
-        // offset by Rotation, so a world direction θ ends up at the top when Rotation = θ - π; the camera's
-        // forward is (azimuth + π) in world-rotation terms, which cancels down to just the azimuth.
+        // Camera-align: a world direction θ is at the top when Rotation = θ - π, and the camera's forward is
+        // azimuth + π, so Rotation is the azimuth.
         this.arena.Rotation = this.config.RadarHeading == RadarHeading.CameraAlign && GameData.TryCameraAzimuth(out var azimuth)
             ? azimuth
             : 0f;
@@ -76,10 +67,9 @@ public sealed class RadarView(ModuleManager manager, AIManager ai, Configuration
 
         module.Arena = this.arena;
 
-        // draw the local player on top of module content via the foreground pass; module draws the rest
         module.DrawArena(pcSlot, pc ?? module.PrimaryActor);
 
-        // confine danger zones to the field: mask everything past the boundary, then restroke the border
+        // mask everything past the boundary, then draw the border again over the mask
         if (this.config.ClipToArena)
         {
             this.arena.ClipOutsideArena(BackgroundColor(this.config.RadarOpacity));
@@ -103,10 +93,7 @@ public sealed class RadarView(ModuleManager manager, AIManager ai, Configuration
         this.DrawHud(module, pc, pcSlot, canvasTopLeft, canvasSize, noSafeSpot);
     }
 
-    /// <summary>
-    /// The readout, over the field rather than above it: a line of text on the arena costs no height, and
-    /// what you look at during a fight should be one thing, not a stack of things.
-    /// </summary>
+    /// <summary>The readout, over the field rather than above it: a line of text on the arena costs no height.</summary>
     private void DrawHud(ModuleBase module, Actor? pc, int pcSlot, Vector2 topLeft, Vector2 size, bool noSafeSpot)
     {
         var dl = ImGui.GetWindowDrawList();
@@ -123,9 +110,8 @@ public sealed class RadarView(ModuleManager manager, AIManager ai, Configuration
             where += $" · {state.Name}";
         UiKit.Shadowed(dl, topLeft + pad + new Vector2(0f, line), UiKit.U32(AegisTheme.TravertineDim), where);
 
-        // top-right: the countdown to the end of the current state. An estimate from the module author's
-        // declared durations, exactly as good as their timings -- which is also what BossmodReborn shows.
-        // an hour-plus "enrage" is TrivialPhase's placeholder duration, not a timer anyone wants on screen
+        // top-right: the countdown to the end of the current state, from the module's declared durations. An hour or
+        // more is TrivialPhase's placeholder, not a timer.
         if (sm.ActiveState is { Duration: > 0f and < 3600f } current)
         {
             var remaining = current.Duration - (module.World.CurrentTime - sm.LastTransition).TotalSeconds;
@@ -158,7 +144,7 @@ public sealed class RadarView(ModuleManager manager, AIManager ai, Configuration
         if (noSafeSpot)
             lines.Add(("No safe spot!", UiKit.Red));
 
-        // auto-move diagnostics: makes it obvious why steering may not be happening
+        // why steering may not be happening
         if (this.config.AutoDodgeEnabled && this.ai.Movement is MovementController mc)
         {
             var backend = mc.NavmeshBackend ?? "direct";
@@ -180,11 +166,7 @@ public sealed class RadarView(ModuleManager manager, AIManager ai, Configuration
         }
     }
 
-    /// <summary>
-    /// Draw the rest of the party, coloured by whatever <see cref="Configuration.PartyColorBy"/> asks for.
-    /// <para>Drawn before the local player so you are always on top of the pile — in a stack mechanic
-    /// everyone occupies the same yard, and the one marker you must be able to find is your own.</para>
-    /// </summary>
+    /// <summary>The rest of the party, drawn before the local player so that marker stays on top in a stack.</summary>
     private void DrawParty(ModuleBase module, Actor? self)
     {
         var party = module.Raid;
@@ -197,8 +179,7 @@ public sealed class RadarView(ModuleManager manager, AIManager ai, Configuration
             var color = this.config.PartyColorBy switch
             {
                 PartyColoring.Role => Colors.ForRole(member.Role),
-                // Light parties are the game's own split: first four slots and last four. Anything more
-                // elaborate would need a role assignment that may not exist.
+                // Light parties are the game's own split: the first four slots and the last four.
                 PartyColoring.Group => Colors.ForGroup(slot < PartyState.MaxSlots / 2 ? 0 : 1),
                 _ => Colors.Player,
             };
@@ -206,8 +187,7 @@ public sealed class RadarView(ModuleManager manager, AIManager ai, Configuration
         }
     }
 
-    // auto-dodge guidance: mark the safe spot and an arrow to it when the player must move.
-    // Returns true when the player must move and there is nowhere to go, for the readout.
+    // Marks the safe spot. Returns true when the player must move and there is nowhere to go.
     private bool DrawDodge(Actor pc)
     {
         if (!this.config.AutoDodgeGuidance || !this.ai.HasSolution)

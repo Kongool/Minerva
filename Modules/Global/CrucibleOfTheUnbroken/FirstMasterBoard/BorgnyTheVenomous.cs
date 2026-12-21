@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -59,10 +58,8 @@ sealed class ToxicBreathBoss(ModuleBase module) : Components.GenericAOEs(module)
     private readonly List<AOEInstance> aoes = [];
     private readonly AOEShapeCone shape = new(60.0f, 60.0f.Degrees());
 
-    // The breath's first hit lands about 2.7s after the cast bar ends (2.70, 2.70 and 2.78s, 2026-10-31), then five more
-    // a second apart. Timed to the bar's end, the dodge believed it had a second to leave a 120 degree cone and cut
-    // through the Poison Clouds to do it: Xia was hit by one at 157s. Timed 2.4s after the bar (see PoisonClouds for
-    // the replays; 2.0 and 1.5s were tried and kept the dodge closer to the clouds for no fewer hits).
+    // The breath's first hit lands about 2.7s after the cast bar ends, then five more a second apart. Timed 2.4s
+    // after the bar: timed to its end, the dodge cuts through the Poison Clouds to leave the cone.
     public override void OnCastStarted(Actor caster, ActorCastInfo spell) {
         if (spell.Action.ID == (uint)AID.ToxicBreathBoss) {
             var origin = Module.Center - Module.Bounds.Radius * spell.Rotation.ToDirection();
@@ -115,16 +112,9 @@ sealed class MagitekArmorPuddles(ModuleBase module) : Components.Voidzone(module
     }
 }
 
-// The clouds drift: each waits 0.5 to 1s, turns about, and goes straight at about 2 y/s for 5 to 17s, heading opposite
-// the way it faced on spawning (68 clouds measured, 2026-10-31); twenty and more are up at once. Drawn only where it is,
-// a cloud coming at the character was stepped clear of by a yalm, then caught again, over and over, against the walk
-// back into melee (the user: "he manually moved out of the way of them"; Xia, 2026-10-31).
-//
-// So the next 8 yalms of each cloud's path cost the dodge 8 yalms of walking to land in: it steps off the path, not
-// along it. A cost, not a forbidden zone as Wyvern's whirlwinds have: forbidden, twenty lanes boxed in the escape from
-// Toxic Breath and it took more ticks (9 against 6 in 18 replays). Replayed closed-loop with the melee walk, six runs
-// at three clearance leads, with Toxic Breath's timing: Toxic Breath ticks 6 -> 3, tenths of a second within 2y of a
-// cloud 161 -> 67, within 1y 21 -> 2, melee uptime 60.6 -> 63.0%.
+// The clouds drift straight at about 2y/s, opposite the way they faced on spawning. The next 8y of each path costs
+// the dodge extra walking, so it steps off the path, not along it. A cost, not a forbidden zone: twenty forbidden
+// lanes boxed in the escape from Toxic Breath.
 sealed class PoisonClouds(ModuleBase module) : Components.GenericAOEs(module) {
     private const float Speed = 2.0f;
     private const int SecondsAhead = 4;

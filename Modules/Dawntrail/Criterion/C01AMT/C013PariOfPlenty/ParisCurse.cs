@@ -1,5 +1,4 @@
-// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt). Auto-ported by tools/port_bmr_module.py;
-// review the MANUAL/MISSING items the porter reported (arena bounds, any unmapped components).
+// Ported from BossmodReborn (BSD-3; see THIRD-PARTY-NOTICES.txt).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -545,8 +544,7 @@ class Fableflight(ModuleBase module) : Fireflight(module)
         }
     }
 
-    // This function is needed for this version as "OnUntethered" doesn't happen until the AOE resolves, which is too late
-    // and OnTethered is normally too early before the actor moves giving the wrong position
+    // OnUntethered comes only when the AOE resolves, and OnTethered before the actor has moved to its position.
     public override void Update()
     {
         foreach (var pathAOE in pathAOEs)
