@@ -22,8 +22,11 @@ public sealed class MeshGround
         this.cells = cells;
     }
 
-    /// <summary>Does the mesh stand in for unwalked ground in this territory?</summary>
-    public static bool UsedIn(ushort territory) => Zones.Contains(territory);
+    /// <summary>
+    /// Does the mesh stand in for unwalked ground here? In Eureka always; in the open world (no duty,
+    /// <paramref name="cfcId"/> 0) only in combat, since nothing is dodged there otherwise. Never in another duty.
+    /// </summary>
+    public static bool UsedIn(ushort territory, ushort cfcId, bool inCombat) => Zones.Contains(territory) || (cfcId == 0 && inCombat);
 
     public ushort Zone { get; }
 

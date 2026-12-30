@@ -103,6 +103,16 @@ public sealed class AutoHints
         }
     }
 
+    /// <summary>The tracked casts that reach within <paramref name="margin"/> of a spot, named, for the log; empty when none does.</summary>
+    public string Covering(WPos p, float margin, DateTime now)
+    {
+        var found = new List<string>();
+        foreach (var z in this.active.Values)
+            if (z.Shape.Distance(z.Origin, z.Rotation).Distance(p) <= margin)
+                found.Add($"{this.names?.ActionName(z.Action) ?? "action"} ({z.Action}) in {Math.Max((z.Activation - now).TotalSeconds, 0d):0.0}s");
+        return string.Join(", ", found);
+    }
+
     /// <summary>
     /// Add every tracked cast to the hints as a forbidden zone, except the casts <paramref name="replaced"/> says
     /// someone else draws (<see cref="CastCorrections"/>, or a boss module in a field).

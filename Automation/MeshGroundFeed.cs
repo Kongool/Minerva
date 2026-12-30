@@ -31,10 +31,10 @@ internal sealed class MeshGroundFeed
     private bool announced;
 
     /// <summary>The mesh ground to use this frame, or null. Wall-clock time: the answer is stamped when it arrives.</summary>
-    public MeshGround? For(ushort territory, Vector3 player)
+    public MeshGround? For(ushort territory, ushort cfcId, bool inCombat, Vector3 player)
     {
         var now = DateTime.UtcNow;
-        if (!MeshGround.UsedIn(territory))
+        if (!MeshGround.UsedIn(territory, cfcId, inCombat))
         {
             this.latest = null;
             return null;

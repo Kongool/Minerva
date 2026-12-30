@@ -1314,7 +1314,16 @@ t.Section("Auto-dodge pathfinding");
         t.True($"an AOE in the way takes few corners round it ({roundCorners} corner(s), {roundWalked:0.0}y)", roundCorners is >= 1 and <= 3 && roundWalked < 30f);
         t.True("and none of them on a straight line", !roundCollinear);
 
-        t.True("the mesh stands in for footprints in Eureka only", MeshGround.UsedIn(827) && !MeshGround.UsedIn(1252));
+        t.True("the mesh stands in for footprints in Eureka, and in open-world fights", MeshGround.UsedIn(827, 639, false) && MeshGround.UsedIn(397, 0, true));
+        t.True("but not in the open world out of combat, nor in another duty", !MeshGround.UsedIn(397, 0, false) && !MeshGround.UsedIn(1252, 1018, true));
+
+        // a walk away from the target is reported once, and a sidestep or the walk back is not one
+        var away = new WalkAway();
+        var mob = new WPos(0f, 10f);
+        t.True("a walk to the target or beside it is not a walk away", !away.Observe(start, new WPos(0f, 5f), mob, now) && !away.Observe(start, new WPos(5f, 0f), mob, now));
+        t.True("a walk away is reported when it starts", away.Observe(start, new WPos(0f, -5f), mob, now));
+        t.True("and not again while it lasts, a short break included", !away.Observe(start, new WPos(0f, -5f), mob, now.AddSeconds(0.9d)) && !away.Observe(start, new WPos(1f, -5f), mob, now.AddSeconds(1.8d)));
+        t.True("the next one is reported", away.Observe(start, new WPos(0f, -5f), mob, now.AddSeconds(4d)));
         t.True("an answer whose arrays disagree is no answer", MeshGround.FromGrid(827, now, default, 2f, 2, 2, [0, 1], [1]) == null
             && MeshGround.FromGrid(827, now, default, 2f, 2, 2, [4], [1]) == null);
     }
@@ -7518,6 +7527,8 @@ t.Section("In a field the cast-bar guess goes on drawing the casts a boss module
 
     var field = new GuessProbe.GuessProbeModule(ws, boss) { Arena = new NullArena() };
     var plain = new OpenFieldProbeModule(ws, boss) { Arena = new NullArena() };
+    var landing = ws.CurrentTime;
+    t.True("the log can name the casts over a spot, and none where none reach", guess.Covering(new WPos(203f, 0f), 1f, landing).Contains("(102)") && guess.Covering(new WPos(220f, 0f), 1f, landing).Length == 0);
     t.True("a module that asks leaves a cast its AID enum does not name to the guess", field.LeavesToGuess(102u));
     t.True("and keeps the ones it names", !field.LeavesToGuess(10569u));
     t.True("a module that does not ask leaves nothing to it", !plain.LeavesToGuess(102u));

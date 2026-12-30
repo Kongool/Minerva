@@ -22,6 +22,7 @@ public sealed class AIManager
 
     /// <summary>Whether a walk back to the range band is under way, which decides where it stops.</summary>
     private readonly BandWalk bandWalk = new();
+    private readonly WalkAway walkAway = new();
     private readonly IMovementController movement;
     private readonly AIHints hints = new();
     private readonly AutoHints? autoHints;
@@ -31,7 +32,7 @@ public sealed class AIManager
     private readonly DaedalusRosterIPC roster = new();
     private readonly List<WPos> knownVoids = [];
     private readonly KnownGround knownGround = new(); // where anyone has stood: the probe cannot overrule it
-    private readonly MeshGroundFeed meshGround = new(); // where the navmesh says the player can walk to (Eureka only)
+    private readonly MeshGroundFeed meshGround = new(); // where the navmesh says the player can walk to (MeshGround.UsedIn)
     private int probeRejectStreak;       // consecutive frames on which the probe rejected a target
     private DateTime probeLastReject;
     private bool floorProbeDistrusted;   // the probe refused every frame on this zone: off until the next one
@@ -457,6 +458,9 @@ public sealed class AIManager
                 Service.Log.Information($"Minerva: the walk to ({this.Current.Target.X:0.0},{this.Current.Target.Z:0.0}) has not moved {pc.Name} for {StuckWalk.NoProgressSeconds}s; uptime walks stand down for {StuckWalk.StandDownSeconds}s so the rotation can cast.");
         }
 
+        if (steering)
+            this.LogWalkAway(pc, escape ?? meshRoute, escape != null ? DodgeReason.Danger : reason, margin, now);
+
         if (steering && escape != null)
             this.movement.Travel(escape);
         else if (steering && meshRoute != null)
@@ -497,6 +501,21 @@ public sealed class AIManager
             this.Publish(this.Decide(true, true, new WPos(escape[^1].X, escape[^1].Z), DodgeReason.Danger, blocker, steering));
         else
             this.Publish(this.Decide(this.Current.NeedToMove, this.Current.Found, this.Current.Target, reason, blocker, steering));
+    }
+
+    /// <summary>One line when a walk starts to lead away from the character's own target: where to, why, and from what.</summary>
+    private void LogWalkAway(Actor pc, IReadOnlyList<Vector3>? route, DodgeReason reason, float margin, DateTime now)
+    {
+        if (this.world.Actors.Find(pc.TargetID) is not { Type: ActorType.Enemy, IsDeadOrDestroyed: false } target)
+            return;
+        var aim = route != null ? new WPos(route[0].X, route[0].Z) : this.Current.Steer;
+        if (!this.walkAway.Observe(pc.Position, aim, target.Position, now))
+            return;
+        var end = route != null ? new WPos(route[^1].X, route[^1].Z) : this.Current.Target;
+        var casts = this.autoHints?.Covering(pc.Position, margin, now);
+        Service.Log.Information($"Minerva: walking {pc.Name} away from {target.Name}, ({pc.Position.X:0.0},{pc.Position.Z:0.0}) to ({end.X:0.0},{end.Z:0.0}), "
+            + $"{(pc.Position - target.Position).Length():0.0}y to {(end - target.Position).Length():0.0}y from it: {reason}, "
+            + $"{(string.IsNullOrEmpty(casts) ? "no guessed attack here" : casts)}; {(this.hints.WalkableGround == null ? "any ground" : this.hints.WalkableMesh != null ? "navmesh ground" : "footprints only")}.");
     }
 
     private static float RouteLength(WPos from, IReadOnlyList<Vector3> route)
@@ -1455,9 +1474,9 @@ public sealed class AIManager
         // Not in a solo duty: the known ground is the character's own trail, and every mob off it reads as behind a
         // wall (The Oracle of Light). The floor probe still refuses a ledge.
         this.hints.WalkableGround = GameData.IsSoloDuty(this.world.CurrentCFCID) ? null : this.knownGround;
-        // Footprints alone bend every walk in Eureka along where the party has been; there the navmesh's ground counts too.
+        // Footprints alone bend every walk in open country along where the party has been; there the navmesh's ground counts too.
         if (this.hints.WalkableGround != null)
-            this.hints.WalkableMesh = this.meshGround.For(this.world.CurrentZone, pc.PosRot.XYZ());
+            this.hints.WalkableMesh = this.meshGround.For(this.world.CurrentZone, this.world.CurrentCFCID, pc.InCombat, pc.PosRot.XYZ());
 
         // Enemies out of combat, or fighting someone outside the party, come in as undesirable, so this never reads
         // as "go and pull that".
